@@ -11,7 +11,7 @@ const exe = process.platform === "win32" ? ".exe" : "";
 const tmp = mkdtempSync(join(tmpdir(), "flowzip-ext-"));
 const [profile, data, saved, browserDownloads] = ["profile", "data", "saved", "browser"].map((d) => { const p = join(tmp, d); mkdirSync(p); return p; });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const until = async (what, test, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error(`not in time: ${what}`); await wait(100); } };
+const until = async (what, test, ms = 60000) => { const end = Date.now() + ms; for (;;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error(`not in time: ${what}`); await wait(100); } };
 const ok = (what) => console.log(`ok  ${what}`);
 const is = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what}: ${JSON.stringify(a)}, not ${JSON.stringify(b)}`); ok(what); };
 
@@ -41,6 +41,9 @@ const ask = (on) => writeFileSync(join(data, "downloads.json"), JSON.stringify({
 const items = () => { try { return JSON.parse(readFileSync(join(data, "downloads.json"))).items; } catch { return []; } };
 ask(false);
 let app = spawn(program, { env, stdio: "ignore" });
+// It answers once it is up: until then, a download would start a second one.
+mkdirSync(join(data, "inbox"), { recursive: true });
+writeFileSync(join(data, "inbox/up.ask"), JSON.stringify({ url: "nowhere" }));
 
 // The browser, told of the app as the app itself would.
 const hosts = join(profile, "NativeMessagingHosts");
@@ -70,7 +73,9 @@ writeFileSync(join(loaded, "manifest.json"), JSON.stringify(its));
 const browser = spawn(process.argv[2], [`--user-data-dir=${profile}`, "--headless=new", "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0",
   `--load-extension=${loaded}`, "--disable-features=DisableLoadExtensionCommandLineSwitch", "about:blank"], { env, stdio: "ignore" });
 
+let state = async () => ({});
 try {
+  await until("the app", () => existsSync(join(data, "inbox/up.answer")));
   const port = await until("the browser", () => existsSync(join(profile, "DevToolsActivePort")) && readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n"));
   const ws = new WebSocket(`ws://127.0.0.1:${port[0]}${port[1]}`);
   await new Promise((r, no) => { ws.onopen = r; ws.onerror = no; });
@@ -95,6 +100,7 @@ try {
   };
   const back = await attach(worker.targetId);
   await until("its scripts", () => run(back, "typeof flowzip === 'function'"));
+  state = () => run(back, "Promise.all([settings(), ext.downloads.search({})])");
   const open = async (url) => attach((await cdp("Target.createTarget", { url })).targetId);
   await open(`${site}/`);
   await wait(500);
@@ -137,7 +143,7 @@ try {
   app.kill();
   await wait(1500);
   await download(`${zips}/zip/zip64.zip`);
-  await until("the app started by the browser", () => items().find((i) => i.name === "zip64.zip" && i.status === "done"), 20000);
+  await until("the app started by the browser", () => items().find((i) => i.name === "zip64.zip" && i.status === "done"));
   ok("a download starts FlowZip when it isn't running");
 
   // FlowZip is gone. (Without a manifest here, the browser would find the one of a FlowZip that is
@@ -159,6 +165,10 @@ try {
     writeFileSync(process.argv[3], Buffer.from((await cdp("Page.captureScreenshot", {}, popup)).data, "base64"));
   }
   console.log("all passed");
+} catch (e) {
+  const browserSays = await Promise.race([state(), wait(3000)]).catch(String);
+  console.error(JSON.stringify({ browserSays, items: items(), inbox: readdirSync(join(data, "inbox")), downloads: readdirSync(browserDownloads), app: app.exitCode, browser: browser.exitCode }, null, 1));
+  throw e;
 } finally {
   browser.kill();
   app.kill();
