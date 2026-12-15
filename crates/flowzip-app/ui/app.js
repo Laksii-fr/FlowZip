@@ -287,13 +287,15 @@ addEventListener("resize", () => { for (const c of cards.values()) if (c.item) d
 let found = null, looks = 0, left_out = new Set(), folder = null, typing;
 const FILES_SHOWN = 300;
 
-function openAdd(url = "") {
+function openAdd(url = "", look = null) {
+  if ($("add").open) $("add").close();
   $("url").value = url;
   folder = null;
   forget();
   $("add").showModal();
   $("url").focus();
-  if (url) lookAt();
+  if (look) found_is(look);
+  else if (url) lookAt();
 }
 
 /** Nothing is known of the link. */
@@ -313,18 +315,7 @@ async function lookAt() {
   $("looking").hidden = false;
   try {
     const look = await call("look", { url }, true);
-    if (mine !== looks) return;
-    found = look;
-    left_out = new Set();
-    $("pick-search").value = "";
-    const extract = look.zip ? view.settings.extract : look.later && view.settings.unpack;
-    for (const r of document.getElementsByName("kind")) r.checked = r.value === (extract ? "extract" : "file");
-    $("found-name").value = look.name;
-    $("again").hidden = !look.again;
-    $("add-category").replaceChildren(...view.settings.categories.map((c) => new Option(c.name, c.id)));
-    $("add-category").value = look.category;
-    $("found").hidden = false;
-    fillFound();
+    if (mine === looks) found_is(look);
   } catch (e) {
     if (mine !== looks) return;
     const text = String(e);
@@ -333,6 +324,21 @@ async function lookAt() {
   } finally {
     if (mine === looks) $("looking").hidden = true;
   }
+}
+
+/** Show what the link leads to. */
+function found_is(look) {
+  found = look;
+  left_out = new Set();
+  $("pick-search").value = "";
+  const extract = look.zip ? view.settings.extract : look.later && view.settings.unpack;
+  for (const r of document.getElementsByName("kind")) r.checked = r.value === (extract ? "extract" : "file");
+  $("found-name").value = look.name;
+  $("again").hidden = !look.again;
+  $("add-category").replaceChildren(...view.settings.categories.map((c) => new Option(c.name, c.id)));
+  $("add-category").value = look.category;
+  $("found").hidden = false;
+  fillFound();
 }
 
 const kind = () => document.querySelector("[name=kind]:checked")?.value;
@@ -428,6 +434,7 @@ $("add-form").onsubmit = async (e) => {
     size: extract && found.zip ? (found.files ? total(picked()) : null) : found.size,
     kind: kind(),
     folder,
+    offer: found.offer,
     picked: some ? picked().map((f) => f[0]) : null,
   };
   $("start").disabled = true;
@@ -470,6 +477,13 @@ addEventListener("contextmenu", (e) => { if (!e.target.closest("input, .problem,
 if (navigator.userAgent.includes("Mac")) document.documentElement.classList.add("mac");
 
 event.listen("view", (e) => { view = e.payload; render(); });
+// From the browser's extension.
+const offers = [];
+event.listen("offer", (e) => { offers.push(e.payload); nextOffer(); });
+function nextOffer() {
+  if (!$("add").open && offers.length) { const look = offers.shift(); openAdd(look.url, look); $("start").focus(); }
+}
+$("add").addEventListener("close", () => setTimeout(nextOffer));
 view = (await call("view")) ?? view;
 render();
 // "5 min ago" moves on.

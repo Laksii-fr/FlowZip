@@ -1,0 +1,510 @@
+//! Downloads handed over by a browser's extension (`extension/`). The browser starts this program
+//! as its "native messaging host" for each message ([`serve`]); Safari passes it on from the app's
+//! own extension (`extension/safari`). Either leaves it as a file in a folder of the user's alone
+//! ([`Inbox`]), where the running app finds it and leaves its answer: no port is open that a web
+//! page could knock at. Without an answer the request is taken back, and the browser goes on with
+//! the download itself.
+
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+/// What browsers know this program by.
+const HOST: &str = "io.github.laksii_fr.flowzip";
+/// The app's own identifier (tauri.conf.json), which its data folder is named after.
+const APP: &str = "io.github.laksii-fr.flowzip";
+/// The extension's IDs: loaded unpacked (extension/unpacked-key.txt), and the ones the Chrome,
+/// Edge and Opera stores give it, to be added once it is there.
+const CHROMIUM_IDS: &[&str] = &["gaceemliilpmdiblpidpbjmihhfladgk"];
+const FIREFOX_ID: &str = "flowzip@laksii-fr.github.io";
+/// The longest message a browser may send.
+const LONGEST: u32 = 1 << 20;
+/// How long the app may take to look at a download before the browser keeps it.
+const PATIENCE: Duration = Duration::from_secs(25);
+/// How long until the app is taken not to be running, and started.
+const ASLEEP: Duration = Duration::from_millis(1500);
+
+/// A download as the browser has it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Ask {
+    pub url: String,
+    /// Where its redirects ended.
+    pub final_url: Option<String>,
+    pub referrer: Option<String>,
+    /// A `Cookie` header's value.
+    pub cookies: Option<String>,
+    pub agent: Option<String>,
+    pub size: Option<u64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Message {
+    hello: bool,
+    open: bool,
+    download: Option<Ask>,
+}
+
+/// The folder requests are left in.
+#[derive(Clone)]
+pub struct Inbox(PathBuf);
+
+impl Inbox {
+    pub fn new(data: &Path) -> io::Result<Inbox> {
+        let dir = data.join("inbox");
+        std::fs::create_dir_all(&dir)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+        }
+        Ok(Inbox(dir))
+    }
+
+    /// Leave `what` as the file `name`, whole at once, for this user's eyes only (it can hold
+    /// cookies).
+    fn leave(&self, name: &str, what: &impl Serialize) -> io::Result<PathBuf> {
+        let (path, part) = (self.0.join(name), self.0.join(format!("{name}.part")));
+        let mut new = std::fs::File::options();
+        new.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut new, 0o600);
+        new.open(&part)?.write_all(&serde_json::to_vec(what)?)?;
+        std::fs::rename(&part, &path)?;
+        Ok(path)
+    }
+
+    /// The requests there, each with the name its answer goes by.
+    pub fn take(&self) -> Vec<(String, Ask)> {
+        let Ok(dir) = std::fs::read_dir(&self.0) else {
+            return Vec::new();
+        };
+        let mut asks = Vec::new();
+        for path in dir.flatten().map(|e| e.path()) {
+            let old = std::fs::metadata(&path)
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| {
+                    SystemTime::now()
+                        .duration_since(t)
+                        .is_ok_and(|d| d > PATIENCE * 2)
+                });
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let Some(id) = name.strip_suffix(".ask").map(str::to_owned) else {
+                if old {
+                    let _ = std::fs::remove_file(&path);
+                }
+                continue;
+            };
+            let ask = std::fs::read(&path)
+                .ok()
+                .and_then(|b| serde_json::from_slice(&b).ok());
+            // Whoever removes it has it: the browser's side takes back what isn't answered.
+            if std::fs::remove_file(&path).is_ok()
+                && !old
+                && let Some(ask) = ask
+            {
+                asks.push((id, ask));
+            }
+        }
+        asks
+    }
+
+    pub fn answer(&self, id: &str, answer: &Value) {
+        if let Err(e) = self.leave(&format!("{id}.answer"), answer) {
+            eprintln!("No answer to the browser: {e}");
+        }
+    }
+
+    /// Hand `ask` to the app, started with `start` when it doesn't take it, and wait for its
+    /// answer.
+    fn hand_over(&self, ask: &Ask, start: impl FnOnce()) -> io::Result<Value> {
+        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+        let id = format!(
+            "{}-{}",
+            std::process::id(),
+            now.unwrap_or_default().as_nanos()
+        );
+        let request = self.leave(&format!("{id}.ask"), ask)?;
+        let answer = self.0.join(format!("{id}.answer"));
+        let (began, mut start) = (Instant::now(), Some(start));
+        loop {
+            if let Ok(bytes) = std::fs::read(&answer) {
+                let _ = std::fs::remove_file(&answer);
+                return Ok(serde_json::from_slice(&bytes)?);
+            }
+            if began.elapsed() > ASLEEP && request.exists() {
+                start.take().into_iter().for_each(|start| start());
+            }
+            if began.elapsed() > PATIENCE {
+                // Taken back: were it taken just now, its answer is too late all the same.
+                let _ = std::fs::remove_file(&request);
+                return Ok(json!({ "ok": false, "why": "FlowZip didn't answer" }));
+            }
+            std::thread::sleep(Duration::from_millis(40));
+        }
+    }
+}
+
+/// Where the app keeps its data, as Tauri has it.
+fn data_dir() -> Option<PathBuf> {
+    let var = |name| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    if let Some(dir) = var("FLOWZIP_DATA") {
+        return Some(dir);
+    }
+    let base = if cfg!(windows) {
+        var("APPDATA")?
+    } else if cfg!(target_os = "macos") {
+        var("HOME")?.join("Library/Application Support")
+    } else {
+        var("XDG_DATA_HOME").or_else(|| Some(var("HOME")?.join(".local/share")))?
+    };
+    Some(base.join(APP))
+}
+
+// ---- The browser's side
+
+/// Whether a browser started this program for its extension, and not a person.
+pub fn called(args: &[String]) -> bool {
+    // Chromium gives the extension's address first, Firefox its manifest and the extension's ID.
+    let chromium = |a: &String| a.starts_with("chrome-extension://");
+    args.get(1).is_some_and(chromium) || args.get(2).is_some_and(|a| a == FIREFOX_ID)
+}
+
+/// Answer the browser's messages until it has no more.
+pub fn serve() -> io::Result<()> {
+    let (mut from, mut to) = (io::stdin().lock(), io::stdout().lock());
+    loop {
+        let mut length = [0; 4];
+        if from.read_exact(&mut length).is_err() {
+            return Ok(());
+        }
+        let length = u32::from_ne_bytes(length);
+        if length > LONGEST {
+            return Err(io::Error::other("a message too long"));
+        }
+        let mut message = vec![0; length as usize];
+        from.read_exact(&mut message)?;
+        let answer = match serde_json::from_slice(&message) {
+            Ok(m) => reply(m),
+            Err(e) => json!({ "ok": false, "why": e.to_string() }),
+        };
+        let answer = serde_json::to_vec(&answer)?;
+        to.write_all(&(answer.len() as u32).to_ne_bytes())?;
+        to.write_all(&answer)?;
+        to.flush()?;
+    }
+}
+
+fn reply(m: Message) -> Value {
+    if let Some(ask) = m.download {
+        let inbox = data_dir().ok_or(io::ErrorKind::NotFound.into());
+        return inbox
+            .and_then(|data| Inbox::new(&data))
+            .and_then(|inbox| inbox.hand_over(&ask, start_app))
+            .unwrap_or_else(|e| json!({ "ok": false, "why": e.to_string() }));
+    }
+    if m.open {
+        start_app();
+    }
+    json!({ "ok": m.open || m.hello, "version": env!("CARGO_PKG_VERSION") })
+}
+
+/// This program as it is started again: an AppImage runs from a folder that goes away.
+fn program() -> Option<PathBuf> {
+    let image = std::env::var_os("APPIMAGE").map(PathBuf::from);
+    image.or_else(|| std::env::current_exe().ok())
+}
+
+/// Start the app, which comes to the front where it runs already.
+fn start_app() {
+    use std::process::{Command, Stdio};
+    let Some(program) = program() else { return };
+    let bundle = program
+        .ancestors()
+        .find(|p| p.extension().is_some_and(|e| e == "app"));
+    let mut command = match bundle {
+        Some(app) => {
+            let mut open = Command::new("/usr/bin/open");
+            open.arg(app);
+            open
+        }
+        None => Command::new(&program),
+    };
+    // Nothing of the browser's: not its pipes, and on Windows not the job it ends its hosts with.
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const DETACHED: u32 = 0x8;
+        const OUT_OF_THE_JOB: u32 = 0x0100_0000;
+        command.creation_flags(DETACHED | OUT_OF_THE_JOB);
+        if command.spawn().is_ok() {
+            return;
+        }
+        command.creation_flags(DETACHED);
+    }
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    if let Err(e) = command.spawn() {
+        eprintln!("{}: {e}", program.display());
+    }
+}
+
+// ---- Making this program known to the browsers
+
+/// Whose form of manifest a browser reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Family {
+    Chromium,
+    Firefox,
+}
+
+fn manifest(family: Family, program: &Path) -> Value {
+    let mut m = json!({
+        "name": HOST,
+        "description": "Hands downloads to FlowZip",
+        "path": program,
+        "type": "stdio",
+    });
+    match family {
+        Family::Chromium => {
+            let origins = CHROMIUM_IDS
+                .iter()
+                .map(|id| format!("chrome-extension://{id}/"));
+            m["allowed_origins"] = origins.collect();
+        }
+        Family::Firefox => m["allowed_extensions"] = json!([FIREFOX_ID]),
+    }
+    m
+}
+
+/// Where the browsers below `home` look for manifests, those that are there: each one's folder
+/// and where in it.
+#[cfg(not(windows))]
+fn places(home: &Path) -> Vec<(PathBuf, Family)> {
+    let (base, chromium, firefox): (_, &[&str], &[(&str, &str)]) = if cfg!(target_os = "macos") {
+        (
+            home.join("Library/Application Support"),
+            &[
+                "Google/Chrome",
+                "Google/Chrome Beta",
+                "Google/Chrome Dev",
+                "Google/Chrome Canary",
+                "Chromium",
+                "Microsoft Edge",
+                "Microsoft Edge Beta",
+                "BraveSoftware/Brave-Browser",
+                "Vivaldi",
+                "com.operasoftware.Opera",
+                "com.operasoftware.OperaGX",
+                "Arc/User Data",
+                "Dia/User Data",
+                "Yandex/YandexBrowser",
+            ],
+            &[
+                ("Firefox", "Mozilla/NativeMessagingHosts"),
+                ("zen", "Mozilla/NativeMessagingHosts"),
+                ("Waterfox", "Mozilla/NativeMessagingHosts"),
+                ("LibreWolf", "LibreWolf/NativeMessagingHosts"),
+            ],
+        )
+    } else {
+        (
+            home.to_owned(),
+            &[
+                ".config/google-chrome",
+                ".config/google-chrome-beta",
+                ".config/google-chrome-unstable",
+                ".config/chromium",
+                ".config/microsoft-edge",
+                ".config/BraveSoftware/Brave-Browser",
+                ".config/vivaldi",
+                ".config/opera",
+                ".config/yandex-browser",
+            ],
+            &[
+                (".mozilla", ".mozilla/native-messaging-hosts"),
+                (".config/mozilla", ".mozilla/native-messaging-hosts"),
+                (".zen", ".mozilla/native-messaging-hosts"),
+                (".waterfox", ".mozilla/native-messaging-hosts"),
+                (".librewolf", ".librewolf/native-messaging-hosts"),
+            ],
+        )
+    };
+    let there = |dir: &&str| base.join(dir).is_dir();
+    let chromium = chromium.iter().copied().filter(there);
+    let chromium = chromium.map(|d| (base.join(d).join("NativeMessagingHosts"), Family::Chromium));
+    let firefox = firefox.iter().filter(|(dir, _)| there(dir));
+    let firefox = firefox.map(|(_, hosts)| (base.join(hosts), Family::Firefox));
+    chromium.chain(firefox).collect()
+}
+
+/// Write `manifest` as `file`, if it isn't what is there.
+fn write_manifest(file: &Path, manifest: &Value) -> io::Result<()> {
+    let text = serde_json::to_string_pretty(manifest)?;
+    if std::fs::read_to_string(file).is_ok_and(|there| there == text) {
+        return Ok(());
+    }
+    std::fs::create_dir_all(file.parent().unwrap_or(Path::new("")))?;
+    std::fs::write(file, text)
+}
+
+/// Let every browser here know where this program is. Done at each start: it may have moved, and
+/// browsers come and go.
+#[cfg(not(windows))]
+pub fn register(_: &Path) -> io::Result<()> {
+    let (Some(home), Some(program)) = (std::env::var_os("HOME"), program()) else {
+        return Ok(());
+    };
+    for (dir, family) in places(Path::new(&home)) {
+        write_manifest(
+            &dir.join(format!("{HOST}.json")),
+            &manifest(family, &program),
+        )?;
+    }
+    Ok(())
+}
+
+/// As above: on Windows the manifests are in `data`, and the registry says so. Brave, Opera,
+/// Vivaldi and the others look where Chrome does.
+#[cfg(windows)]
+pub fn register(data: &Path) -> io::Result<()> {
+    let Some(program) = program() else {
+        return Ok(());
+    };
+    for (family, name, browsers) in [
+        (
+            Family::Chromium,
+            "chromium.json",
+            &["Google\\Chrome", "Chromium", "Microsoft\\Edge"][..],
+        ),
+        (Family::Firefox, "firefox.json", &["Mozilla"][..]),
+    ] {
+        let file = data.join("browsers").join(name);
+        write_manifest(&file, &manifest(family, &program))?;
+        for browser in browsers {
+            let key = format!("Software\\{browser}\\NativeMessagingHosts\\{HOST}");
+            windows_registry::CURRENT_USER
+                .create(key)
+                .and_then(|key| key.set_string("", file.to_string_lossy().as_ref()))
+                .map_err(io::Error::other)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ask(url: &str) -> Ask {
+        Ask {
+            url: url.into(),
+            cookies: Some("a=b".into()),
+            ..Ask::default()
+        }
+    }
+
+    #[test]
+    fn a_request_is_taken_once_and_answered() {
+        let tmp = tempfile::tempdir().unwrap();
+        let inbox = Inbox::new(tmp.path()).unwrap();
+        let app = inbox.clone();
+        let running = std::thread::spawn(move || {
+            loop {
+                if let Some((id, got)) = app.take().pop() {
+                    assert!(app.take().is_empty());
+                    app.answer(
+                        &id,
+                        &json!({ "ok": true, "url": got.url, "c": got.cookies }),
+                    );
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        });
+        let answer = inbox.hand_over(&ask("https://a.test/b.zip"), || panic!("it runs"));
+        running.join().unwrap();
+        let want = json!({ "ok": true, "url": "https://a.test/b.zip", "c": "a=b" });
+        assert_eq!(answer.unwrap(), want);
+        assert_eq!(
+            std::fs::read_dir(tmp.path().join("inbox")).unwrap().count(),
+            0
+        );
+    }
+
+    #[test]
+    fn the_app_is_started_when_nobody_takes_a_request() {
+        let tmp = tempfile::tempdir().unwrap();
+        let inbox = Inbox::new(tmp.path()).unwrap();
+        let app = inbox.clone();
+        let answer = inbox.hand_over(&ask("https://a.test/"), move || {
+            let (id, _) = app.take().pop().unwrap();
+            app.answer(&id, &json!({ "ok": true }));
+        });
+        assert_eq!(answer.unwrap(), json!({ "ok": true }));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_the_user_can_read_requests() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let tmp = tempfile::tempdir().unwrap();
+        let inbox = Inbox::new(tmp.path()).unwrap();
+        let file = inbox.leave("x.ask", &ask("https://a.test/")).unwrap();
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!((mode(&file), mode(&inbox.0)), (0o600, 0o700));
+    }
+
+    #[test]
+    fn only_a_browser_gets_the_hosts_side() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(called(&args(&["flowzip", "chrome-extension://abc/"])));
+        assert!(called(&args(&["flowzip", "/x/host.json", FIREFOX_ID])));
+        assert!(!called(&args(&["flowzip"])));
+        assert!(!called(&args(&[
+            "flowzip",
+            "/x/host.json",
+            "another@addon"
+        ])));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn only_browsers_that_are_there_are_told() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(places(tmp.path()).is_empty());
+        let (chrome, firefox) = match cfg!(target_os = "macos") {
+            true => (
+                "Library/Application Support/Google/Chrome",
+                "Library/Application Support/Firefox",
+            ),
+            false => (".config/google-chrome", ".mozilla"),
+        };
+        std::fs::create_dir_all(tmp.path().join(chrome)).unwrap();
+        std::fs::create_dir_all(tmp.path().join(firefox)).unwrap();
+        let got = places(tmp.path());
+        assert_eq!(got.len(), 2);
+        assert_eq!(
+            got[0],
+            (
+                tmp.path().join(chrome).join("NativeMessagingHosts"),
+                Family::Chromium
+            )
+        );
+        let m = manifest(Family::Firefox, Path::new("/x/flowzip"));
+        assert_eq!(m["allowed_extensions"], json!([FIREFOX_ID]));
+        assert!(m["allowed_origins"].is_null());
+    }
+}

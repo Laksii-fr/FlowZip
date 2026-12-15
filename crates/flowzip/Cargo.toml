@@ -23,6 +23,7 @@ mdm-engine.workspace = true
 mdm-extract.workspace = true
 # RAR, ported from libarchive (BSD): nothing of UnRAR, whose licence a GPL program can't take.
 rar-reader = "0.1"
+reqwest.workspace = true
 tokio.workspace = true
 url.workspace = true
 

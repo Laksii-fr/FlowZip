@@ -108,6 +108,8 @@ pub struct Settings {
     /// Go on with a download though the server dates its file anew.
     pub ignore_mtime: bool,
     pub confirm_remove: bool,
+    /// Show what the browser hands over before it is downloaded: where to, which files.
+    pub ask_browser: bool,
     // Network
     pub connections: u32,
     pub sites: Vec<SiteRule>,
@@ -150,6 +152,7 @@ impl Default for Settings {
             server_time: false,
             ignore_mtime: false,
             confirm_remove: true,
+            ask_browser: true,
             connections: 8,
             sites: Vec::new(),
             limit: 0,

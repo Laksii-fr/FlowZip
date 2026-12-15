@@ -1,10 +1,18 @@
 export const REPO = "https://github.com/Laksii-fr/FlowZip";
 
-export type File = { url: string; size: number };
+/** Every file a release has, by the end of its name. */
+const FILES = [
+  "windows-x64-setup.exe", "windows-x64.msi", "macos-universal.dmg",
+  "linux-x64.AppImage", "linux-x64.deb", "linux-x64.rpm",
+  "linux-arm64.AppImage", "linux-arm64.deb", "linux-arm64.rpm",
+  "cli-windows-x64.zip", "cli-macos-universal.tar.gz", "cli-linux-x64.tar.gz", "cli-linux-arm64.tar.gz",
+];
+
+export type File = { url: string; size?: number };
 export type Release = { version: string | null; files: Record<string, File> };
 
 /** The latest release's files by the end of their names ("windows-x64-setup.exe"), asked of GitHub
- * once an hour. Until there is one, every download leads to the releases page. */
+ * once an hour. */
 export async function latestRelease(): Promise<Release> {
   try {
     const answer = await fetch("https://api.github.com/repos/Laksii-fr/FlowZip/releases/latest", {
@@ -23,6 +31,24 @@ export async function latestRelease(): Promise<Release> {
       if (end) files[a.name.startsWith("flowzip-cli") ? `cli-${end}` : end] = { url: a.browser_download_url, size: a.size };
     }
     return { version, files };
+  } catch (e) {
+    console.error("GitHub's API has no release to show:", e);
+    return releaseByName();
+  }
+}
+
+/** The same without the API, which only answers so often: the releases page leads to the latest
+ * version, and the files' names follow from it. Their sizes stay unknown. */
+async function releaseByName(): Promise<Release> {
+  try {
+    const answer = await fetch(`${REPO}/releases/latest`, { redirect: "manual", next: { revalidate: 3600 } });
+    const version = answer.headers.get("location")?.match(/\/tag\/v([^/]+)$/)?.[1];
+    if (!version) throw new Error(`GitHub answered ${answer.status}`);
+    const url = (end: string) => {
+      const name = end.startsWith("cli-") ? `flowzip-cli-${version}-${end.slice(4)}` : `FlowZip-${version}-${end}`;
+      return `${REPO}/releases/download/v${version}/${name}`;
+    };
+    return { version, files: Object.fromEntries(FILES.map((end) => [end, { url: url(end) }])) };
   } catch (e) {
     console.error("No release to show:", e);
     return { version: null, files: {} };

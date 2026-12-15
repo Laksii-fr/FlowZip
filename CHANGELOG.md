@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- A [browser extension](https://github.com/Laksii-fr/FlowZip/blob/master/extension/README.md) for
+  Chrome, Edge, Brave, Opera, Vivaldi, Firefox and Safari sends your downloads to FlowZip, also from
+  sites you are signed in to. If FlowZip can't get a file, the browser goes on with it.
+- FlowZip can ask about each of them first: where to save it, and which files of a ZIP to take.
+
 ## 0.2.0
 
 - RAR and 7z files are extracted as soon as they are downloaded, each into a folder of its own, and

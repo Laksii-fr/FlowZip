@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": { "beforeBundleCommand": { "cwd": "../..", "script": "python3 extension/build.py safari" } },
+  "bundle": {
+    "macOS": {
+      "files": { "PlugIns/FlowZip Extension.appex": "../../extension/dist/FlowZip Extension.appex" }
+    }
+  }
+}
