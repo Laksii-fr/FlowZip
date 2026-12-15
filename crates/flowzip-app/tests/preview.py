@@ -6,12 +6,12 @@ import http.server, os
 
 MOCK = """<script>
 const GB = 2 ** 30, MB = 2 ** 20, now = Date.now() / 1000;
-const category = (u) => ({ mp4: 'video', zip: 'archive', flac: 'music', pdf: 'document', exe: 'program', png: 'image' })[u.split('.').pop()] ?? 'other';
+const category = (u) => ({ mp4: 'video', zip: 'archive', rar: 'archive', '7z': 'archive', flac: 'music', pdf: 'document', exe: 'program', png: 'image' })[u.split('.').pop()] ?? 'other';
 const item = (id, url, kind, status, size, downloaded, more) => ({ id, url, name: url.split("/").pop(), kind, status,
   path: "/Users/me/Downloads/" + url.split("/").pop().replace(kind == "extract" ? ".zip" : "", ""), size, downloaded,
   files: 0, skipped: [], error: null, added: now - 400 * (12 - id), finished: status == "done" ? now - 4000 * (9 - id) : null,
-  speed: 0, connections: 0, own: true, tries: 0, category: category(url), parts: [[0, downloaded / size]], ...more });
-const view = { free: 214 * GB, settings: { folder: "/Users/me/Downloads", by_category: true, remember_folder: false, extract: true, own_folder: true, skip_junk: false, at_once: 3, start_now: true,
+  speed: 0, connections: 0, own: true, tries: 0, archive: null, unpack: false, category: category(url), parts: [[0, downloaded / size]], ...more });
+const view = { free: 214 * GB, settings: { folder: "/Users/me/Downloads", by_category: true, remember_folder: false, extract: true, unpack: true, keep_archive: false, own_folder: true, skip_junk: false, at_once: 3, start_now: true,
     continue_on_open: true, retries: 3, server_time: false, ignore_mtime: false, confirm_remove: true, connections: 8, sites: [{ site: "slow.example.com", connections: 2 }], limit: 0, agent: "", dns: "system",
     proxy: "none", proxy_url: "", notify: true, keep_awake: true, keep_running: false, open_at_login: false, quit_when_done: false, bits: false,
     categories: [["archive", "Archives", "tan", "zip rar 7z tar gz tgz xz bz2 zst iso"], ["video", "Video", "rose", "mp4 mkv webm mov avi m4v wmv mpg"], ["music", "Music", "green", "mp3 flac wav m4a aac ogg opus wma"],
@@ -31,8 +31,8 @@ let listen = () => {};
 const calls = { view: () => view, choose_folder: () => "/Volumes/Work/assets", defaults: () => ({ ...view.settings, sites: [] }), set: ({ settings }) => { if (settings.proxy == 'manual' && !settings.proxy_url.includes('://') && settings.proxy_url) throw "The proxy's address should look like http://host:8080 or socks5://host:1080"; view.settings = settings; listen({ payload: view }); },
   look: async ({ url }) => { await new Promise((r) => setTimeout(r, 900));
     if (url.includes("missing")) throw "server answered 404 Not Found";
-    const zip = url.endsWith(".zip"), plain = url.includes("plain");
-    return { url, name: url.split("/").pop(), size: 1.3 * GB, zip, category: category(url), again: view.items.some((i) => i.url == url), unsafe_names: zip && !plain ? 1 : 0, note: plain ? "This server can't show what is inside first. The whole ZIP can still be extracted as it downloads, but not resumed after a pause." : null,
+    const later = /\\.(rar|7z)$/.test(url), zip = url.endsWith(".zip"), plain = url.includes("plain");
+    return { url, name: url.split("/").pop(), size: 1.3 * GB, zip, later, category: category(url), again: view.items.some((i) => i.url == url), unsafe_names: zip && !plain ? 1 : 0, note: plain ? "This server can't show what is inside first. The whole ZIP can still be extracted as it downloads, but not resumed after a pause." : null,
       files: zip && !plain ? names.map((n, i) => [n, n.endsWith("mp4") ? 1.1 * GB : 4000 * (i + 1) ** 2, n.includes("keys") ? "the file is encrypted in the ZIP" : null]) : null }; },
   add: ({ order }) => { window.ordered = order; view.items.push(item(view.items.length + 1, order.url, order.kind, "queued", order.size, 0)); listen({ payload: view }); return 1; },
   pause: ({ id }) => { const i = view.items.find((i) => i.id == id); i.status = "paused"; i.speed = 0; listen({ payload: view }); },

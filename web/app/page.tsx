@@ -29,13 +29,14 @@ const ABILITIES = [
   ["Pause, quit, carry on", "Downloads continue where they stopped, also after a restart. Files that are already out of the ZIP aren’t downloaded again."],
   ["Everything in its place", "Videos go to Video, songs to Music. Change the folders, or make categories for certain file types and sites."],
   ["Every file checked", "Each file’s checksum is compared as it is written. Names that try to leave your folder are refused."],
-  ["Not only ZIPs", "Any file that has a link downloads here too, with the same speed limit, proxy and DNS settings."],
+  ["Not only ZIPs", "RAR and 7z files are extracted as soon as they are downloaded. Any other file with a link downloads here too."],
 ];
 
 const QUESTIONS = [
   ["How can it open a ZIP that isn’t finished?", "A ZIP keeps its list of files at the very end. FlowZip asks the server for that part first, so it knows where every file starts and ends. Then it downloads those parts and unpacks each one as it arrives."],
   ["Does it work with every server?", "Most of them. Some servers can’t send parts of a file. FlowZip then reads the ZIP from front to back and still extracts it as it downloads, but you can’t see the list of files first, and a pause starts it over."],
-  ["What about RAR, 7z and password-protected ZIPs?", "Not yet. They are downloaded as they are, for you to open with another app."],
+  ["What about RAR and 7z?", "FlowZip downloads them and then extracts them for you. They can’t be extracted while they download, the way a ZIP can. So your disk needs room for the archive and its files until it is done, and then the archive is deleted. Some 7z files shrink as they are extracted, depending on how they were made."],
+  ["And archives with a password, or in several parts?", "Not yet. They are downloaded as they are, for you to open with another app."],
   ["Can it download from sites I’m signed in to?", "Not yet. Downloads that need your browser’s sign-in have to wait for the browser extension, which is planned."],
   ["What does it cost?", "Nothing. FlowZip is free and open source, under the GNU GPL 3. There are no ads and no account."],
 ];

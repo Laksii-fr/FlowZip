@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- RAR and 7z files are extracted as soon as they are downloaded, each into a folder of its own, and
+  deleted once all of their files are out. Until then they need room for both, though some 7z files
+  shrink as they are extracted.
+- Settings to only save them, or to keep them after extracting.
+- Not yet: archives with a password or in several parts. Some unusual RARs need 7-Zip installed.
+
 ## 0.1.0
 
 The first release.
