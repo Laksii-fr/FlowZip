@@ -27,6 +27,7 @@ Installers: `npx @tauri-apps/cli@2 build` in `crates/flowzip-app`.
 | `crates/flowzip-app` | The app: its window (`ui/`, plain HTML, CSS and JavaScript) and the download list |
 | `crates/flowzip` | Extraction as a library, and the command line |
 | `crates/engine`, `crates/extract` | MDM's download engine and archive writer, extended here |
+| `web` | The website, in Next.js: `npm install`, then `npm run dev`. On Vercel, its Root Directory is `web` |
 
 To work on how the window looks, `python3 crates/flowzip-app/tests/preview.py` shows it in a browser
 with made-up downloads.
