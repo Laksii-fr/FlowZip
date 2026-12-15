@@ -18,4 +18,7 @@ app isn't signed with a paid certificate yet:
 - **Mac:** open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**.
 - **Linux AppImage:** make it executable first: `chmod +x FlowZip-*.AppImage`.
 
+**The browser extension** isn't in the stores yet:
+[how to install it](https://github.com/Laksii-fr/FlowZip/blob/master/extension/README.md#install-it).
+
 `SHA256SUMS.txt` has each file's checksum.

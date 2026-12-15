@@ -14,9 +14,11 @@ use mdm_engine::download::{FileHook, Snapshot, State, download_retry_wait};
 use mdm_engine::limiter::Limiter;
 use mdm_engine::remotezip::{self, Problem};
 use mdm_engine::{Destination, Download, Error, Options, Request, disk, naming, state};
+use reqwest::header::{COOKIE, HeaderMap, HeaderValue, REFERER};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::browser::Ask;
 use crate::settings::{Settings, is_junk};
 
 /// How often a running download's numbers are written down.
@@ -113,7 +115,7 @@ pub struct View<'a> {
 }
 
 /// What an address leads to, before it is downloaded.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Look {
     pub url: Url,
     pub name: String,
@@ -129,6 +131,8 @@ pub struct Look {
     pub category: String,
     /// The address is in the list already.
     pub again: bool,
+    /// The browser's, to be given back with the [`Order`] ([`Manager::offer`]).
+    pub offer: Option<u64>,
 }
 
 /// A download to add.
@@ -142,6 +146,8 @@ pub struct Order {
     /// None: the category's.
     pub folder: Option<PathBuf>,
     pub picked: Option<Vec<String>>,
+    #[serde(default)]
+    pub offer: Option<u64>,
 }
 
 /// What happened since the last [`Manager::tick`].
@@ -225,6 +231,10 @@ struct Inner {
     settings: Settings,
     /// When those that failed for a passing reason are started again.
     waits: HashMap<u64, Instant>,
+    /// What the browser asks with, by offer and then by item. Never written down: cookies are
+    /// the browser's to keep, so a download goes on without them after a restart.
+    offers: HashMap<u64, Ask>,
+    asks: HashMap<u64, Ask>,
     saved_at: Option<Instant>,
     /// Shown or kept differently since the last [`Manager::tick`].
     changed: bool,
@@ -362,7 +372,8 @@ impl Manager {
         let Some(item) = inner.items.iter_mut().find(|i| i.id == id) else {
             return;
         };
-        let opts = self.options(&inner.settings, &item.url);
+        let mut opts = self.options(&inner.settings, &item.url);
+        let headers = as_the_browser(inner.asks.get(&id), &mut opts);
         let _in = self.rt.enter();
         let work = match (item.kind, &item.archive) {
             (Kind::Extract, Some(archive)) if item.unpack => Ok(Work::Unpack(
@@ -378,7 +389,7 @@ impl Manager {
                 let to = item.archive.as_ref().unwrap_or(&item.path);
                 let req = Request {
                     url: item.url.clone(),
-                    headers: Default::default(),
+                    headers,
                     dest: Destination::File(to.clone()),
                 };
                 let state = state::state_path(to);
@@ -393,7 +404,8 @@ impl Manager {
                 if item.own && item.path.is_dir() {
                     let _ = mdm_extract::clear_staging(&item.path);
                 }
-                Extraction::start(item.url.clone(), &item.path, opts, false, move |e| {
+                let url = item.url.clone();
+                Extraction::start(url, headers, &item.path, opts, false, move |e| {
                     let wanted = picked.as_ref().is_none_or(|p| p.contains(&e.name));
                     wanted && !(skip_junk && is_junk(&e.name))
                 })
@@ -422,11 +434,51 @@ impl Manager {
 
     /// What is at `url`.
     pub async fn look(&self, url: &str) -> anyhow::Result<Look> {
+        self.look_as(url, None).await
+    }
+
+    /// What the browser's download is, for FlowZip to take it over: refused with why when it
+    /// isn't the same file here, so that the browser keeps it.
+    pub async fn offer(&self, ask: Ask) -> anyhow::Result<Look> {
+        let mut look = self.look_as(&ask.url, Some(&ask)).await?;
+        if let (Some(theirs), Some(ours)) = (ask.size, look.size)
+            && theirs != ours
+        {
+            bail!("the server sends FlowZip another file than the browser");
+        }
+        let mut inner = self.lock();
+        let offer = inner.offers.keys().max().unwrap_or(&0) + 1;
+        inner.offers.insert(offer, ask);
+        look.offer = Some(offer);
+        Ok(look)
+    }
+
+    /// The order for `look` as the settings would have it.
+    pub fn usual(&self, look: &Look) -> Order {
+        let settings = self.settings();
+        let extract = look.zip && settings.extract || look.later && settings.unpack;
+        Order {
+            url: look.url.clone(),
+            name: look.name.clone(),
+            size: look.size.filter(|_| !(extract && look.zip)),
+            kind: match extract {
+                true => Kind::Extract,
+                false => Kind::File,
+            },
+            category: look.category.clone(),
+            folder: None,
+            picked: None,
+            offer: look.offer,
+        }
+    }
+
+    async fn look_as(&self, url: &str, ask: Option<&Ask>) -> anyhow::Result<Look> {
         let url = address(url)?;
         let settings = self.settings();
-        let opts = self.options(&settings, &url);
+        let mut opts = self.options(&settings, &url);
+        let headers = as_the_browser(ask, &mut opts);
         let again = self.lock().items.iter().any(|i| i.url == url);
-        let info = mdm_engine::probe(url.clone(), Default::default(), &opts)
+        let info = mdm_engine::probe(url.clone(), headers.clone(), &opts)
             .await
             .map_err(|e| anyhow::anyhow!(said(&e)))?;
         if info.web_page {
@@ -439,6 +491,7 @@ impl Manager {
             later: can_unpack(&info.file_name),
             category: settings.category(&info.file_name, &url).to_owned(),
             again,
+            offer: None,
             url,
             name: info.file_name,
             size: info.size,
@@ -447,7 +500,7 @@ impl Manager {
             note: None,
         };
         if look.zip {
-            match remotezip::list(&look.url, &Default::default(), &opts, None).await {
+            match remotezip::list(&look.url, &headers, &opts, None).await {
                 Ok(l) => {
                     look.unsafe_names = l.left_out;
                     look.files = Some(
@@ -527,6 +580,9 @@ impl Manager {
             }
         };
         let id = inner.items.iter().map(|i| i.id).max().unwrap_or(0) + 1;
+        if let Some(ask) = order.offer.and_then(|o| inner.offers.remove(&o)) {
+            inner.asks.insert(id, ask);
+        }
         inner.items.push(Item {
             id,
             url: order.url,
@@ -592,6 +648,7 @@ impl Manager {
                 return Ok(());
             };
             inner.changed = true;
+            inner.asks.remove(&id);
             (inner.items.remove(at), inner.jobs.remove(&id))
         };
         if let Some(job) = job {
@@ -836,6 +893,27 @@ fn address(text: &str) -> anyhow::Result<Url> {
         Ok(u) if matches!(u.scheme(), "http" | "https") && u.has_host() => Ok(u),
         _ => bail!("That isn't a web address. It should start with http:// or https://"),
     }
+}
+
+/// Ask as the browser does that `ask` is from: its sign-in, its page, its name.
+fn as_the_browser(ask: Option<&Ask>, opts: &mut Options) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    let Some(ask) = ask else { return headers };
+    for (name, value) in [(REFERER, &ask.referrer), (COOKIE, &ask.cookies)] {
+        let value = value.as_deref().filter(|v| !v.is_empty());
+        if let Some(value) = value.and_then(|v| HeaderValue::from_str(v).ok()) {
+            headers.insert(name, value);
+        }
+    }
+    if let Some(agent) = ask
+        .agent
+        .as_ref()
+        .filter(|a| HeaderValue::from_str(a).is_ok())
+    {
+        opts.speak_as(agent.clone());
+    }
+    opts.browser_final = ask.final_url.as_ref().and_then(|u| u.parse().ok());
+    headers
 }
 
 /// Why a download failed, as FlowZip says it.

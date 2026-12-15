@@ -18,3 +18,9 @@ node_modules/
 .env
 # Made by each build of the app
 /crates/flowzip-app/gen/
+/extension/dist/
+
+# Written by tools
+/.claude/
+/web/AGENTS.md
+/web/CLAUDE.md

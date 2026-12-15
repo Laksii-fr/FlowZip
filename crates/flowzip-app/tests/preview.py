@@ -12,7 +12,7 @@ const item = (id, url, kind, status, size, downloaded, more) => ({ id, url, name
   files: 0, skipped: [], error: null, added: now - 400 * (12 - id), finished: status == "done" ? now - 4000 * (9 - id) : null,
   speed: 0, connections: 0, own: true, tries: 0, archive: null, unpack: false, category: category(url), parts: [[0, downloaded / size]], ...more });
 const view = { free: 214 * GB, settings: { folder: "/Users/me/Downloads", by_category: true, remember_folder: false, extract: true, unpack: true, keep_archive: false, own_folder: true, skip_junk: false, at_once: 3, start_now: true,
-    continue_on_open: true, retries: 3, server_time: false, ignore_mtime: false, confirm_remove: true, connections: 8, sites: [{ site: "slow.example.com", connections: 2 }], limit: 0, agent: "", dns: "system",
+    continue_on_open: true, retries: 3, server_time: false, ignore_mtime: false, confirm_remove: true, ask_browser: true, connections: 8, sites: [{ site: "slow.example.com", connections: 2 }], limit: 0, agent: "", dns: "system",
     proxy: "none", proxy_url: "", notify: true, keep_awake: true, keep_running: false, open_at_login: false, quit_when_done: false, bits: false,
     categories: [["archive", "Archives", "tan", "zip rar 7z tar gz tgz xz bz2 zst iso"], ["video", "Video", "rose", "mp4 mkv webm mov avi m4v wmv mpg"], ["music", "Music", "green", "mp3 flac wav m4a aac ogg opus wma"],
       ["image", "Images", "purple", "jpg jpeg png gif webp svg bmp tif tiff heic avif psd"], ["document", "Documents", "blue", "pdf doc docx xls xlsx ppt pptx txt md csv epub odt rtf json"],
@@ -27,8 +27,8 @@ const view = { free: 214 * GB, settings: { folder: "/Users/me/Downloads", by_cat
   item(7, "https://datasets.example.org/vision/street-scenes-2026-full-resolution.zip", "extract", "active", 18.4 * GB, 7.1 * GB, { speed: 84 * MB, connections: 8, files: 4182 }),
   item(8, "https://mirror.example.org/wallpapers/aerial.png", "file", "queued", 24 * MB, 0)] };
 const names = ["README.md", "LICENSE.txt", ...[..."abcdefghijkl"].flatMap((c) => [1, 2, 3].map((n) => `scenes/${c}/frame-000${n}.png`)), "video/flythrough.mp4", "private/keys.bin"];
-let listen = () => {};
-const calls = { view: () => view, choose_folder: () => "/Volumes/Work/assets", defaults: () => ({ ...view.settings, sites: [] }), set: ({ settings }) => { if (settings.proxy == 'manual' && !settings.proxy_url.includes('://') && settings.proxy_url) throw "The proxy's address should look like http://host:8080 or socks5://host:1080"; view.settings = settings; listen({ payload: view }); },
+const heard = {}, listen = (e) => heard.view?.(e);
+const calls = { extension_page: () => null, view: () => view, choose_folder: () => "/Volumes/Work/assets", defaults: () => ({ ...view.settings, sites: [] }), set: ({ settings }) => { if (settings.proxy == 'manual' && !settings.proxy_url.includes('://') && settings.proxy_url) throw "The proxy's address should look like http://host:8080 or socks5://host:1080"; view.settings = settings; listen({ payload: view }); },
   look: async ({ url }) => { await new Promise((r) => setTimeout(r, 900));
     if (url.includes("missing")) throw "server answered 404 Not Found";
     const later = /\\.(rar|7z)$/.test(url), zip = url.endsWith(".zip"), plain = url.includes("plain");
@@ -39,7 +39,8 @@ const calls = { view: () => view, choose_folder: () => "/Volumes/Work/assets", d
   resume: ({ id }) => { view.items.find((i) => i.id == id).status = "active"; listen({ payload: view }); },
   remove: ({ id }) => { view.items = view.items.filter((i) => i.id != id); listen({ payload: view }); },
   open: () => { throw "/Users/me/Downloads/opening-keynote-2026.mp4 was moved or deleted."; } };
-window.__TAURI__ = { core: { invoke: async (name, args) => structuredClone(await calls[name](args)) }, event: { listen: (_, f) => (listen = f) } };
+window.offer = async (url) => heard.offer({ payload: { ...(await calls.look({ url })), offer: 1 } });
+window.__TAURI__ = { core: { invoke: async (name, args) => structuredClone(await calls[name](args)) }, event: { listen: (name, f) => (heard[name] = f) } };
 </script>"""
 
 

@@ -17,6 +17,7 @@ use chrono::TimeZone as _;
 use mdm_engine::Options;
 use mdm_engine::remotezip::{Entry, Fetch, Pick, Sink, Wanted};
 use mdm_extract::{Limits, safe::rel_path};
+use reqwest::header::HeaderMap;
 
 /// A ZIP being extracted into a folder as it downloads.
 pub struct Extraction {
@@ -32,12 +33,13 @@ struct Counts {
 }
 
 impl Extraction {
-    /// Extract what `select` takes of the ZIP at `url` into `dir`, whatever is there already
+    /// Extract what `select` takes of the ZIP at `url`, asked for with `headers`, into `dir`, whatever is there already
     /// left as it is. With `force`, even when it doesn't fit on the disk. Must be called inside a
     /// Tokio runtime. What a killed run left half-written in `dir` can be removed first
     /// ([`mdm_extract::clear_staging`]), when `dir` is this extraction's alone.
     pub fn start(
         url: url::Url,
+        headers: HeaderMap,
         dir: &Path,
         opts: Options,
         force: bool,
@@ -64,7 +66,7 @@ impl Extraction {
             ignore_space: force,
             ..Pick::default()
         };
-        let fetch = Fetch::start(url, Default::default(), opts, pick, sink(dir.to_owned()));
+        let fetch = Fetch::start(url, headers, opts, pick, sink(dir.to_owned()));
         Ok(Extraction { fetch, counts })
     }
 
