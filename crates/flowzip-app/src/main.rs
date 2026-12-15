@@ -190,15 +190,20 @@ fn main() {
         }
         return;
     }
-    let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+    // A run with data of its own (FLOWZIP_DATA) is a try, beside the real one and its browsers.
+    let real = std::env::var_os("FLOWZIP_DATA").is_none();
+    let mut builder = tauri::Builder::default();
+    if real {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
             show_window(app);
-        }))
+        }));
+    }
+    let app = builder
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .setup(|app| {
+        .setup(move |app| {
             // FLOWZIP_DATA: a folder of its own, to try things without touching the real list.
             let data = match std::env::var_os("FLOWZIP_DATA") {
                 Some(dir) => dir.into(),
@@ -208,10 +213,7 @@ fn main() {
             let rt = tauri::async_runtime::handle().inner().clone();
             let manager = Arc::new(Manager::open(&data, folder, rt)?);
             let inbox = Inbox::new(&data)?;
-            // A run with data of its own is a try: the browsers stay with the real one.
-            if std::env::var_os("FLOWZIP_DATA").is_none()
-                && let Err(e) = browser::register(&data)
-            {
+            if real && let Err(e) = browser::register(&data) {
                 eprintln!("Not every browser knows of FlowZip: {e}");
             }
             app.manage(manager.clone());
