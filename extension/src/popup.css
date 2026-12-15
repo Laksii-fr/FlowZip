@@ -1,0 +1,33 @@
+/* The app's colours and shapes: crates/flowzip-app/ui/style.css. */
+@font-face { font-family: "Space Grotesk"; src: url(fonts/space-grotesk-latin-wght-normal.woff2); font-weight: 300 700; }
+@font-face { font-family: "Inter"; src: url(fonts/inter-latin-wght-normal.woff2); font-weight: 100 900; }
+:root { color-scheme: dark; --ground: #0f0f11; --panel: #17171a; --raised: #202024; --line: #3b3b42; --text: #f1f1f3; --text-2: #b4b4bc; --text-3: #8f8f99; --on: #121215; --blue: #8fa5cf; --green: #8ccaa5; --rose: #cc9090; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { width: 340px; background: var(--ground); color: var(--text); font: 13px/1.5 Inter, sans-serif; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+header { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+h1 { font: 700 17px "Space Grotesk", sans-serif; }
+.mark { width: 24px; height: 24px; shape-rendering: crispEdges; }
+.arrow { fill: var(--green); } .tray { fill: var(--blue); }
+#state { margin-left: auto; color: var(--text-3); }
+#state.good { color: var(--green); } #state.bad { color: var(--rose); }
+#missing, #problem { padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--panel); color: var(--text-2); }
+#missing .button { margin-top: 12px; }
+#problem { color: var(--rose); overflow-wrap: anywhere; }
+.row { display: flex; align-items: center; gap: 16px; margin: 0 16px; padding: 13px 0; border-bottom: 1px dashed var(--line); color: var(--text-3); cursor: pointer; }
+.row:last-child { border-bottom: 0; }
+.row span { flex: 1; }
+.row b { display: block; font-weight: 500; font-size: 13.5px; color: var(--text); }
+input { appearance: none; -webkit-appearance: none; flex: none; width: 42px; height: 24px; margin: 0; padding: 3px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+input::after { content: ""; display: block; width: 16px; height: 16px; background: var(--text-3); transition: transform .15s; }
+input:checked { background: var(--blue); border-color: var(--blue); }
+input:checked::after { background: var(--on); transform: translateX(18px); }
+input:disabled { opacity: .45; cursor: default; }
+footer { display: flex; align-items: center; gap: 14px; padding: 13px 16px 15px; border-top: 1px solid var(--line); background: var(--panel); color: var(--text-3); }
+footer p { flex: 1; }
+.button { display: inline-block; padding: 8px 13px; border: 1px solid var(--line); border-radius: 0; background: var(--raised); color: var(--text); font: 600 13px "Space Grotesk", sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.button:hover { background: var(--line); }
+.button.blue { background: var(--blue); border-color: var(--blue); color: var(--on); }
+.button.blue:hover { background: #a6b9dd; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

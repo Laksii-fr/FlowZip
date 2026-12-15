@@ -96,6 +96,13 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: The browser extension
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          python3 extension/build.py
+          cp extension/dist/*.zip dist/
+          mv extension/dist/chromium flowzip-extension
+          zip -qr "dist/flowzip-extension-unpacked-$version.zip" flowzip-extension
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}

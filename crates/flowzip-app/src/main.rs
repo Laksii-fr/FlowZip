@@ -1,6 +1,7 @@
 //! FlowZip's window: `ui/` shows what [`manager::Manager`] does.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod browser;
 mod manager;
 mod mark;
 mod settings;
@@ -9,9 +10,12 @@ mod tests;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
 
+use browser::{Ask, Inbox};
 use manager::{Look, Manager, Order, Tick};
+use serde_json::json;
 use settings::Settings;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -28,8 +32,13 @@ fn said(e: impl Into<anyhow::Error>) -> String {
     format!("{:#}", e.into())
 }
 
+/// Whether the window is there to be told things.
+#[derive(Default)]
+struct Ready(AtomicBool);
+
 #[tauri::command]
-fn view(manager: Shared) -> Said<serde_json::Value> {
+fn view(ready: State<Ready>, manager: Shared) -> Said<serde_json::Value> {
+    ready.0.store(true, Relaxed);
     manager.view(|v| serde_json::to_value(v)).map_err(said)
 }
 
@@ -142,21 +151,59 @@ fn open(manager: Shared, id: u64, reveal: bool) -> Said<()> {
     }
 }
 
+/// How to get the browser's extension.
+#[tauri::command]
+fn extension_page() -> Said<()> {
+    const PAGE: &str = "https://github.com/Laksii-fr/FlowZip/blob/master/extension/README.md";
+    tauri_plugin_opener::open_url(PAGE, None::<&str>).map_err(said)
+}
+
 #[tauri::command]
 async fn choose_folder(app: AppHandle) -> Option<PathBuf> {
     app.dialog().file().blocking_pick_folder()?.into_path().ok()
 }
 
+/// Take over a download the browser hands over, or leave it to the browser.
+async fn hand_over(app: AppHandle, manager: Arc<Manager>, inbox: Inbox, id: String, ask: Ask) {
+    // Too late an answer is none: by then the browser has gone on with it.
+    let offer = tokio::time::timeout(Duration::from_secs(20), manager.offer(ask)).await;
+    let answer = match offer.unwrap_or_else(|_| Err(anyhow::anyhow!("the server took too long"))) {
+        Err(e) => json!({ "ok": false, "why": said(e) }),
+        Ok(look) if manager.settings().ask_browser => {
+            show_window(&app);
+            let shown = app.emit("offer", look);
+            json!({ "ok": shown.is_ok() })
+        }
+        Ok(look) => match manager.add(manager.usual(&look)) {
+            Ok(_) => json!({ "ok": true }),
+            Err(e) => json!({ "ok": false, "why": said(e) }),
+        },
+    };
+    inbox.answer(&id, &answer);
+}
+
 fn main() {
-    let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+    if browser::called(&std::env::args().collect::<Vec<_>>()) {
+        if let Err(e) = browser::serve() {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    // A run with data of its own (FLOWZIP_DATA) is a try, beside the real one and its browsers.
+    let real = std::env::var_os("FLOWZIP_DATA").is_none();
+    let mut builder = tauri::Builder::default();
+    if real {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
             show_window(app);
-        }))
+        }));
+    }
+    let app = builder
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .setup(|app| {
+        .setup(move |app| {
             // FLOWZIP_DATA: a folder of its own, to try things without touching the real list.
             let data = match std::env::var_os("FLOWZIP_DATA") {
                 Some(dir) => dir.into(),
@@ -165,7 +212,12 @@ fn main() {
             let folder = app.path().download_dir()?;
             let rt = tauri::async_runtime::handle().inner().clone();
             let manager = Arc::new(Manager::open(&data, folder, rt)?);
+            let inbox = Inbox::new(&data)?;
+            if real && let Err(e) = browser::register(&data) {
+                eprintln!("Not every browser knows of FlowZip: {e}");
+            }
             app.manage(manager.clone());
+            app.manage(Ready::default());
             let open = MenuItem::with_id(app, "open", "Open FlowZip", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let mut tray = TrayIconBuilder::with_id(TRAY)
@@ -185,6 +237,14 @@ fn main() {
             std::thread::spawn(move || {
                 let mut awake = None;
                 loop {
+                    // Once the window listens: a request waits until then.
+                    if app.state::<Ready>().0.load(Relaxed) {
+                        for (id, ask) in inbox.take() {
+                            let (app, manager) = (app.clone(), manager.clone());
+                            let work = hand_over(app, manager, inbox.clone(), id, ask);
+                            tauri::async_runtime::spawn(work);
+                        }
+                    }
                     let tick = manager.tick();
                     if tick.changed {
                         let _ = manager.view(|v| app.emit("view", v));
@@ -210,6 +270,7 @@ fn main() {
             remove,
             set,
             defaults,
+            extension_page,
             open,
             choose_folder
         ])

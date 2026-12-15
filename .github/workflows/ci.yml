@@ -40,6 +40,24 @@ jobs:
       - run: cargo test --locked
       - name: The engine
         run: cargo test --locked -p mdm-engine --no-default-features --lib --test remotezip --test remotezip_whole
+      - name: The browser extension, in Edge with the app
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          python3 extension/build.py || python extension/build.py
+          cargo build --locked -p flowzip-app -p mdm-labserver
+          if [ "$RUNNER_OS" = Windows ]; then
+            node extension/test.mjs "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+          else
+            sudo apt-get install -y xvfb
+            xvfb-run -a node extension/test.mjs "$(command -v microsoft-edge)"
+          fi
+      - name: Safari's extension, in the Mac app
+        if: runner.os == 'macOS'
+        run: |
+          cd crates/flowzip-app && npx --yes @tauri-apps/cli@2.13.1 build --debug --bundles app -- --locked
+          codesign --verify --deep --strict ../../target/debug/bundle/macos/FlowZip.app
+          test -d "../../target/debug/bundle/macos/FlowZip.app/Contents/PlugIns/FlowZip Extension.appex"
       - name: End to end, compared with Python's zipfile
         if: runner.os != 'Windows'
         run: |
