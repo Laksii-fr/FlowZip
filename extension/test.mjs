@@ -40,7 +40,7 @@ const program = join(root, `target/debug/flowzip-app${exe}`);
 const ask = (on) => writeFileSync(join(data, "downloads.json"), JSON.stringify({ items: [], settings: { folder: saved, by_category: false, ask_browser: on, notify: false } }));
 const items = () => { try { return JSON.parse(readFileSync(join(data, "downloads.json"))).items; } catch { return []; } };
 ask(false);
-let app = spawn(program, { env, stdio: "ignore" });
+let app = spawn(program, { env, stdio: ["ignore", "ignore", "inherit"] });
 // It answers once it is up: until then, a download would start a second one.
 mkdirSync(join(data, "inbox"), { recursive: true });
 writeFileSync(join(data, "inbox/up.ask"), JSON.stringify({ url: "nowhere" }));
@@ -70,12 +70,18 @@ its.host_permissions = its.optional_host_permissions;
 delete its.optional_permissions;
 delete its.optional_host_permissions;
 writeFileSync(join(loaded, "manifest.json"), JSON.stringify(its));
-const browser = spawn(process.argv[2], [`--user-data-dir=${profile}`, "--headless=new", "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0",
+let browser;
+const startBrowser = () => spawn(process.argv[2], [`--user-data-dir=${profile}`, "--headless=new", "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0",
   `--load-extension=${loaded}`, "--disable-features=DisableLoadExtensionCommandLineSwitch", "about:blank"], { env, stdio: "ignore" });
 
 let state = async () => ({});
 try {
-  await until("the app", () => existsSync(join(data, "inbox/up.answer")));
+  await until("the app", () => {
+    if (app.exitCode !== null) throw new Error(`the app ended with ${app.exitCode}`);
+    return existsSync(join(data, "inbox/up.answer"));
+  }, 180_000);
+  // Only now: an extension that has nothing to do is put to sleep.
+  browser = startBrowser();
   const port = await until("the browser", () => existsSync(join(profile, "DevToolsActivePort")) && readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n"));
   const ws = new WebSocket(`ws://127.0.0.1:${port[0]}${port[1]}`);
   await new Promise((r, no) => { ws.onopen = r; ws.onerror = no; });
@@ -167,10 +173,10 @@ try {
   console.log("all passed");
 } catch (e) {
   const browserSays = await Promise.race([state(), wait(3000)]).catch(String);
-  console.error(JSON.stringify({ browserSays, items: items(), inbox: readdirSync(join(data, "inbox")), downloads: readdirSync(browserDownloads), app: app.exitCode, browser: browser.exitCode }, null, 1));
+  console.error(JSON.stringify({ browserSays, items: items(), inbox: readdirSync(join(data, "inbox")), downloads: readdirSync(browserDownloads), app: app.exitCode, browser: browser?.exitCode }, null, 1));
   throw e;
 } finally {
-  browser.kill();
+  browser?.kill();
   app.kill();
   lab.kill();
   server.close();
