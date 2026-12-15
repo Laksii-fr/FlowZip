@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import appShot from "../public/app.png";
 import panelShot from "../public/panel.png";
 import { DownloadButton, DownloadNote } from "./DownloadButton";
@@ -168,6 +169,8 @@ flowzip get https://example.com/photos.zip \\
           <nav aria-label="More">
             <a href={`${REPO}/releases`}>Releases</a>
             <a href={`${REPO}/issues`}>Report a problem</a>
+            <a href={`${REPO}/blob/master/extension/README.md`}>Browser extension</a>
+            <Link href="/privacy">Privacy</Link>
             <a href={`${REPO}/blob/master/ATTRIBUTION.md`}>Credits</a>
           </nav>
         </div>

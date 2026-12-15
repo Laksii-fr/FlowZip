@@ -44,6 +44,7 @@ nav a:hover { color: var(--text); }
 .hero { border-bottom: 1px solid var(--line-soft); }
 .hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 60px var(--gap); padding-top: clamp(48px, 6vw, 80px); }
 .lead { font-size: 19px; line-height: 1.55; text-wrap: pretty; }
+.prose .lead { margin-top: 22px; max-width: 60ch; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
 .facts { margin-top: 16px; font-size: 14px; color: var(--text-3); }
 /* The window's upper part, down to where its first row of downloads ends. It stands on the line. */
