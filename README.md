@@ -4,6 +4,8 @@ A download manager that extracts ZIPs while they download. The archive itself is
 ZIP needs disk space for its files only, and they are ready the moment the download finishes.
 
 - **Extract while downloading:** look inside a ZIP first, and take all of it or only some files.
+- **RAR and 7z** are extracted as soon as they are downloaded, then deleted. Some 7z files shrink
+  meanwhile; otherwise these need room for the archive and its files until they are done.
 - **Fast:** several connections for each download, also for one large file in a ZIP.
 - **Safe:** every file is checked against its CRC-32, and names that would leave the folder are refused.
 - **Pause and resume**, also after a restart. Runs on Windows, macOS and Linux.

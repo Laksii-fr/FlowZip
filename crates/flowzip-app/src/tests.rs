@@ -236,3 +236,65 @@ async fn a_passing_failure_is_tried_again_so_many_times() {
     assert_eq!(now[0]["status"], "queued");
     assert!(now[0]["error"].is_string());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rar_and_a_7z_are_downloaded_then_extracted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let served = tmp.path().join("served");
+    std::fs::create_dir(&served).unwrap();
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../flowzip/tests/fixtures");
+    let rar = format!("{fixtures}/test_read_format_rar5_multiple_files_solid.rar");
+    std::fs::copy(rar, served.join("four.rar")).unwrap();
+    let mut w = sevenz_rust2::ArchiveWriter::create(served.join("one.7z")).unwrap();
+    let entry = sevenz_rust2::ArchiveEntry::new_file("in/a.txt");
+    w.push_archive_entry(entry, Some(&b"hello"[..])).unwrap();
+    w.finish().unwrap();
+    let s = LabServer::start(Config {
+        files: Some(served),
+        ..Config::default()
+    })
+    .await
+    .unwrap();
+    let (m, saved) = (open(tmp.path()), tmp.path().join("saved"));
+
+    let look = m.look(&s.url("/files/four.rar")).await.unwrap();
+    assert!(look.later && !look.zip);
+    m.add(order(&s, "/files/four.rar", "four.rar", Kind::Extract))
+        .unwrap();
+    m.add(order(&s, "/files/one.7z", "one.7z", Kind::Extract))
+        .unwrap();
+    let now = until(&m, |i| i.iter().all(|i| i["status"] == "done")).await;
+    assert_eq!((&now[0]["files"], &now[1]["files"]), (&4.into(), &1.into()));
+    assert_eq!(now[0]["size"], 4 * 4096);
+    assert_eq!(std::fs::read(saved.join("one/in/a.txt")).unwrap(), b"hello");
+    // Only the two folders: the archives are gone, and so is whatever was beside them.
+    assert_eq!(std::fs::read_dir(&saved).unwrap().count(), 2);
+
+    // Kept when asked to; and as a plain file it is only saved.
+    let mut settings = m.settings();
+    settings.keep_archive = true;
+    m.set(settings).unwrap();
+    m.add(order(&s, "/files/four.rar", "four.rar", Kind::Extract))
+        .unwrap();
+    m.add(order(&s, "/files/one.7z", "one.7z", Kind::File))
+        .unwrap();
+    until(&m, |i| i.iter().all(|i| i["status"] == "done")).await;
+    for there in ["four.rar", "four (1)/test4.bin", "one.7z"] {
+        assert!(saved.join(there).exists(), "{there}");
+    }
+    assert!(!saved.join("one (1)").exists());
+
+    // One that can't be extracted says so, and can be tried again.
+    m.add(order(&s, "/zip/files.zip", "fake.7z", Kind::Extract))
+        .unwrap();
+    let now = until(&m, |i| i[4]["status"] == "failed").await;
+    assert!(
+        now[4]["error"].as_str().unwrap().contains("kept"),
+        "{now:#?}"
+    );
+    assert!(saved.join("fake.7z").exists());
+    m.remove(now[4]["id"].as_u64().unwrap(), false)
+        .await
+        .unwrap();
+    assert!(saved.join("fake.7z").exists());
+}

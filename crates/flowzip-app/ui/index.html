@@ -64,7 +64,7 @@
     <div id="downloads" class="downloads"></div>
     <section class="welcome" id="welcome" hidden>
       <h1>Skip the <em>zip.</em></h1>
-      <p>Paste a link to a ZIP and FlowZip extracts it while it downloads. The archive never takes up space on your disk, and the files are ready the moment it finishes.</p>
+      <p>Paste a link to a ZIP and FlowZip extracts it while it downloads. The archive never takes up space on your disk, and the files are ready the moment it finishes. RAR and 7z files are extracted as soon as they are there.</p>
       <button class="button blue large" id="welcome-add"><svg class="icon"><use href="icons.svg#plus"/></svg>Add a link</button>
       <p class="mono hint">or paste one anywhere in this window</p>
     </section>
@@ -96,8 +96,8 @@
         </div>
         <fieldset id="kinds" class="kinds">
           <legend>What to save</legend>
-          <label><input type="radio" name="kind" value="extract"><span><b>Extract while downloading</b>Only the files inside. The ZIP itself is never saved.</span></label>
-          <label><input type="radio" name="kind" value="file"><span><b>Save the ZIP</b>The archive as it is, to open later.</span></label>
+          <label><input type="radio" name="kind" value="extract"><span id="kind-extract"></span></label>
+          <label><input type="radio" name="kind" value="file"><span id="kind-file"></span></label>
         </fieldset>
         <p class="note" id="note" hidden></p>
         <div id="inside">

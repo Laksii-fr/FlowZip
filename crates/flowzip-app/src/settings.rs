@@ -86,6 +86,10 @@ pub struct Settings {
     // ZIPs
     /// Offer to extract ZIPs as they download.
     pub extract: bool,
+    /// Offer to extract RAR and 7z files once they are downloaded.
+    pub unpack: bool,
+    /// Leave those where they are when their files are out.
+    pub keep_archive: bool,
     /// Into a folder named after the ZIP, not straight into the one for saving.
     pub own_folder: bool,
     /// Leave out what macOS and Windows add for themselves (`__MACOSX`, `.DS_Store`...).
@@ -135,6 +139,8 @@ impl Default for Settings {
             remember_folder: false,
             categories: categories(),
             extract: true,
+            unpack: true,
+            keep_archive: false,
             own_folder: true,
             skip_junk: false,
             at_once: 3,

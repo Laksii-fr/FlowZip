@@ -72,7 +72,7 @@ function ago(time) {
 const from = (url) => { const u = new URL(url); return decodeURI(u.host + u.pathname).replace(/\/$/, ""); };
 
 function stateOf(item) {
-  const extract = item.kind === "extract";
+  const extract = item.kind === "extract" && !(item.archive && !item.unpack);
   switch (item.status) {
     case "queued": return item.tries ? "Retrying soon" : "Waiting";
     case "active": return extract ? "Extracting" : "Downloading";
@@ -106,9 +106,9 @@ function makeCard(id) {
   q(".remove").onclick = () => {
     const { item } = card;
     if (!view.settings.confirm_remove) return call("remove", { id, files: false });
-    const partial = item.kind === "file" && item.status !== "done";
+    const partial = item.status !== "done" && !item.unpack && (item.kind === "file" || !!item.archive);
     q(".ask p").textContent = partial ? "Stop and remove this download? The part already downloaded is deleted." : "Remove this download?";
-    q(".ask .trash").hidden = partial || !item.own || (item.kind === "extract" && !item.files);
+    q(".ask .trash").hidden = partial || !item.own || (item.kind === "extract" && !item.files && !item.unpack);
     ask(true);
   };
   q(".ask .cancel").onclick = () => { ask(false); q(".remove").focus(); };
@@ -317,7 +317,7 @@ async function lookAt() {
     found = look;
     left_out = new Set();
     $("pick-search").value = "";
-    const extract = look.zip && view.settings.extract;
+    const extract = look.zip ? view.settings.extract : look.later && view.settings.unpack;
     for (const r of document.getElementsByName("kind")) r.checked = r.value === (extract ? "extract" : "file");
     $("found-name").value = look.name;
     $("again").hidden = !look.again;
@@ -342,13 +342,24 @@ const total = (files) => files.reduce((n, f) => n + f[1], 0);
 
 function fillFound() {
   $("found-size").textContent = bytes(found.size);
-  $("kinds").hidden = !found.zip;
+  $("kinds").hidden = !found.zip && !found.later;
+  const type = found.name.split(".").pop().toUpperCase().replace("7Z", "7z");
+  option("kind-extract", ...(found.zip
+    ? ["Extract while downloading", "Only the files inside. The ZIP itself is never saved."]
+    : ["Extract after downloading", `Its files, in a folder of their own. The ${type} is ${view.settings.keep_archive ? "kept too" : "deleted once its files are out"}.`]));
+  option("kind-file", `Save the ${type}`, "The archive as it is, to open later.");
   $("note").textContent = found.note ?? "";
   $("note").hidden = !found.note;
   $("inside").hidden = kind() !== "extract" || !found.files;
   document.querySelector("#add-folder span").textContent = short(folder ?? folderOf(view.settings, $("add-category").value));
   if (!$("inside").hidden) fillFiles();
   fillStart();
+}
+
+function option(id, name, text) {
+  const b = document.createElement("b");
+  b.textContent = name;
+  $(id).replaceChildren(b, text);
 }
 
 function fillFiles() {
@@ -390,12 +401,12 @@ function fillPicked() {
 
 function fillStart() {
   const extract = found && kind() === "extract";
-  const need = !found ? null : extract ? found.files && total(picked()) : found.size;
+  const need = !found ? null : extract && found.zip ? found.files && total(picked()) : found.size;
   const none = extract && found.files && !picked().length;
   const tight = need != null && !folder && view.free != null && need > view.free;
   $("start").textContent = !found ? "Check link" : extract ? "Download and extract" : "Download";
   $("start").disabled = !!none;
-  $("need").textContent = none ? "Choose at least one file" : need == null ? "" : `Needs ${bytes(need)}${folder || view.free == null ? "" : `, ${bytes(view.free)} free`}`;
+  $("need").textContent = none ? "Choose at least one file" : need == null ? "" : `${extract && found.later ? "Needs more than" : "Needs"} ${bytes(need)}${folder || view.free == null ? "" : `, ${bytes(view.free)} free`}`;
   $("need").style.color = tight ? "var(--rose)" : "";
 }
 
@@ -414,7 +425,7 @@ $("add-form").onsubmit = async (e) => {
     url: found.url,
     name: $("found-name").value,
     category: $("add-category").value,
-    size: extract ? (found.files ? total(picked()) : null) : found.size,
+    size: extract && found.zip ? (found.files ? total(picked()) : null) : found.size,
     kind: kind(),
     folder,
     picked: some ? picked().map((f) => f[0]) : null,

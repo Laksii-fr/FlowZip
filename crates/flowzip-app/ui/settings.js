@@ -10,9 +10,11 @@ const SECTIONS = [
     { key: "remember_folder", name: "Remember the folder I choose", hint: "When you pick another folder for a download, its category uses it from then on." },
     { is: "categories", name: "Categories", hint: "Which file types belong together, and where each kind is saved." },
   ]],
-  ["ZIP files", [
+  ["Archives", [
     { key: "extract", name: "Extract ZIPs while downloading", hint: "Chosen for you when you add a ZIP. You can change it each time." },
     { key: "own_folder", name: "Put each ZIP's files in a folder of its own", hint: "The folder is named after the ZIP. Off: the files go straight into the save folder." },
+    { key: "unpack", name: "Extract RAR and 7z files after downloading", hint: "Also chosen for you, and yours to change each time. Each one gets a folder of its own." },
+    { key: "keep_archive", name: "Keep RAR and 7z files after extracting", hint: "Off: each one is deleted once all of its files are out. Until then, your disk needs room for both." },
     { key: "skip_junk", name: "Leave out system clutter", hint: "Skips __MACOSX, .DS_Store, Thumbs.db and desktop.ini inside ZIPs." },
   ]],
   ["Downloads", [

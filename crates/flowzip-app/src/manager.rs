@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context as _, bail};
 use flowzip::Extraction;
+use flowzip::unpack::{End, Unpacking, can_unpack};
 use mdm_engine::download::{FileHook, Snapshot, State, download_retry_wait};
 use mdm_engine::limiter::Limiter;
 use mdm_engine::remotezip::{self, Problem};
@@ -26,7 +27,7 @@ const SAVE_EVERY: Duration = Duration::from_secs(5);
 pub enum Kind {
     /// Saved as it is.
     File,
-    /// A ZIP whose files are saved instead of it.
+    /// An archive whose files are saved instead of it.
     Extract,
 }
 
@@ -70,6 +71,13 @@ pub struct Item {
     /// How often it was started again by itself since it last went well.
     #[serde(default)]
     pub tries: u32,
+    /// An archive that can only be extracted once it is there: where it is downloaded to. None
+    /// once its files are out, and for a ZIP, which is never saved.
+    #[serde(default)]
+    pub archive: Option<PathBuf>,
+    /// `archive` is there, whole.
+    #[serde(default)]
+    pub unpack: bool,
 }
 
 fn yes() -> bool {
@@ -111,6 +119,8 @@ pub struct Look {
     pub name: String,
     pub size: Option<u64>,
     pub zip: bool,
+    /// An archive that can be extracted once it is downloaded.
+    pub later: bool,
     /// The ZIP's files (name, size, why it can't be extracted), when they can be listed.
     pub files: Option<Vec<(String, u64, Option<String>)>>,
     pub unsafe_names: usize,
@@ -149,6 +159,7 @@ pub struct Tick {
 enum Work {
     File(Download),
     Extract(Extraction),
+    Unpack(Unpacking, Url),
 }
 
 impl Work {
@@ -156,6 +167,7 @@ impl Work {
         match self {
             Work::File(d) => d.snapshot(),
             Work::Extract(x) => x.fetch.snapshot(),
+            Work::Unpack(u, url) => unpacking(u, url),
         }
     }
 
@@ -163,7 +175,38 @@ impl Work {
         match self {
             Work::File(d) => d.cancel(),
             Work::Extract(x) => x.fetch.cancel(),
+            Work::Unpack(u, _) => u.stop(),
         }
+    }
+}
+
+/// An extraction shown as a download is.
+fn unpacking(u: &Unpacking, url: &Url) -> Snapshot {
+    let (downloaded, size) = u.progress();
+    let (state, error) = match u.end() {
+        None => (State::Downloading, None),
+        Some(End::Done(_)) => (State::Done, None),
+        Some(End::Stopped) => (State::Cancelled, None),
+        Some(End::Failed(why)) => (State::Failed, Some(why)),
+    };
+    Snapshot {
+        state,
+        url: url.clone(),
+        file: None,
+        size,
+        downloaded,
+        resumable: Some(true),
+        segments: Vec::new(),
+        connections: Vec::new(),
+        error,
+        failure: None,
+        events: Vec::new(),
+        at_service: None,
+        server: None,
+        finishing: None,
+        kept: None,
+        checksum_warning: None,
+        mirrors: Vec::new(),
     }
 }
 
@@ -315,26 +358,36 @@ impl Manager {
 
     fn start(&self, inner: &mut Inner, id: u64) {
         inner.waits.remove(&id);
-        let skip_junk = inner.settings.skip_junk;
+        let (skip_junk, keep) = (inner.settings.skip_junk, inner.settings.keep_archive);
         let Some(item) = inner.items.iter_mut().find(|i| i.id == id) else {
             return;
         };
         let opts = self.options(&inner.settings, &item.url);
         let _in = self.rt.enter();
-        let work = match item.kind {
-            Kind::File => {
+        let work = match (item.kind, &item.archive) {
+            (Kind::Extract, Some(archive)) if item.unpack => Ok(Work::Unpack(
+                Unpacking::start(
+                    archive.clone(),
+                    item.path.clone(),
+                    keep,
+                    Box::new(crate::mark::from_the_web),
+                ),
+                item.url.clone(),
+            )),
+            (Kind::File, _) | (_, Some(_)) => {
+                let to = item.archive.as_ref().unwrap_or(&item.path);
                 let req = Request {
                     url: item.url.clone(),
                     headers: Default::default(),
-                    dest: Destination::File(item.path.clone()),
+                    dest: Destination::File(to.clone()),
                 };
-                let state = state::state_path(&item.path);
+                let state = state::state_path(to);
                 let shown = item.downloaded;
                 Ok(Work::File(Download::resume_or_start(
                     state, req, opts, None, shown,
                 )))
             }
-            Kind::Extract => {
+            (Kind::Extract, None) => {
                 let picked: Option<HashSet<String>> =
                     item.picked.clone().map(|p| p.into_iter().collect());
                 if item.own && item.path.is_dir() {
@@ -383,6 +436,7 @@ impl Manager {
         }
         let mut look = Look {
             zip: info.file_name.to_lowercase().ends_with(".zip"),
+            later: can_unpack(&info.file_name),
             category: settings.category(&info.file_name, &url).to_owned(),
             again,
             url,
@@ -447,14 +501,22 @@ impl Manager {
             n if n.is_empty() => "download".to_owned(),
             n => n,
         };
-        let path = match order.kind {
-            // Neither a file that is there nor another download's.
-            Kind::File => free_name(&folder, &name, |p| {
+        // Neither a file that is there nor another download's.
+        let free = |name: &str| {
+            free_name(&folder, name, |p| {
                 naming::part_path(p).exists()
                     || state::state_path(p).exists()
-                    || inner.items.iter().any(|i| i.path == p)
-            }),
-            Kind::Extract if !own => folder,
+                    || inner
+                        .items
+                        .iter()
+                        .any(|i| i.path == p || i.archive.as_deref() == Some(p))
+            })
+        };
+        let later = order.kind == Kind::Extract && can_unpack(&name);
+        let archive = later.then(|| free(&name));
+        let path = match order.kind {
+            Kind::File => free(&name),
+            Kind::Extract if !own && !later => folder.clone(),
             Kind::Extract => {
                 let stem = Path::new(&name).file_stem().unwrap_or_default();
                 let path = free_name(&folder, &stem.to_string_lossy(), |p| {
@@ -475,7 +537,9 @@ impl Manager {
                 false => Status::Paused,
             },
             category: order.category,
-            own: own || order.kind == Kind::File,
+            own: own || later || order.kind == Kind::File,
+            archive,
+            unpack: false,
             tries: 0,
             path,
             size: order.size,
@@ -537,11 +601,20 @@ impl Manager {
             }
         }
         tokio::task::spawn_blocking(move || {
-            if item.kind == Kind::File && item.status != Status::Done {
-                let _ = std::fs::remove_file(naming::part_path(&item.path));
-                let _ = std::fs::remove_file(state::state_path(&item.path));
+            let file = match item.kind {
+                Kind::File => Some(&item.path),
+                Kind::Extract => item.archive.as_ref(),
+            };
+            let unfinished = file.filter(|_| item.status != Status::Done && !item.unpack);
+            if let Some(file) = unfinished {
+                let _ = std::fs::remove_file(naming::part_path(file));
+                let _ = std::fs::remove_file(state::state_path(file));
             } else if files && item.own && item.path.exists() {
                 trash::delete(&item.path)?;
+            }
+            // An archive that is there but not extracted to its end goes with its files.
+            if let Some(archive) = item.archive.as_ref().filter(|a| files && a.exists()) {
+                trash::delete(archive)?;
             }
             if item.kind == Kind::Extract && item.own {
                 // Nothing came out: only when it is empty.
@@ -612,6 +685,9 @@ impl Inner {
             job.snap = job.work.snapshot();
             let snap = &job.snap;
             let (mut size, mut downloaded) = (snap.size, snap.downloaded);
+            if let Work::Unpack(u, _) = &job.work {
+                item.files = u.files();
+            }
             if let Work::Extract(x) = &job.work {
                 let (here, here_bytes) = x.here();
                 item.files = here + x.fetch.done_count() as u64;
@@ -641,6 +717,16 @@ impl Inner {
             }
             let name = item.name.clone();
             ended_now.push(match snap.state {
+                // The archive is there: its files are next.
+                State::Done if item.archive.is_some() && !item.unpack => {
+                    item.archive = snap.file.clone().or(item.archive.take());
+                    item.unpack = true;
+                    (item.size, item.downloaded, item.tries) = (None, 0, 0);
+                    if item.status == Status::Active {
+                        item.status = Status::Queued;
+                    }
+                    None
+                }
                 State::Done => {
                     item.status = Status::Done;
                     item.tries = 0;
@@ -648,6 +734,12 @@ impl Inner {
                     item.downloaded = item.size.unwrap_or(item.downloaded);
                     match &job.work {
                         Work::File(_) => item.path = snap.file.clone().unwrap_or(item.path.clone()),
+                        Work::Unpack(u, _) => {
+                            if let Some(End::Done(left_out)) = u.end() {
+                                item.skipped = left_out;
+                            }
+                            (item.archive, item.unpack) = (None, false);
+                        }
                         Work::Extract(x) => {
                             let skipped = x.fetch.skipped().into_iter();
                             item.skipped = skipped.map(|(n, why)| format!("{n}: {why}")).collect();
@@ -694,7 +786,7 @@ impl Inner {
             let job = self.jobs.get(&item.id);
             let share = |n: u64| n as f64 / item.size.unwrap_or(0).max(1) as f64;
             let parts = match job {
-                Some(j) if item.kind == Kind::File && j.snap.segments.len() > 1 => {
+                Some(j) if matches!(j.work, Work::File(_)) && j.snap.segments.len() > 1 => {
                     let there = j.snap.segments.iter().filter(|s| s.cursor > s.start);
                     there.map(|s| (share(s.start), share(s.cursor))).collect()
                 }
