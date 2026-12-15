@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Mark } from "../icons";
 import { REPO } from "../release";
+import "./privacy.css";
 
 export const metadata: Metadata = {
   title: "Privacy: FlowZip",
