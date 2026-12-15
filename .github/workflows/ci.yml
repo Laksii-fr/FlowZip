@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Windows: the TLS library's assembly as its authors built it, so that NASM isn't needed.
+  AWS_LC_SYS_PREBUILT_NASM: 1
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo fmt -p flowzip -p flowzip-app -- --check
+        if: runner.os == 'Linux'
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - name: The engine
+        run: cargo test --locked -p mdm-engine --no-default-features --lib --test remotezip --test remotezip_whole
+      - name: End to end, compared with Python's zipfile
+        if: runner.os != 'Windows'
+        run: |
+          cargo build --locked -p flowzip
+          python3 crates/flowzip/tests/e2e.py target/debug/flowzip

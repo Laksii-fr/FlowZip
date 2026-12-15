@@ -1,0 +1,8 @@
+# LF everywhere, also in a Windows checkout.
+* text=auto eol=lf
+# Test fixtures are compared byte for byte.
+crates/*/tests/fixtures/** -text
+*.woff2 binary
+*.icns binary
+*.ico binary
+*.png binary

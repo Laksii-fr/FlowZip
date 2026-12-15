@@ -1,0 +1,225 @@
+// The settings: every change is kept as it is made. What each one does is said in
+// `src/settings.rs`, under the same name.
+
+const COLOURS = ["tan", "rose", "green", "purple", "blue", "teal", "sand"];
+
+const SECTIONS = [
+  ["Saving", [
+    { key: "folder", is: "folder", name: "Main folder", hint: "Where downloads go unless their category has a folder of its own." },
+    { key: "by_category", name: "Sort downloads into category folders", hint: "Videos go to Video, songs to Music, and so on. Off: everything goes to the main folder." },
+    { key: "remember_folder", name: "Remember the folder I choose", hint: "When you pick another folder for a download, its category uses it from then on." },
+    { is: "categories", name: "Categories", hint: "Which file types belong together, and where each kind is saved." },
+  ]],
+  ["ZIP files", [
+    { key: "extract", name: "Extract ZIPs while downloading", hint: "Chosen for you when you add a ZIP. You can change it each time." },
+    { key: "own_folder", name: "Put each ZIP's files in a folder of its own", hint: "The folder is named after the ZIP. Off: the files go straight into the save folder." },
+    { key: "skip_junk", name: "Leave out system clutter", hint: "Skips __MACOSX, .DS_Store, Thumbs.db and desktop.ini inside ZIPs." },
+  ]],
+  ["Downloads", [
+    { key: "at_once", is: "number", min: 1, max: 20, name: "Downloads at once", hint: "The others wait their turn." },
+    { key: "start_now", name: "Start downloads as I add them", hint: "Off: each one waits until you press Resume." },
+    { key: "continue_on_open", name: "Continue unfinished downloads when FlowZip opens" },
+    { key: "retries", is: "number", min: 0, max: 50, name: "Try failed downloads again", hint: "How many times, when the connection drops or the server is busy. 0: never by itself." },
+    { key: "confirm_remove", name: "Ask before removing a download", hint: "Off: it leaves the list at once, and finished files stay where they are." },
+    { key: "server_time", name: "Date files as the server does", hint: "Off: a file's date is when you downloaded it." },
+    { key: "ignore_mtime", name: "Resume even if the server's file date changed", hint: "For servers that report a new date each time. Only use it if resuming keeps starting over." },
+  ]],
+  ["Network", [
+    { key: "connections", is: "number", min: 1, max: 32, name: "Connections for each download", hint: "More can be faster. Some servers allow only a few." },
+    { is: "sites", name: "Sites with their own number", hint: "For servers that refuse many connections, or take more." },
+    { key: "limit", is: "number", min: 0, max: 100000000, unit: "KB/s", name: "Speed limit", hint: "For all downloads together. 0: no limit. Changes at once." },
+    { key: "proxy", is: "select", options: [["none", "No proxy"], ["system", "The system's proxy"], ["manual", "My own proxy"]], name: "Proxy" },
+    { key: "proxy_url", is: "text", when: (s) => s.proxy === "manual", place: "socks5://127.0.0.1:1080", name: "Proxy address", hint: "http:// or socks5://, with its port. Logins aren't supported yet." },
+    { key: "dns", is: "select", options: [["system", "The system's DNS"], ["cloudflare", "Cloudflare"], ["google", "Google"], ["quad9", "Quad9"], ["adguard", "AdGuard"], ["nextdns", "NextDNS"]], name: "DNS", hint: "Who looks up servers' addresses. The others are asked over an encrypted connection." },
+    { key: "agent", is: "text", place: "Automatic", name: "User-Agent", hint: "How FlowZip introduces itself to servers. Leave it empty unless a site needs another." },
+  ]],
+  ["App", [
+    { key: "notify", name: "Notify me when a download ends" },
+    { key: "keep_awake", name: "Keep the computer awake while downloading" },
+    { key: "keep_running", name: "Keep running when I close the window", hint: "Downloads go on. Open FlowZip again from its icon in the menu bar or the notification area." },
+    { key: "open_at_login", name: "Open FlowZip when I log in" },
+    { key: "quit_when_done", name: "Quit when every download has finished", hint: "Stays open if one of them failed." },
+    { key: "bits", name: "Show speeds in Mbit/s", hint: "As internet providers do." },
+    { is: "reset", name: "Restore the default settings", hint: "Your downloads and the main folder stay. Your own categories are removed." },
+  ]],
+];
+
+const make = (tag, props = {}, ...children) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k.includes("-") ? el.setAttribute(k, v) : (el[k] = v);
+  el.append(...children.filter((c) => c != null));
+  return el;
+};
+export const icon = (name) => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS(svg.namespaceURI, "use");
+  svg.setAttribute("class", "icon");
+  use.setAttribute("href", `icons.svg#${name}`);
+  svg.append(use);
+  return svg;
+};
+
+/** Where downloads of a category go: `folder_of` in `src/settings.rs`. */
+export function folderOf(settings, id) {
+  const c = settings.by_category && settings.categories.find((c) => c.id === id);
+  if (!c || (c.id === "other" && !c.folder)) return settings.folder;
+  return c.folder ?? settings.folder + (settings.folder.includes("\\") ? "\\" : "/") + c.name;
+}
+
+/** The page in `root`, its sections listed in `nav`. `get` gives the settings as they are. */
+export function settingsPage({ root, nav, get, call, short }) {
+  // `proxy_wanted`: a proxy of one's own is chosen, its address still to be typed.
+  let section = 0, editing = null, asking = false, proxy_wanted = false;
+
+  async function save(change) {
+    const settings = structuredClone(get());
+    change(settings);
+    try {
+      await call("set", { settings }, true);
+      say("Saved");
+      return true;
+    } catch (e) {
+      say(String(e), true);
+      return false;
+    }
+  }
+
+  const said = make("p", { className: "said", role: "status" });
+  let quiet;
+  function say(text, wrong) {
+    said.textContent = text;
+    said.classList.toggle("wrong", !!wrong);
+    clearTimeout(quiet);
+    if (!wrong) quiet = setTimeout(() => (said.textContent = ""), 1800);
+  }
+
+  /** Keep what `el` says now; put it back if it can't be. */
+  const keep = (key, read) => async (e) => {
+    const value = read(e.target);
+    if (key === "proxy") {
+      proxy_wanted = value === "manual" && !get().proxy_url;
+      if (proxy_wanted) {
+        draw();
+        say("Type the proxy's address to start using it.");
+        return root.querySelector("[aria-label='Proxy address']").focus();
+      }
+    }
+    if (key === "proxy_url" && proxy_wanted) {
+      if (await save((s) => Object.assign(s, { proxy: "manual", proxy_url: value }))) { proxy_wanted = false; draw(); }
+      return;
+    }
+    if (value === undefined || !(await save((s) => (s[key] = value)))) return draw();
+    if (key === "proxy" || key === "by_category" || key === "folder") draw();
+  };
+
+  const folderButton = (path, label, done) =>
+    make("button", { className: "folder", type: "button", title: path, "aria-label": `${label}: ${path}`, onclick: async () => {
+      const to = await call("choose_folder");
+      if (to) done(to);
+    } }, icon("folder"), make("span", { className: "mono", textContent: short(path) }));
+
+  const number = (value, min, max, label, onchange) =>
+    make("input", { type: "number", className: "mono", value, min, max, "aria-label": label, onchange });
+  const whole = (el) => (el.checkValidity() && el.value !== "" ? Math.round(el.valueAsNumber) : (say(`Choose a number from ${el.min} to ${el.max}.`, true), undefined));
+
+  const CONTROLS = {
+    folder: (r, s) => folderButton(s[r.key], r.name, async (to) => (await save((s) => (s[r.key] = to))) && draw()),
+    number: (r, s) => make("span", { className: "with-unit" }, number(s[r.key], r.min, r.max, r.name, keep(r.key, whole)), r.unit ? make("span", { className: "mono", textContent: r.unit }) : null),
+    text: (r, s) => make("input", { type: "text", className: "mono", value: s[r.key], placeholder: r.place, spellcheck: false, "aria-label": r.name, onchange: keep(r.key, (el) => el.value) }),
+    select: (r, s) => {
+      const select = make("select", { "aria-label": r.name, onchange: keep(r.key, (el) => el.value) }, ...r.options.map(([value, text]) => make("option", { value, textContent: text })));
+      select.value = s[r.key];
+      return make("label", { className: "select" }, select, icon("chevron-down"));
+    },
+    reset: () => asking
+      ? make("span", { className: "pair" },
+          make("button", { className: "button red", textContent: "Restore", onclick: async () => { const d = await call("defaults"); asking = false; if (d && (await save((s) => Object.assign(s, d)))) draw(); } }),
+          make("button", { className: "button", textContent: "Cancel", onclick: () => { asking = false; draw(); } }))
+      : make("button", { className: "button", textContent: "Restore defaults", onclick: () => { asking = true; draw(); } }),
+  };
+
+  function row(r, s) {
+    if (r.when && !r.when(s)) return null;
+    const text = make("span", { className: "text" }, make("b", { textContent: r.name }), r.hint ? make("small", { textContent: r.hint }) : null);
+    if (r.is === "categories") return make("div", { className: "row tall" }, text, categories(s));
+    if (r.is === "sites") return make("div", { className: "row tall" }, text, sites(s));
+    if (r.is) return make("div", { className: "row" }, text, CONTROLS[r.is](r, s));
+    return make("label", { className: "row" }, text, make("input", { type: "checkbox", className: "toggle-box", checked: s[r.key], onchange: keep(r.key, (el) => el.checked) }));
+  }
+
+  // ---- Categories
+
+  function categories(s) {
+    const list = make("ul", { className: "cats" }, ...s.categories.map((c) => category(s, c)));
+    const add = make("button", { className: "button", type: "button", onclick: async () => {
+      const id = `own-${Date.now()}`;
+      const colour = COLOURS[s.categories.length % COLOURS.length];
+      editing = id;
+      if (await save((s) => s.categories.splice(-1, 0, { id, name: "New category", colour, types: "", sites: "", folder: null }))) {
+        draw();
+        root.querySelector(".cats .edit input")?.select();
+      }
+    } }, icon("plus"), "Add a category");
+    return make("div", { className: "own" }, list, add);
+  }
+
+  function category(s, c) {
+    const open = editing === c.id, other = c.id === "other";
+    const change = (what, value) => save((s) => (s.categories.find((x) => x.id === c.id)[what] = value));
+    const swatch = make("i");
+    swatch.style.setProperty("--c", `var(--${c.colour})`);
+    const head = make("button", { className: "cat", type: "button", "aria-expanded": open, onclick: () => { editing = open ? null : c.id; draw(); } },
+      swatch, make("b", { textContent: c.name }),
+      make("span", { className: "mono types", textContent: other ? "everything else" : c.types || (c.sites ? `all from ${c.sites}` : "no file types yet") }),
+      make("span", { className: "mono where", textContent: short(folderOf(s, c.id)), title: folderOf(s, c.id) }), icon("chevron-down"));
+    if (!open) return make("li", {}, head);
+    const field = (name, hint, el) => make("label", { className: "field" }, name, el, hint ? make("small", { textContent: hint }) : null);
+    const input = (what, place = "") => make("input", { type: "text", className: what === "name" ? "" : "mono", value: c[what], placeholder: place, spellcheck: false, onchange: async (e) => { await change(what, e.target.value); draw(); } });
+    const colours = make("div", { className: "colours", role: "group", "aria-label": "Colour" }, ...COLOURS.map((colour) => {
+      const b = make("button", { type: "button", title: colour, "aria-label": colour, "aria-pressed": c.colour === colour, onclick: async () => { await change("colour", colour); draw(); } });
+      b.style.setProperty("--c", `var(--${colour})`);
+      return b;
+    }));
+    const edit = make("div", { className: "edit" },
+      field("Name", null, input("name")),
+      make("div", { className: "field" }, "Colour", colours),
+      other ? null : field("File types", "Extensions, separated by spaces.", input("types", "mp4 mkv webm")),
+      other ? null : field("Only from these sites", "Leave it empty for any site. With no file types, everything from these sites.", input("sites", "example.com")),
+      make("div", { className: "field" }, "Save in", folderButton(folderOf(s, c.id), `Folder for ${c.name}`, async (to) => { await change("folder", to); draw(); }),
+        s.by_category ? null : make("small", { textContent: "Not used now: sorting into category folders is off." })),
+      make("div", { className: "pair" },
+        c.folder ? make("button", { className: "button", type: "button", textContent: "Use the usual folder", onclick: async () => { await change("folder", null); draw(); } }) : null,
+        other ? null : make("button", { className: "button danger", type: "button", onclick: async () => { editing = null; await save((s) => (s.categories = s.categories.filter((x) => x.id !== c.id))); draw(); } }, icon("trash-2"), "Delete category")));
+    return make("li", { className: "open" }, head, edit);
+  }
+
+  // ---- Sites
+
+  function sites(s) {
+    const rows = s.sites.map((r, n) => make("li", {},
+      make("span", { className: "mono", textContent: r.site }),
+      number(r.connections, 1, 32, `Connections for ${r.site}`, async (e) => { const v = whole(e.target); if (v !== undefined) await save((s) => (s.sites[n].connections = v)); draw(); }),
+      make("button", { className: "square", type: "button", title: "Remove", "aria-label": `Remove ${r.site}`, onclick: async () => { await save((s) => s.sites.splice(n, 1)); draw(); } }, icon("x"))));
+    const site = make("input", { type: "text", className: "mono", placeholder: "example.com", spellcheck: false, "aria-label": "Site", required: true });
+    const count = number(2, 1, 32, "Connections");
+    const form = make("form", { className: "new-site", onsubmit: async (e) => {
+      e.preventDefault();
+      const connections = whole(count);
+      if (connections !== undefined && (await save((s) => s.sites.push({ site: site.value, connections })))) draw();
+    } }, site, count, make("button", { className: "button" }, icon("plus"), "Add"));
+    return make("div", { className: "own" }, rows.length ? make("ul", { className: "sites" }, ...rows) : null, form);
+  }
+
+  // ---- The page
+
+  function draw() {
+    const s = proxy_wanted ? { ...get(), proxy: "manual" } : get(), top = root.scrollTop;
+    const [name, rows] = SECTIONS[section];
+    nav.replaceChildren(...SECTIONS.map(([name], n) => make("li", {}, make("button", { type: "button", textContent: name, "aria-pressed": n === section, onclick: () => { section = n; editing = null; asking = false; say(""); draw(); root.scrollTop = 0; } }))));
+    root.replaceChildren(make("div", { className: "page" },
+      make("header", {}, make("h1", { textContent: name }), said),
+      ...rows.map((r) => row(r, s)).filter(Boolean),
+      name === "App" ? make("p", { className: "credit", textContent: "FlowZip is free software under the GNU GPL 3, without any warranty." }) : ""));
+    root.scrollTop = top;
+  }
+  return { open: () => { editing = null; asking = proxy_wanted = false; say(""); draw(); } };
+}

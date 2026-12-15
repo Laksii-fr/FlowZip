@@ -1,0 +1,108 @@
+# Publishes a version: raise it in Cargo.toml, write it in CHANGELOG.md, then
+#   git tag v0.2.0 && git push origin v0.2.0
+# Every system's installers are built first; the release is made once all of them are there.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  AWS_LC_SYS_PREBUILT_NASM: 1
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: macos-latest, target: universal-apple-darwin, name: macos-universal }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: windows-x64 }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, name: linux-x64 }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, name: linux-arm64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The tag is the version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "The tag is $GITHUB_REF_NAME, Cargo.toml says $version"; exit 1; }
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev xdg-utils
+      - name: Both kinds of Mac
+        if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - name: The app and its installers
+        working-directory: crates/flowzip-app
+        run: npx --yes @tauri-apps/cli@2.13.1 build --target ${{ matrix.target }} -- --locked
+      - name: The command line
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            for t in aarch64 x86_64; do cargo build --release --locked -p flowzip --target $t-apple-darwin; done
+            mkdir -p target/${{ matrix.target }}/release
+            lipo -create -output target/${{ matrix.target }}/release/flowzip target/{aarch64,x86_64}-apple-darwin/release/flowzip
+            codesign --force --sign - target/${{ matrix.target }}/release/flowzip
+          else
+            cargo build --release --locked -p flowzip --target ${{ matrix.target }}
+          fi
+      - name: Collect them
+        run: |
+          out=target/${{ matrix.target }}/release
+          version=${GITHUB_REF_NAME#v}
+          mkdir dist
+          for kind in dmg/*.dmg msi/*.msi nsis/*.exe deb/*.deb rpm/*.rpm appimage/*.AppImage; do
+            for f in $out/bundle/$kind; do
+              [ -e "$f" ] || continue
+              case "$f" in
+                *-setup.exe) suffix=-setup.exe ;;
+                *) suffix=".${f##*.}" ;;
+              esac
+              cp "$f" "dist/FlowZip-$version-${{ matrix.name }}$suffix"
+            done
+          done
+          cli="flowzip-cli-$version-${{ matrix.name }}"
+          mkdir "$cli"
+          cp LICENSE ATTRIBUTION.md crates/flowzip/README.md "$cli"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp $out/flowzip.exe "$cli"
+            7z a "dist/$cli.zip" "$cli"
+          else
+            cp $out/flowzip "$cli"
+            tar czf "dist/$cli.tar.gz" "$cli"
+          fi
+          ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          awk -v v="## $version" '$0 == v {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          cat .github/release-notes.md >> notes.md
+          sed -i "s/VERSION/$version/g" notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --title "FlowZip $version" --notes-file notes.md
