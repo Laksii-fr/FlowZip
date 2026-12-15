@@ -1,0 +1,41 @@
+[package]
+name = "flowzip-app"
+description = "FlowZip: downloads, and extracts ZIPs while they download. Built on Mister Download Manager's engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository = "https://github.com/Laksii-fr/FlowZip"
+authors = ["Lakshay Sharma"]
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow.workspace = true
+flowzip = { path = "../flowzip" }
+keepawake = "0.6"
+mdm-engine.workspace = true
+mdm-extract.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tokio.workspace = true
+trash = "5"
+url.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+xattr = "1"
+
+[dev-dependencies]
+mdm-labserver.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

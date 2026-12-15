@@ -1,0 +1,4 @@
+# The engine asks for Rust 1.98 or newer.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]

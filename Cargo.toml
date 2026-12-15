@@ -1,0 +1,176 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# What `cargo build` and `cargo test` mean without a `-p`. The engine's own tests are run with
+# `-p mdm-engine --no-default-features` (its browser-like connection needs CMake).
+default-members = ["crates/flowzip", "crates/flowzip-app", "crates/extract"]
+
+[workspace.package]
+# FlowZip's version, the one place it is in: release.yml publishes the tag v<version>.
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "GPL-3.0-or-later"
+authors = ["Ahmed Nefzaoui"]
+publish = false
+
+[workspace.dependencies]
+# Without its browser-like connection unless asked (the app asks: its `browser-connection`).
+mdm-engine = { path = "crates/engine", default-features = false }
+mdm-extract = { path = "crates/extract" }
+mdm-labserver = { path = "crates/labserver" }
+
+# storytold craft-libs (D-003), pinned by commit.
+craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "3eb5b528b08211844bc5c95c5a4fd169894d52ff" }
+
+flate2 = "1.1.10"
+windows-sys = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Dwm",
+    "Win32_Media_Audio",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinHttp",
+    "Win32_Networking_WinSock",
+    "Win32_Security_Credentials",
+    "Win32_Security_Cryptography",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Power",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+base64 = "0.23.1"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+
+anyhow = "1.0.104"
+axum = "0.8.9"
+bytes = "1.12.1"
+clap = { version = "4.6.7", features = ["derive"] }
+futures = "0.3.34"
+hex = "0.4.3"
+http-range-header = "1.1.0"
+httpdate = "1.0.3"
+# Checksum verification (crates/engine/src/verify.rs).
+md-5 = "0.11.0"
+sha1 = "0.11.0"
+crc32fast = "1.5.3"
+# Free space and file system per volume (disk preflight); only the disk part.
+sysinfo = { version = "0.40.0", default-features = false, features = ["disk"] }
+proptest = "1.12.0"
+# HTTP/1.1 only: each engine worker must be one real TCP connection (notes/ENGINE.md §4).
+# The browser-like connection (#668, crates/engine/src/browserlike.rs): a download whose site's
+# bot check refused MDM's own connection is asked once more the way a browser connects (its TLS
+# handshake, HTTP/2 settings and header order), on BoringSSL. Builds BoringSSL from source:
+# CMake, a C/C++ compiler, libclang and, on Windows, NASM.
+wreq = { version = "=0.16.5", default-features = false, features = ["webpki-roots", "tokio-rt", "socks", "stream", "gzip", "brotli", "zstd", "deflate"] }
+# emulation-compression: the profile's own Accept-Encoding, in Chrome's place and words (#1494).
+wreq-util = { version = "=0.2.1", default-features = false, features = ["emulation", "emulation-compression"] }
+# Its trusted certificates: Mozilla's (as wreq's own default) and the system's, which MDM's own
+# connection trusts too (an antivirus's or a company's HTTPS inspection adds its own there).
+rustls-native-certs = "0.8.5"
+webpki-root-certs = "1.0.11"
+webpki-roots = "1.0.12"
+# cookies: a download's own cookie jar (crates/engine/src/cookies.rs, #1540), asked on every redirect.
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream", "system-proxy", "socks", "cookies"] }
+# Cookies kept by their Domain, Path, Secure and expiry rules (RFC 6265), as reqwest's own jar
+# does (already in the tree through reqwest's "cookies").
+cookie_store = { version = "0.22.1", default-features = false }
+# FTP and FTPS (crates/engine/src/ftp.rs), with TLS through the rustls and platform verifier
+# reqwest uses. "deprecated" is what enables implicit FTPS (ftps://, port 990).
+suppaftp = { version = "12.2.1", default-features = false, features = ["tokio-rustls-aws-lc-rs", "deprecated"] }
+# FTP through a SOCKS proxy (#1558); already in the tree through librqbit and wreq.
+tokio-socks = "0.5.3"
+rustls = { version = "0.23.46", default-features = false, features = ["aws-lc-rs", "std", "tls12", "logging"] }
+rustls-platform-verifier = "0.7.1"
+# Custom DNS (#36): plain DNS, DNS over TLS and over HTTPS, with aws-lc-rs (no ring) and the
+# platform's certificate checks, the same as downloads. Not its system config: "the system's DNS"
+# stays tokio's own lookup.
+hickory-resolver = { version = "0.26.3", default-features = false, features = ["tokio", "tls-aws-lc-rs", "https-aws-lc-rs", "rustls-platform-verifier"] }
+# Network adapter binding (#35, crates/engine/src/net.rs): sockets held to a device (Linux) or
+# an interface index (macOS) need socket2's "all"; the adapter list; the system proxy resolved
+# before a bound client is built. All three are already in the tree (tokio, hyper, librqbit).
+socket2 = { version = "0.6.5", features = ["all"] }
+network-interface = "2.0.5"
+hyper-util = { version = "0.1.21", default-features = false, features = ["client-proxy-system"] }
+# The release signatures' RSA and Ed25519 checks (crates/tools/src/openpgp.rs): the crypto
+# library rustls brings anyway, with the same features.
+aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
+# The MCP server (crates/mcp): the official Rust SDK, stdio only.
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws-lc-rs", "tls12", "logging"] }
+# The lab FTP server's test certificates.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs", "pem"] }
+# Their dates (rcgen's own).
+time = { version = "0.3", default-features = false, features = ["std"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+serde_urlencoded = "0.7.1"
+sha2 = "0.11.1"
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["full"] }
+tokio-util = "0.7.20"
+percent-encoding = "2.3.2"
+url = { version = "2.5.8", features = ["serde"] }
+# Finding the other MDMs on the local network (#2200, crates/remote discovery.rs): DNS-SD over
+# multicast DNS, pure Rust, its own thread; without its async and log features.
+# Pairing two MDMs over the code one shows (#2141, crates/remote pake.rs): SPAKE2 (RustCrypto),
+# so the code never crosses the network and a relay between the two can't be paired.
+tracing = "0.1.44"
+
+[workspace.lints.rust]
+# Denied everywhere (D-008).
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+# Whole-program optimisation in one unit: smaller and a little faster programs, for a slower
+# release build (#25).
+lto = "fat"
+codegen-units = 1
+strip = true
+# The whole program optimised for size (#158): with fat LTO it is optimised as one unit, at the
+# program's own level, so this is what decides. It took 9 MB (21 %) off the app's program and
+# 2.4 MB off the installer, for no measurable cost in a download's speed or CPU (a 2 GiB file and
+# its SHA-256 from the lab server, 10 runs each: 5.2 s CPU before, 5.4 s after, within the
+# runs' spread; the time is the disk's). "s" keeps loops vectorised ("z" doesn't).
+opt-level = "s"
+
+# Hashing is unusably slow unoptimised (a 3 MiB SHA-256 took seconds in debug tests): build
+# the checksum crates optimised in dev too.
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.sha1]
+opt-level = 3
+[profile.dev.package.md-5]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+[profile.dev.package.brotli-decompressor]
+opt-level = 3
+
+# Dependencies' debug info: file:line only, so backtraces still name them, in debug symbols a
+# fraction of the size (every test program links them all). MDM's own crates keep full debug
+# info, for stepping through them in a debugger.
+[profile.dev.package."*"]
+debug = "line-tables-only"
+

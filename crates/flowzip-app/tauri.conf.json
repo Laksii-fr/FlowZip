@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "FlowZip",
+  "mainBinaryName": "flowzip-app",
+  "identifier": "io.github.laksii-fr.flowzip",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "FlowZip",
+        "width": 1180,
+        "height": 780,
+        "minWidth": 760,
+        "minHeight": 520,
+        "theme": "Dark",
+        "backgroundColor": "#0f0f11",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Utility",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "publisher": "Lakshay Sharma",
+    "copyright": "Copyright 2026 Lakshay Sharma, Ahmed Nefzaoui and contributors. GPL-3.0-or-later.",
+    "license": "GPL-3.0-or-later",
+    "homepage": "https://github.com/Laksii-fr/FlowZip",
+    "shortDescription": "Extracts ZIPs while they download",
+    "longDescription": "A download manager that extracts ZIPs while they download: the archive itself is never saved, so only its files need disk space. Built on Mister Download Manager's engine.",
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0"
+    }
+  }
+}

@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""FlowZip's window in a browser, with made-up downloads instead of the Rust side, to work on how
+it looks: python3 crates/flowzip-app/tests/preview.py, then http://localhost:8123 (?empty for a
+list with nothing in it)."""
+import http.server, os
+
+MOCK = """<script>
+const GB = 2 ** 30, MB = 2 ** 20, now = Date.now() / 1000;
+const category = (u) => ({ mp4: 'video', zip: 'archive', flac: 'music', pdf: 'document', exe: 'program', png: 'image' })[u.split('.').pop()] ?? 'other';
+const item = (id, url, kind, status, size, downloaded, more) => ({ id, url, name: url.split("/").pop(), kind, status,
+  path: "/Users/me/Downloads/" + url.split("/").pop().replace(kind == "extract" ? ".zip" : "", ""), size, downloaded,
+  files: 0, skipped: [], error: null, added: now - 400 * (12 - id), finished: status == "done" ? now - 4000 * (9 - id) : null,
+  speed: 0, connections: 0, own: true, tries: 0, category: category(url), parts: [[0, downloaded / size]], ...more });
+const view = { free: 214 * GB, settings: { folder: "/Users/me/Downloads", by_category: true, remember_folder: false, extract: true, own_folder: true, skip_junk: false, at_once: 3, start_now: true,
+    continue_on_open: true, retries: 3, server_time: false, ignore_mtime: false, confirm_remove: true, connections: 8, sites: [{ site: "slow.example.com", connections: 2 }], limit: 0, agent: "", dns: "system",
+    proxy: "none", proxy_url: "", notify: true, keep_awake: true, keep_running: false, open_at_login: false, quit_when_done: false, bits: false,
+    categories: [["archive", "Archives", "tan", "zip rar 7z tar gz tgz xz bz2 zst iso"], ["video", "Video", "rose", "mp4 mkv webm mov avi m4v wmv mpg"], ["music", "Music", "green", "mp3 flac wav m4a aac ogg opus wma"],
+      ["image", "Images", "purple", "jpg jpeg png gif webp svg bmp tif tiff heic avif psd"], ["document", "Documents", "blue", "pdf doc docx xls xlsx ppt pptx txt md csv epub odt rtf json"],
+      ["program", "Programs", "teal", "exe msi dmg pkg deb rpm appimage apk jar bat sh"], ["other", "Other", "sand", ""]].map(([id, name, colour, types]) => ({ id, name, colour, types, sites: "", folder: id == "video" ? "/Volumes/Films/New" : null })) },
+  items: location.search == "?empty" ? [] : [
+  item(1, "https://static.example.org/talks/opening-keynote-2026.mp4", "file", "done", 812 * MB, 812 * MB),
+  item(2, "https://fonts.example.com/release/grotesk-family.zip", "extract", "done", 48 * MB, 48 * MB, { files: 214 }),
+  item(3, "https://archive.example.net/field-recordings/forest.flac", "file", "paused", 390 * MB, 140 * MB),
+  item(4, "https://cdn.example.com/mixed-assets.zip", "extract", "done", 96 * MB, 96 * MB, { files: 61, skipped: ["secret.txt: the file is encrypted in the ZIP"] }),
+  item(5, "https://files.example.io/expired/annual-report.pdf", "file", "failed", 12 * MB, 2 * MB, { error: "the link has expired: get a fresh one and add it again" }),
+  item(6, "https://downloads.example.dev/toolkit/setup-x64.exe", "file", "active", 640 * MB, 330 * MB, { speed: 21 * MB, connections: 6, parts: [[0, .2], [.25, .37], [.5, .6], [.75, .85]] }),
+  item(7, "https://datasets.example.org/vision/street-scenes-2026-full-resolution.zip", "extract", "active", 18.4 * GB, 7.1 * GB, { speed: 84 * MB, connections: 8, files: 4182 }),
+  item(8, "https://mirror.example.org/wallpapers/aerial.png", "file", "queued", 24 * MB, 0)] };
+const names = ["README.md", "LICENSE.txt", ...[..."abcdefghijkl"].flatMap((c) => [1, 2, 3].map((n) => `scenes/${c}/frame-000${n}.png`)), "video/flythrough.mp4", "private/keys.bin"];
+let listen = () => {};
+const calls = { view: () => view, choose_folder: () => "/Volumes/Work/assets", defaults: () => ({ ...view.settings, sites: [] }), set: ({ settings }) => { if (settings.proxy == 'manual' && !settings.proxy_url.includes('://') && settings.proxy_url) throw "The proxy's address should look like http://host:8080 or socks5://host:1080"; view.settings = settings; listen({ payload: view }); },
+  look: async ({ url }) => { await new Promise((r) => setTimeout(r, 900));
+    if (url.includes("missing")) throw "server answered 404 Not Found";
+    const zip = url.endsWith(".zip"), plain = url.includes("plain");
+    return { url, name: url.split("/").pop(), size: 1.3 * GB, zip, category: category(url), again: view.items.some((i) => i.url == url), unsafe_names: zip && !plain ? 1 : 0, note: plain ? "This server can't show what is inside first. The whole ZIP can still be extracted as it downloads, but not resumed after a pause." : null,
+      files: zip && !plain ? names.map((n, i) => [n, n.endsWith("mp4") ? 1.1 * GB : 4000 * (i + 1) ** 2, n.includes("keys") ? "the file is encrypted in the ZIP" : null]) : null }; },
+  add: ({ order }) => { window.ordered = order; view.items.push(item(view.items.length + 1, order.url, order.kind, "queued", order.size, 0)); listen({ payload: view }); return 1; },
+  pause: ({ id }) => { const i = view.items.find((i) => i.id == id); i.status = "paused"; i.speed = 0; listen({ payload: view }); },
+  resume: ({ id }) => { view.items.find((i) => i.id == id).status = "active"; listen({ payload: view }); },
+  remove: ({ id }) => { view.items = view.items.filter((i) => i.id != id); listen({ payload: view }); },
+  open: () => { throw "/Users/me/Downloads/opening-keynote-2026.mp4 was moved or deleted."; } };
+window.__TAURI__ = { core: { invoke: async (name, args) => structuredClone(await calls[name](args)) }, event: { listen: (_, f) => (listen = f) } };
+</script>"""
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args):
+        ui = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ui")
+        super().__init__(*args, directory=ui)
+
+    def do_GET(self):
+        if self.path.split("?")[0] != "/":
+            return super().do_GET()
+        with open(os.path.join(self.directory, "index.html"), encoding="utf-8") as f:
+            page = f.read().replace("<head>", "<head>" + MOCK).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(page)
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+
+http.server.ThreadingHTTPServer(("127.0.0.1", 8123), Handler).serve_forever()

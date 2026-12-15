@@ -1,0 +1,20 @@
+# Build output
+/target/
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+.DS_Store
+__pycache__/
+
+node_modules/
+
+# Keys: never committed
+*.key
+*.p12
+*.pem
+.env
+# Made by each build of the app
+/crates/flowzip-app/gen/
