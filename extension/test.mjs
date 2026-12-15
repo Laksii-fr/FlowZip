@@ -94,12 +94,13 @@ try {
     return result.value;
   };
   const back = await attach(worker.targetId);
+  await until("its scripts", () => run(back, "typeof flowzip === 'function'"));
   const open = async (url) => attach((await cdp("Target.createTarget", { url })).targetId);
   await open(`${site}/`);
   await wait(500);
   // A tab for each: a page that starts several is asked about.
   const download = (url) => cdp("Target.createTarget", { url });
-  const theirs = () => readdirSync(browserDownloads).filter((f) => !f.endsWith(".crdownload") && !f.startsWith("."));
+  const theirs = () => readdirSync(browserDownloads).filter((f) => !/\.(crdownload|tmp)$/.test(f) && !f.startsWith("."));
 
   is("it reaches the app's program", (await run(back, "flowzip({ hello: true })")).ok, true);
 
@@ -112,7 +113,7 @@ try {
   await run(back, "globalThis.allowed = ext.permissions.contains; ext.permissions.contains = async () => false; 1");
   // Without the sign-in FlowZip is refused: the browser goes on with it.
   await download(`${site}/private.pdf.bin`);
-  await until("the browser's own", () => theirs().length === 1);
+  await until("the browser's own", () => theirs().some((f) => f.startsWith("private")));
   is("what FlowZip can't have stays with the browser", items().length, 1);
   is("and the popup can say why", /403/.test((await run(back, "settings()")).problem.why), true);
 
