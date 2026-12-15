@@ -6,6 +6,7 @@ ZIP needs disk space for its files only, and they are ready the moment the downl
 - **Extract while downloading:** look inside a ZIP first, and take all of it or only some files.
 - **RAR and 7z** are extracted as soon as they are downloaded, then deleted. Some 7z files shrink
   meanwhile; otherwise these need room for the archive and its files until they are done.
+- **From your browser:** [an extension](extension/README.md) for Chrome, Edge, Firefox, Safari and more.
 - **Fast:** several connections for each download, also for one large file in a ZIP.
 - **Safe:** every file is checked against its CRC-32, and names that would leave the folder are refused.
 - **Pause and resume**, also after a restart. Runs on Windows, macOS and Linux.
@@ -29,6 +30,7 @@ Installers: `npx @tauri-apps/cli@2 build` in `crates/flowzip-app`.
 | `crates/flowzip-app` | The app: its window (`ui/`, plain HTML, CSS and JavaScript) and the download list |
 | `crates/flowzip` | Extraction as a library, and the command line |
 | `crates/engine`, `crates/extract` | MDM's download engine and archive writer, extended here |
+| `extension` | The browser extension, for every browser |
 | `web` | The website, in Next.js: `npm install`, then `npm run dev`. On Vercel, its Root Directory is `web` |
 
 To work on how the window looks, `python3 crates/flowzip-app/tests/preview.py` shows it in a browser

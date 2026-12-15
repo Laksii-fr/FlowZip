@@ -43,6 +43,7 @@ fn order(s: &LabServer, path: &str, name: &str, kind: Kind) -> Order {
         category: "other".into(),
         folder: None,
         picked: None,
+        offer: None,
     }
 }
 
@@ -297,4 +298,29 @@ async fn a_rar_and_a_7z_are_downloaded_then_extracted() {
         .await
         .unwrap();
     assert!(saved.join("fake.7z").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_browsers_sign_in_goes_with_its_download() {
+    let s = LabServer::start(Config::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let url = s.url("/gen/64K/mine.bin?require_cookie=session%3D1");
+    // Not without it: the browser keeps what FlowZip can't have.
+    let mut ask = crate::browser::Ask {
+        url,
+        ..Default::default()
+    };
+    assert!(m.offer(ask.clone()).await.is_err());
+    ask.cookies = Some("session=1".into());
+    ask.size = Some(5);
+    assert!(m.offer(ask.clone()).await.is_err(), "another file");
+    ask.size = Some(64 << 10);
+    let look = m.offer(ask).await.unwrap();
+    m.add(m.usual(&look)).unwrap();
+    let now = until(&m, |i| i[0]["status"] == "done").await;
+    assert_eq!(now[0]["downloaded"], 64 << 10);
+    // The cookie is nowhere on the disk.
+    let kept = std::fs::read_to_string(tmp.path().join("data/downloads.json")).unwrap();
+    assert!(!kept.contains("session=1") && kept.contains("mine.bin"));
 }

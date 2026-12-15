@@ -1,0 +1,45 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Mark } from "../icons";
+import { REPO } from "../release";
+
+export const metadata: Metadata = {
+  title: "Privacy: FlowZip",
+  description: "What the FlowZip app and its browser extension do with your data: it stays on your computer.",
+  alternates: { canonical: "/privacy" },
+};
+
+export default function Privacy() {
+  return (
+    <>
+      <header className="top"><div className="wrap"><Link className="brand" href="/"><Mark />FlowZip</Link></div></header>
+      <main className="wrap prose">
+        <h1>Privacy</h1>
+        <p className="lead">FlowZip has no account, no ads and no tracking. What you download is between you and the server it comes from.</p>
+
+        <h2>The browser extension</h2>
+        <p>When you download something, the extension tells the FlowZip app on the same computer:</p>
+        <ul>
+          <li>the file’s address, and where its redirects ended</li>
+          <li>the address of the page it was on</li>
+          <li>its size, and your browser’s name and version</li>
+          <li>that site’s cookies, only if you turned on <b>Use my sign-ins</b></li>
+        </ul>
+        <p>The app needs these to ask the server for the same file. They are sent to that server, as your browser would, and to nobody else. The extension itself sends nothing over the internet.</p>
+        <p>Cookies are kept in memory while the app runs, and are never saved with your downloads. On their way to the app they are in a file that only your user account can read, and that is deleted as soon as the app has read it.</p>
+        <p>You can turn <b>Use my sign-ins</b> off at any time, which also takes back the permission. Downloads in private windows are never sent to FlowZip.</p>
+
+        <h2>The app</h2>
+        <p>The app keeps your list of downloads and your settings on your computer. It connects to the servers of the files you download and, if you choose one, to your DNS service or proxy. It sends no statistics or crash reports.</p>
+
+        <h2>This website</h2>
+        <p>The site sets no cookies and has no analytics. It is hosted by Vercel, and the downloads by GitHub, which see your IP address as any web server does.</p>
+
+        <h2>Questions</h2>
+        <p>All of FlowZip’s code is <a href={REPO}>public</a>. If something here is unclear, <a href={`${REPO}/issues`}>ask on GitHub</a>.</p>
+        <p className="small">Last changed on 16 December 2026.</p>
+      </main>
+      <footer><div className="wrap"><Link className="brand" href="/"><Mark />FlowZip</Link><p>Free software under the GNU GPL 3, without any warranty.</p></div></footer>
+    </>
+  );
+}

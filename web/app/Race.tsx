@@ -60,29 +60,29 @@ export function Race() {
   }, [play]);
 
   const lanes = [
-    { name: "FlowZip", now: flowzip(t), peak: FILES, took: DOWNLOADED, doing: "Extracting as it downloads", colour: "green" },
-    { name: "Download, then unzip", now: usual(t), peak: ARCHIVE + FILES, took: UNZIPPED, doing: t < DOWNLOADED ? "Downloading the ZIP" : "Unzipping it", colour: "tan" },
+    { name: "FlowZip", now: flowzip(t), peak: FILES, took: DOWNLOADED, doing: "Extracting as it downloads" },
+    { name: "Download, then unzip", now: usual(t), peak: ARCHIVE + FILES, took: UNZIPPED, doing: t < DOWNLOADED ? "Downloading the ZIP" : "Unzipping it" },
   ];
   return (
-    <div className="race" ref={box}>
+    <div className="race panel" ref={box}>
       {lanes.map((l) => {
         const done = t >= l.took;
         return (
-          <article className="card" key={l.name} style={{ "--c": `var(--${l.colour})` } as React.CSSProperties}>
-            <div className="strip"><i /><i /><i /><span>{!done ? l.doing : l.now.archive ? "Files ready, ZIP deleted" : "Files ready"}</span></div>
-            <Disk {...l.now} deleted={done} />
-            <div className="about">
+          <article className="lane" key={l.name}>
+            <div>
               <h3>{l.name}</h3>
-              <dl>
-                <div><dt>Time</dt><dd>{Math.round(Math.min(t, l.took))} s</dd></div>
-                <div><dt>Disk space needed</dt><dd>{(done ? l.peak : l.now.archive + l.now.files).toFixed(1)} GB</dd></div>
-              </dl>
+              <p>{!done ? l.doing : l.now.archive ? "Files ready, ZIP deleted" : "Files ready"}</p>
             </div>
+            <Disk {...l.now} deleted={done} />
+            <dl>
+              <div><dt>Time</dt><dd>{Math.round(Math.min(t, l.took))} s</dd></div>
+              <div><dt>Disk space</dt><dd>{(done ? l.peak : l.now.archive + l.now.files).toFixed(1)} GB</dd></div>
+            </dl>
           </article>
         );
       })}
       <div className="race-foot">
-        <p><i className="archive" /> The ZIP <i className="file" /> Your files. One block is 100 MB.</p>
+        <p><span><i className="archive" />The ZIP</span><span><i className="file" />Your files</span><span>One block is 100 MB</span></p>
         <button className="button" onClick={play}><Icon name="replay" />Play again</button>
       </div>
     </div>

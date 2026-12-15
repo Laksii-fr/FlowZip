@@ -26,6 +26,10 @@ const SECTIONS = [
     { key: "server_time", name: "Date files as the server does", hint: "Off: a file's date is when you downloaded it." },
     { key: "ignore_mtime", name: "Resume even if the server's file date changed", hint: "For servers that report a new date each time. Only use it if resuming keeps starting over." },
   ]],
+  ["Browsers", [
+    { key: "ask_browser", name: "Ask me about downloads from the browser", hint: "Shows each one first, so you can choose its folder and the files to extract. Off: they start at once, where their category goes." },
+    { is: "browsers", name: "The browser extension", hint: "It sends your browser's downloads here. Once it is installed, its button says whether it is connected." },
+  ]],
   ["Network", [
     { key: "connections", is: "number", min: 1, max: 32, name: "Connections for each download", hint: "More can be faster. Some servers allow only a few." },
     { is: "sites", name: "Sites with their own number", hint: "For servers that refuse many connections, or take more." },
@@ -132,6 +136,7 @@ export function settingsPage({ root, nav, get, call, short }) {
       select.value = s[r.key];
       return make("label", { className: "select" }, select, icon("chevron-down"));
     },
+    browsers: () => make("button", { className: "button", textContent: "How to get it", onclick: () => call("extension_page") }),
     reset: () => asking
       ? make("span", { className: "pair" },
           make("button", { className: "button red", textContent: "Restore", onclick: async () => { const d = await call("defaults"); asking = false; if (d && (await save((s) => Object.assign(s, d)))) draw(); } }),

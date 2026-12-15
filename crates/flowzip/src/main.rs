@@ -107,7 +107,7 @@ async fn get(
     if output.is_dir() {
         mdm_extract::clear_staging(&output).with_context(|| format!("{}", output.display()))?;
     }
-    let run = Extraction::start(url, &output, opts, force, select)
+    let run = Extraction::start(url, Default::default(), &output, opts, force, select)
         .with_context(|| format!("{}", output.display()))?;
     let fetch = &run.fetch;
     let end = follow(fetch).await;
