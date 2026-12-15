@@ -48,9 +48,9 @@ mkdirSync(hosts);
 const id = /CHROMIUM_IDS: &\[&str\] = &\["(\w+)"/.exec(readFileSync(join(root, "crates/flowzip-app/src/browser.rs"), "utf8"))[1];
 const manifest = { name: "io.github.laksii_fr.flowzip", description: "FlowZip", path: program, type: "stdio", allowed_origins: [`chrome-extension://${id}/`] };
 const key = `HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\${manifest.name}`;
-const tell = () => {
+const tell = (path = program) => {
   const file = join(hosts, `${manifest.name}.json`);
-  writeFileSync(file, JSON.stringify(manifest));
+  writeFileSync(file, JSON.stringify({ ...manifest, path }));
   // On Windows a browser looks for it in the registry, whatever its profile.
   if (process.platform === "win32") execFileSync("reg", ["add", key, "/ve", "/t", "REG_SZ", "/d", file, "/f"]);
 };
@@ -139,8 +139,9 @@ try {
   await until("the app started by the browser", () => items().find((i) => i.name === "zip64.zip" && i.status === "done"), 20000);
   ok("a download starts FlowZip when it isn't running");
 
-  // FlowZip isn't installed at all.
-  rmSync(hosts, { recursive: true });
+  // FlowZip is gone. (Without a manifest here, the browser would find the one of a FlowZip that is
+  // installed on this computer.)
+  tell(join(tmp, "nothing"));
   const before = theirs().length;
   await download(`${zips}/zip/files.zip`);
   await until("the browser's ZIP", () => theirs().length > before);
@@ -148,7 +149,7 @@ try {
   const popup = await open(`chrome-extension://${id}/popup.html`);
   await wait(700);
   is("and the popup says where to get it", await run(popup, "[$('state').textContent, $('missing').hidden]"), ["App not found", false]);
-  mkdirSync(hosts); tell();
+  tell();
   await cdp("Page.reload", {}, popup);
   await wait(900);
   is("connected, it says so", await run(popup, "[$('state').textContent, $('missing').hidden, $('open').hidden]"), ["Connected", true, false]);
