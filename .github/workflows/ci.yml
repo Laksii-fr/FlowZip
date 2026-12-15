@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [master]
+    paths-ignore: ["web/**", "*.md"]
   pull_request:
+    paths-ignore: ["web/**", "*.md"]
   workflow_dispatch:
 
 permissions:
