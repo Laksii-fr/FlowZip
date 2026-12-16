@@ -9,13 +9,14 @@ mod settings;
 #[cfg(test)]
 mod tests;
 mod torrents;
+mod videos;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use browser::{Ask, Inbox};
+use browser::{Ask, Inbox, Request};
 use hub::{Act, Hub};
 use manager::{Gathered, Look, Manager, Order, PackOrder, Tick};
 use serde_json::json;
@@ -177,6 +178,17 @@ fn open(manager: Shared, id: u64, reveal: bool) -> Said<()> {
     }
 }
 
+/// How the tools for videos are.
+#[tauri::command]
+fn video_tools(manager: Shared) -> videos::Tools {
+    manager.videos.tools()
+}
+
+#[tauri::command]
+async fn get_video_tools(manager: Shared<'_>) -> Said<()> {
+    manager.get_tools().await.map_err(said)
+}
+
 type Apps<'a> = State<'a, Arc<Hub>>;
 
 #[tauri::command]
@@ -296,14 +308,47 @@ async fn choose_folder(app: AppHandle) -> Option<PathBuf> {
     app.dialog().file().blocking_pick_folder()?.into_path().ok()
 }
 
+/// Do what the browser's extension asks.
+async fn serve(app: AppHandle, manager: Arc<Manager>, inbox: Inbox, id: String, what: Request) {
+    let ok = json!({ "ok": true });
+    let answer = match what {
+        Request::Download(ask) => take_over(&app, &manager, ask).await,
+        Request::List => manager.brief(),
+        Request::Pause(id) => {
+            manager.pause(id);
+            ok
+        }
+        Request::Resume(id) => {
+            manager.resume(id);
+            ok
+        }
+        // The window looks at it, however long that takes.
+        Request::Show(url) => {
+            show_window(&app);
+            json!({ "ok": app.emit("open", url).is_ok() })
+        }
+        Request::Links(links) => {
+            // Answered at once: there can be hundreds.
+            inbox.answer(&id, &ok);
+            let missed = manager.add_all(&links).await;
+            if missed > 0 {
+                let said = format!("{missed} of {} links couldn't be downloaded.", links.len());
+                let _ = app.emit("said", said);
+            }
+            return;
+        }
+    };
+    inbox.answer(&id, &answer);
+}
+
 /// Take over a download the browser hands over, or leave it to the browser.
-async fn hand_over(app: AppHandle, manager: Arc<Manager>, inbox: Inbox, id: String, ask: Ask) {
+async fn take_over(app: &AppHandle, manager: &Arc<Manager>, ask: Ask) -> serde_json::Value {
     // Too late an answer is none: by then the browser has gone on with it.
     let offer = tokio::time::timeout(Duration::from_secs(20), manager.offer(ask)).await;
-    let answer = match offer.unwrap_or_else(|_| Err(anyhow::anyhow!("the server took too long"))) {
+    match offer.unwrap_or_else(|_| Err(anyhow::anyhow!("the server took too long"))) {
         Err(e) => json!({ "ok": false, "why": said(e) }),
         Ok(look) if manager.settings().ask_browser => {
-            show_window(&app);
+            show_window(app);
             let shown = app.emit("offer", look);
             json!({ "ok": shown.is_ok() })
         }
@@ -311,8 +356,7 @@ async fn hand_over(app: AppHandle, manager: Arc<Manager>, inbox: Inbox, id: Stri
             Ok(_) => json!({ "ok": true }),
             Err(e) => json!({ "ok": false, "why": said(e) }),
         },
-    };
-    inbox.answer(&id, &answer);
+    }
 }
 
 fn main() {
@@ -382,12 +426,19 @@ fn main() {
             let app = app.handle().clone();
             std::thread::spawn(move || {
                 let mut awake = None;
+                let mut cared = std::time::Instant::now();
                 loop {
+                    // Not while everything starts, and then now and again.
+                    if cared.elapsed() > Duration::from_secs(60) {
+                        cared = std::time::Instant::now();
+                        let manager = manager.clone();
+                        tauri::async_runtime::spawn(async move { manager.care().await });
+                    }
                     // Once the window listens: a request waits until then.
                     if app.state::<Ready>().0.load(Relaxed) {
                         for (id, ask) in inbox.take() {
                             let (app, manager) = (app.clone(), manager.clone());
-                            let work = hand_over(app, manager, inbox.clone(), id, ask);
+                            let work = serve(app, manager, inbox.clone(), id, ask);
                             tauri::async_runtime::spawn(work);
                         }
                         let state = app.state::<Opened>();
@@ -430,6 +481,8 @@ fn main() {
             choose_folder,
             choose_file,
             default_apps,
+            video_tools,
+            get_video_tools,
             apps,
             apps_look,
             app_more,

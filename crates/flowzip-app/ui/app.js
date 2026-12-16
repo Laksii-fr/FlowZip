@@ -79,6 +79,7 @@ const from = (url) => {
    const u = new URL(url); return decodeURI(u.host + u.pathname).replace(/\/$/, ""); };
 
 function stateOf(item) {
+  if (item.doing && item.status === "active") return item.doing;
   if (item.kind === "pack" && ["active", "done"].includes(item.status)) return item.status === "done" ? "Created" : "Creating";
   const extract = item.kind === "extract" && !(item.archive && !item.unpack);
   switch (item.status) {
@@ -104,6 +105,7 @@ function aboutOf(item) {
 /** A download's kind, as its few letters or an icon. */
 function typeOf(item) {
   if (item.kind === "torrent") return "#magnet";
+  if (item.kind === "video") return "#video";
   const type = item.name.includes(".") ? item.name.split(".").pop() : "";
   return /^[a-z0-9]{1,4}$/i.test(type) ? type.toUpperCase() : "#arrow-down-to-line";
 }
@@ -364,6 +366,7 @@ function forget() {
   looks++;
   found = null;
   $("open-torrent").hidden = false;
+  $("fetch-tools").hidden = true;
   $("found").hidden = $("looking").hidden = $("add-error").hidden = true;
   fillStart();
 }
@@ -375,18 +378,49 @@ async function lookAt() {
   forget();
   const mine = looks;
   $("looking").hidden = false;
-  $("looking").firstChild.textContent = isPath(url) ? "Opening the file" : /^magnet:/i.test(url) ? "Asking the people who share it for its file list" : "Checking the link";
+  $("looking").firstChild.textContent = isPath(url) ? "Opening the file" : /^magnet:/i.test(url) ? "Asking the people who share it for its file list" : /(youtube\.com|youtu\.be|vimeo\.com|tiktok\.com)/i.test(url) ? "Looking for the video" : "Checking the link";
   try {
     const look = await call("look", { url }, true);
     if (mine === looks) found_is(look);
   } catch (e) {
     if (mine !== looks) return;
     const text = String(e);
+    if (text === "video-tools") return offerTools();
     $("add-error").textContent = `${text[0].toUpperCase()}${text.slice(1)}`;
     $("add-error").hidden = false;
   } finally {
     if (mine === looks) $("looking").hidden = true;
   }
+}
+
+/** The page may have a video, and there is nothing to look for it with yet. */
+async function offerTools() {
+  const mine = looks;
+  $("fetch-tools").hidden = false;
+  $("open-torrent").hidden = $("start").disabled = true;
+  const fill = (t) => {
+    const on = t.getting != null;
+    $("get-tools").disabled = on;
+    $("get-tools").textContent = on ? `Getting the tools, ${Math.floor(t.getting * 100)}%` : t.problem ? "Try again" : "Get the tools";
+    $("tools-meter").hidden = !on;
+    $("tools-meter").setAttribute("aria-valuenow", Math.floor((t.getting ?? 0) * 100));
+    $("tools-meter").firstElementChild.style.width = `${(t.getting ?? 0) * 100}%`;
+    $("tools-error").hidden = on || !t.problem;
+    $("tools-error").textContent = t.problem ?? "";
+  };
+  const watch = async () => {
+    for (;;) {
+      const t = await call("video_tools");
+      // Another link is looked at, or none: they are fetched all the same.
+      if (mine !== looks || !t) return;
+      fill(t);
+      if (t.ready) return lookAt();
+      if (t.getting == null) return;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  };
+  $("get-tools").onclick = () => { call("get_video_tools", {}, true).catch(() => {}); fill({ getting: 0 }); setTimeout(watch, 200); };
+  watch();
 }
 
 /** Show what the link leads to. */
@@ -398,6 +432,8 @@ function found_is(look) {
   const extract = look.local || (look.zip ? view.settings.extract : look.later && view.settings.unpack);
   for (const r of document.getElementsByName("kind")) r.checked = r.value === (extract ? "extract" : "file");
   $("found-name").value = look.name;
+  $("quality-field").hidden = !look.video;
+  $("quality").replaceChildren(...(look.video ?? []).map((q, i) => new Option(q.size ? `${q.label}, ${bytes(q.size)}` : q.label, i)));
   $("name-is").textContent = look.local ? "Into a new folder named" : "Save as";
   $("category-field").hidden = look.local;
   // Its files were named by whoever made it.
@@ -414,7 +450,9 @@ function found_is(look) {
   fillFound();
 }
 
-const kind = () => found?.torrent ? "torrent" : document.querySelector("[name=kind]:checked")?.value;
+/** The chosen way to have a video. */
+const quality = () => found?.video?.[$("quality").value || 0] ?? null;
+const kind = () => found?.torrent ? "torrent" : found?.video ? "video" : document.querySelector("[name=kind]:checked")?.value;
 /** Whether files can be left out. */
 const picking = () => !!found?.files && kind() !== "file";
 const good = () => found.files.filter((f) => !f[2]);
@@ -422,7 +460,8 @@ const picked = () => good().filter((f) => !left_out.has(f[0]));
 const total = (files) => files.reduce((n, f) => n + f[1], 0);
 
 function fillFound() {
-  $("found-size").textContent = bytes(found.size);
+  if (found.video) found.size = quality().size;
+  $("found-size").textContent = found.size == null && found.video ? "" : bytes(found.size);
   $("kinds").hidden = found.local || (!found.zip && !found.later);
   $("unlock").hidden = !found.locked;
   const type = found.name.split(".").pop().toUpperCase().replace("7Z", "7z");
@@ -522,7 +561,7 @@ $("url").oninput = () => { forget(); clearTimeout(typing); typing = setTimeout((
 $("open-torrent").onclick = $("open-file").onclick = async () => { const path = await call("choose_file"); if (path) openAdd(path); };
 $("unlock-it").onclick = unlock;
 $("password").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); unlock(); } };
-$("kinds").onchange = $("add-category").onchange = fillFound;
+$("kinds").onchange = $("add-category").onchange = $("quality").onchange = fillFound;
 $("pick-search").oninput = fillFiles;
 $("pick-search").onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
 $("pick-all").onchange = (e) => { left_out = new Set(e.target.checked ? [] : good().map((f) => f[0])); fillFiles(); };
@@ -541,6 +580,7 @@ $("add-form").onsubmit = async (e) => {
     folder,
     offer: found.offer,
     torrent: found.torrent,
+    quality: quality(),
     local: found.local,
     password: found.password ?? null,
     picked: some ? picked().map((f) => f[0]) : null,
@@ -693,6 +733,7 @@ const offers = [];
 const offer = (one) => { offers.push(one); nextOffer(); };
 event.listen("offer", (e) => offer(e.payload));
 event.listen("open", (e) => offer(e.payload));
+event.listen("said", (e) => toast(e.payload));
 event.listen("tauri://drag-drop", (e) => {
   const { paths } = e.payload;
   // Archives are opened. Anything else is for a ZIP, and all of it while one is being put together.

@@ -19,51 +19,78 @@ doesn't answer.
 the extension inside it works for everyone who installs the app. The certificate's name goes into
 `bundle.macOS.signingIdentity` and to `extension/build.py safari "<name>"`.
 
+## What goes where
+
+`flowzip-chromium-….zip` has no button on videos and no "Get this page's video". Google's rules are
+against extensions that help to download from YouTube, though some in its store do. FlowZip's first
+version there leaves it out, so that nothing stands in the way of the rest. The app itself still gets
+videos: from a pasted link, and from the extension in Firefox, in Safari or loaded unpacked. To put it
+into a later version, build that folder with `video=True` in `build.py`.
+
+**In this order:**
+
+1. Make the account, and upload the package as a *draft*. Don't publish yet.
+2. Copy the ID the store shows for it into `CHROMIUM_IDS` in `crates/flowzip-app/src/browser.rs`.
+3. Release that version of the app.
+4. Publish the draft.
+
+Firefox needs none of this: its ID is in the package.
+
 ## What to fill in
 
 **Name:** FlowZip
 
-**Short description:** Sends your downloads to the FlowZip app, which extracts ZIPs while they download.
+**Short description:** Sends your downloads, torrents and page links to the free FlowZip app on your computer.
 
 **Description:**
 
-> Click a download in your browser and FlowZip takes it from there. ZIPs are extracted while they
-> download, so the archive never takes up space on your disk. RAR and 7z files are extracted as soon
-> as they are there.
+> Click a download in your browser and FlowZip takes it from there, over several connections, and
+> carries on after a pause or a restart. ZIPs are extracted while they download.
 >
-> • Downloads go to FlowZip by themselves, or only ZIP, RAR and 7z files if you prefer
-> • Right-click any link, picture or video to send it to FlowZip
-> • Choose the folder, and which files of a ZIP to take, before anything is downloaded
+> • Downloads go to FlowZip by themselves, or only archives and torrents if you prefer
+> • See your downloads in the extension's button, and pause or resume them there
+> • Paste any link, or right-click a link, picture or media file
+> • List every file on a page, and download the ones you choose together
+> • Torrents: .torrent files, and magnet links you click
+> • Choose the folder, and which files of a ZIP or torrent to take, before it starts
+> • Your own rules: skip small files, or leave some sites to the browser
 > • Files behind a sign-in work too, if you allow it
 > • If FlowZip can't get a file, your browser downloads it as usual
 >
-> This extension needs the free FlowZip app for Windows, macOS or Linux:
-> https://github.com/Laksii-fr/FlowZip/releases/latest
+> This extension needs the free FlowZip app for Windows, macOS or Linux: https://www.flowzip.site
 >
 > FlowZip is open source. The extension has no ads and no tracking, and sends nothing to anyone but
 > the app on your own computer.
 
-**Category:** Productivity (Chrome), Download Management (Firefox). **Language:** English.
+For Firefox, add: "• A button on videos, to get the ones you are allowed to save".
+
+**Category:** Tools (Chrome), Download Management (Firefox). **Language:** English.
+
+**Website:** `https://www.flowzip.site`. **Privacy policy:** `https://www.flowzip.site/privacy`
 
 **Pictures:** `screenshot-1.png` to `screenshot-3.png` (1280 × 800), `tile-440x280.png`, and
 `../src/icons/128.png`.
 
-**Privacy policy:** `https://<the website>/privacy`
-
-**Single purpose (Chrome):** Hands the browser's downloads to the FlowZip app on the same computer.
+**Single purpose (Chrome):** Hands downloads from the browser to the FlowZip app on the same computer.
 
 **Why each permission:**
 
 | Permission | Why |
 |---|---|
 | `downloads` | To notice a download, and to cancel the browser's once FlowZip has taken it over |
-| `nativeMessaging` | To hand the download to the FlowZip app on the same computer |
-| `contextMenus` | "Download with FlowZip" when right-clicking a link, picture or video |
+| `nativeMessaging` | To hand downloads to the FlowZip app on the same computer, and to show their progress |
+| `contextMenus` | "Download with FlowZip" on links and media, and "Choose from all links on this page" |
+| `activeTab` | To read the links of the page the user is on, only when they ask for its list of links |
+| `scripting` | To read those links; and, where the user turned on "Work on web pages", to add the script that takes the magnet links they click |
 | `storage` | To remember the extension's own settings |
-| `cookies` and access to all sites (optional) | Only if the user turns on "Use my sign-ins": a file behind a sign-in can be anywhere, and can't be downloaded without that site's cookies. They are read for the file's own address, when it is downloaded |
+| Access to all sites (optional) | Off until the user turns on "Work on web pages" or "Use my sign-ins": a magnet link, or a file behind a sign-in, can be on any site |
+| `cookies` (optional) | Only if the user turns on "Use my sign-ins": such a file can't be downloaded without that site's cookies. They are read for the file's own address, when it is downloaded |
 
-**Data use (Chrome):** "Web history" no; "Authentication information" yes, used only for the single
-purpose above, not sold, not transferred to anyone. **Remote code:** none.
+**Data use (Chrome):** "Website content" yes (the links of a page, when the user asks for them);
+"Authentication information" yes (cookies, when the user turned that on). Both are used only for the
+single purpose above, and go only to the app on the same computer: not sold, not transferred to
+anyone. "Web history" no. **Remote code:** none.
 
-**For the reviewer:** install FlowZip from the link above and open it once. The button then says
-"Connected", and any download is offered to FlowZip.
+**For the reviewer:** install FlowZip from the website above and open it once. The extension's button
+then says "Connected" or "Ready", and any download is offered to FlowZip. Without the app the button
+says where to get it, and downloads stay with the browser.
