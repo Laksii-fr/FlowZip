@@ -58,7 +58,7 @@ const SECTIONS = [
   ]],
 ];
 
-const make = (tag, props = {}, ...children) => {
+export const make = (tag, props = {}, ...children) => {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) k.includes("-") ? el.setAttribute(k, v) : (el[k] = v);
   el.append(...children.filter((c) => c != null));

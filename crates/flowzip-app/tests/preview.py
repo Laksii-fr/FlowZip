@@ -30,7 +30,17 @@ const view = { free: 214 * GB, settings: { folder: "/Users/me/Downloads", by_cat
   item(10, "magnet:?xt=urn:btih:bb", "torrent", "active", 620 * MB, 620 * MB, { name: "linux-live.iso", category: "archive", sharing: true, up: 900 * 1024, uploaded: 210 * MB, connections: 7 })] };
 const names = ["README.md", "LICENSE.txt", ...[..."abcdefghijkl"].flatMap((c) => [1, 2, 3].map((n) => `scenes/${c}/frame-000${n}.png`)), "video/flythrough.mp4", "private/keys.bin"];
 const heard = {}, listen = (e) => heard.view?.(e);
-const calls = { extension_page: () => null, view: () => view, choose_file: () => window.file ?? "/Users/me/Desktop/Holiday Photos.zip", default_apps: () => null, choose_folder: () => "/Volumes/Work/assets", defaults: () => ({ ...view.settings, sites: [] }), set: ({ settings }) => { if (settings.proxy == 'manual' && !settings.proxy_url.includes('://') && settings.proxy_url) throw "The proxy's address should look like http://host:8080 or socks5://host:1080"; view.settings = settings; listen({ payload: view }); },
+const APPS = __CATALOG__, notHere = ["git", "cursor", "7zip", "sharex", "everything", "powertoys", "nvidia", "amd", "intel", "ghub", "options", "zoom"];
+APPS.forEach((a, i) => { const off = notHere.includes(a.id), has = ["slack", "discord", "vlc", "obsidian"].includes(a.id);
+  a.facts = { offered: !off, installed: has, has: has && a.id != "slack" ? "1.9" : null, version: off ? null : `2.${i}`, update: ["vlc", "obsidian"].includes(a.id), apart: a.id == "slack", url: off ? null : "https://example.com/a.dmg", size: null, arch: off ? null : i % 3 ? "ARM64" : "Universal", checked: true }; a.task = null; });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function work() { let a; while ((a = APPS.find((a) => a.task?.stage == "waiting"))) { a.task.stage = "running"; heard.apps(); await wait(window.pace ?? 1200);
+  if (a.id == "postman") { a.task.stage = "failed"; a.task.why = "Download failed: the server didn't answer"; } else { a.task.stage = "done"; a.facts.installed = a.task.act != "uninstall"; a.facts.has = a.facts.installed ? a.facts.version : null; a.facts.update = false; } heard.apps(); } }
+let looked = false;
+const calls = { apps: () => ({ tool: location.search == "?notool" ? null : "brew", looked, apps: APPS }), apps_look: async () => { await wait(300); looked = true; }, app_page: () => null,
+  app_more: async ({ id }) => { const a = APPS.find((a) => a.id == id); await wait(50); a.facts.size = (60 + a.name.length * 17) * MB; heard.apps(); },
+  apps_run: ({ act, ids }) => { for (const a of APPS) if (ids.includes(a.id)) a.task = { id: a.id, act, stage: "waiting", why: null }; heard.apps(); work(); }, apps_stop: () => { for (const a of APPS) if (a.task?.stage == "waiting") a.task = null; heard.apps(); },
+  extension_page: () => null, view: () => view, choose_file: () => window.file ?? "/Users/me/Desktop/Holiday Photos.zip", default_apps: () => null, choose_folder: () => "/Volumes/Work/assets", defaults: () => ({ ...view.settings, sites: [] }), set: ({ settings }) => { if (settings.proxy == 'manual' && !settings.proxy_url.includes('://') && settings.proxy_url) throw "The proxy's address should look like http://host:8080 or socks5://host:1080"; view.settings = settings; listen({ payload: view }); },
   look: async ({ url, password }) => {
     if (url.startsWith("/") && !url.endsWith("torrent")) {
       const locked = url.includes("secret") && !password;
@@ -54,6 +64,10 @@ window.__TAURI__ = { core: { invoke: async (name, args) => structuredClone(await
 </script>"""
 
 
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "catalog.json"), encoding="utf-8") as f:
+    CATALOG = f.read()
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args):
         ui = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ui")
@@ -63,7 +77,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path.split("?")[0] != "/":
             return super().do_GET()
         with open(os.path.join(self.directory, "index.html"), encoding="utf-8") as f:
-            page = f.read().replace("<head>", "<head>" + MOCK).encode()
+            page = f.read().replace("<head>", "<head>" + MOCK.replace("__CATALOG__", CATALOG)).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()

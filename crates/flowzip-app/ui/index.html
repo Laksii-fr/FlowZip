@@ -14,6 +14,7 @@
     <input id="link" type="text" inputmode="url" placeholder="Paste a link to download, or drop an archive to open it" aria-label="Link to download" autocomplete="off" spellcheck="false">
     <button class="button go"><svg class="icon"><use href="icons.svg#plus"/></svg>Add</button>
   </form>
+  <button class="button" id="open-apps" aria-pressed="false"><svg class="icon"><use href="icons.svg#layout-grid"/></svg>Apps</button>
   <button class="square" id="open-settings" aria-pressed="false" aria-label="Settings" title="Settings"><svg class="icon"><use href="icons.svg#settings"/></svg></button>
 </header>
 
@@ -23,6 +24,26 @@
     <ul id="sections"></ul>
   </nav>
   <main id="settings-page"></main>
+</div>
+
+<div class="body" id="apps" hidden>
+  <nav class="side types" aria-label="Kinds of apps">
+    <button class="link" id="close-apps">Back to downloads</button>
+    <ul id="apps-categories"></ul>
+  </nav>
+  <div class="body column">
+    <div class="bar">
+      <ul class="tabs" id="apps-tabs" aria-label="Show"></ul>
+      <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="apps-search" type="search" placeholder="Search apps" aria-label="Search apps" autocomplete="off" spellcheck="false"></label>
+      <button class="button" id="apps-again"></button>
+    </div>
+    <p class="notice" id="apps-note" hidden></p>
+    <main id="apps-list">
+      <ul id="apps-rows"></ul>
+      <p class="nothing" id="apps-none" hidden></p>
+    </main>
+    <footer class="status apps-foot"><p id="apps-said" role="status"></p><span class="pair" id="apps-do"></span></footer>
+  </div>
 </div>
 
 <div class="body" id="home">

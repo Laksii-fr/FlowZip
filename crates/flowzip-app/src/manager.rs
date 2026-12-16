@@ -997,6 +997,17 @@ impl Manager {
         Ok(())
     }
 
+    /// How large the file at `url` is, when its server says so.
+    pub async fn size_of(&self, url: &str) -> Option<u64> {
+        let url = Url::parse(url).ok()?;
+        let opts = self.options(&self.settings(), &url);
+        let client = mdm_engine::download::http_client(&opts, &url).ok()?;
+        let asked = client.head(url).timeout(Duration::from_secs(15));
+        let answer = asked.send().await.ok()?.error_for_status().ok()?;
+        let size = answer.headers().get(reqwest::header::CONTENT_LENGTH)?;
+        size.to_str().ok()?.parse().ok().filter(|n| *n > 0)
+    }
+
     /// Where the download `id` was saved.
     pub fn path(&self, id: u64) -> Option<PathBuf> {
         let inner = self.lock();
