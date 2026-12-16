@@ -5,6 +5,7 @@
 //! gets its name only once it is whole and checked, so one that is there with the archive's size
 //! and CRC-32 is done.
 
+pub mod pack;
 pub mod unpack;
 
 use std::fs::File;

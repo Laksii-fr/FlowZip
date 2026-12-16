@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use browser::{Ask, Inbox};
 use hub::{Act, Hub};
-use manager::{Look, Manager, Order, Tick};
+use manager::{Gathered, Look, Manager, Order, PackOrder, Tick};
 use serde_json::json;
 use settings::Settings;
 use tauri::menu::{Menu, MenuItem};
@@ -53,6 +53,29 @@ async fn look(manager: Shared<'_>, url: String, password: Option<String>) -> Sai
 #[tauri::command]
 fn add(manager: Shared, order: Order) -> Said<u64> {
     manager.add(order).map_err(said)
+}
+
+/// What files and folders come to, before they are made into a ZIP.
+#[tauri::command]
+async fn gather(manager: Shared<'_>, paths: Vec<PathBuf>) -> Said<Gathered> {
+    manager.gather(paths).await.map_err(said)
+}
+
+#[tauri::command]
+fn pack(manager: Shared, order: PackOrder) -> Said<u64> {
+    manager.pack(order).map_err(said)
+}
+
+/// Files, or folders, of the user's choice.
+#[tauri::command]
+async fn choose_sources(app: AppHandle, folders: bool) -> Vec<PathBuf> {
+    let dialog = app.dialog().file();
+    let chosen = match folders {
+        true => dialog.blocking_pick_folders(),
+        false => dialog.blocking_pick_files(),
+    };
+    let chosen = chosen.into_iter().flatten();
+    chosen.filter_map(|p| p.into_path().ok()).collect()
 }
 
 #[tauri::command]
@@ -394,6 +417,9 @@ fn main() {
             view,
             look,
             add,
+            gather,
+            pack,
+            choose_sources,
             pause,
             resume,
             remove,

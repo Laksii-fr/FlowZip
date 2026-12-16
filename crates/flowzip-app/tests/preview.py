@@ -58,6 +58,9 @@ const calls = { apps: () => ({ tool: location.search == "?notool" ? null : "brew
   pause: ({ id }) => { const i = view.items.find((i) => i.id == id); i.status = "paused"; i.speed = 0; listen({ payload: view }); },
   resume: ({ id }) => { view.items.find((i) => i.id == id).status = "active"; listen({ payload: view }); },
   remove: ({ id }) => { view.items = view.items.filter((i) => i.id != id); listen({ payload: view }); },
+  choose_sources: ({ folders }) => folders ? ["/Users/me/Pictures/Lisbon"] : ["/Users/me/Documents/itinerary.pdf", "/Users/me/Documents/budget.xlsx"],
+  gather: async ({ paths }) => { await wait(200); return { sources: paths.map((p) => p.includes(".") ? [p, false, 2.4 * MB, 1] : [p, true, 318 * MB, 124]), name: paths.length == 1 ? paths[0].split("/").pop() : "Documents", folder: "/Users/me/Documents", left_out: paths.length > 2 ? 1 : 0 }; },
+  pack: ({ order }) => { window.packed = order; view.items.push({ ...item(view.items.length + 1, "file:///Users/me/Documents/" + order.name + ".zip", "pack", "active", 320 * MB, 140 * MB), speed: 160 * MB, files: 41, local: true }); listen({ payload: view }); return 1; },
   open: () => { throw "/Users/me/Downloads/opening-keynote-2026.mp4 was moved or deleted."; } };
 window.offer = async (url) => heard.offer({ payload: { ...(await calls.look({ url })), offer: 1 } });
 window.__TAURI__ = { core: { invoke: async (name, args) => structuredClone(await calls[name](args)) }, event: { listen: (name, f) => (heard[name] = f) } };

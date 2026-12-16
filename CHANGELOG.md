@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- Create ZIP: choose files and folders, or drop them on the window, and FlowZip makes a ZIP of them.
+  Your files stay as they are.
+- A password encrypts the files with AES-256. FlowZip keeps it nowhere, and never makes the ZIP
+  without it. Windows' own folder view can't open such a ZIP; FlowZip, 7-Zip and WinRAR can.
+- Photos, videos and other files that are compressed already are only bundled, which is faster.
+
 ## 0.4.0
 
 - A new, compact window: a small row for each download with the unfinished ones first, a box to paste

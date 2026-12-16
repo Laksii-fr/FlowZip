@@ -14,6 +14,7 @@
     <input id="link" type="text" inputmode="url" placeholder="Paste a link to download, or drop an archive to open it" aria-label="Link to download" autocomplete="off" spellcheck="false">
     <button class="button go"><svg class="icon"><use href="icons.svg#plus"/></svg>Add</button>
   </form>
+  <button class="button" id="open-pack"><svg class="icon"><use href="icons.svg#archive"/></svg>Create ZIP</button>
   <button class="button" id="open-apps" aria-pressed="false"><svg class="icon"><use href="icons.svg#layout-grid"/></svg>Apps</button>
   <button class="square" id="open-settings" aria-pressed="false" aria-label="Settings" title="Settings"><svg class="icon"><use href="icons.svg#settings"/></svg></button>
 </header>
@@ -65,7 +66,7 @@
       <h1>Paste a link to start</h1>
       <p>ZIPs are extracted while they download, so the archive never takes up space. RAR and 7z files are extracted right after.</p>
       <p>For torrents, paste a magnet link or drop a .torrent file here.</p>
-      <p>Archives you already have open here too: <button class="link" id="open-file">open one</button>, or drop it on this window.</p>
+      <p>Archives you already have open here too: <button class="link" id="open-file">open one</button>, or drop it on this window. Drop any other files to <button class="link" id="make-zip">make a ZIP</button> of them.</p>
     </section>
     <p class="nothing" id="nothing" hidden>No downloads match. <button class="link" id="clear">Show all</button></p>
   </main>
@@ -128,6 +129,38 @@
       <p class="mono" id="need"></p>
       <button class="button blue" id="start"></button>
     </footer>
+  </form>
+</dialog>
+
+<dialog id="pack" class="sheet" aria-labelledby="pack-title">
+  <form id="pack-form">
+    <header><h2 id="pack-title">Create ZIP</h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
+    <div class="scroll">
+      <div class="inside-head">
+        <button type="button" class="button" id="pack-files"><svg class="icon"><use href="icons.svg#plus"/></svg>Add files</button>
+        <button type="button" class="button" id="pack-folders"><svg class="icon"><use href="icons.svg#folder"/></svg>Add folders</button>
+        <span class="note" id="pack-count" aria-live="polite"></span>
+      </div>
+      <ul class="files sources" id="pack-sources" aria-label="What goes into the ZIP"></ul>
+      <p class="note" id="pack-note" hidden></p>
+      <label class="field">Name
+        <span class="named"><input id="pack-name" type="text" autocomplete="off" spellcheck="false" required><span class="mono">.zip</span></span>
+      </label>
+      <div class="where-to even">
+        <div class="field">Save in
+          <button type="button" class="folder" id="pack-folder"><svg class="icon"><use href="icons.svg#folder"/></svg><span class="mono"></span></button>
+        </div>
+        <label class="field">Compression
+          <span class="select"><select id="pack-press"><option value="normal">Normal</option><option value="fast">Fastest</option><option value="store">None, only bundle</option></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+        </label>
+      </div>
+      <label class="field">Password, if you want one
+        <span class="named"><input id="pack-password" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="button" id="pack-show" aria-pressed="false">Show</button></span>
+      </label>
+      <p class="note" id="pack-sealed" hidden>Keep it safe: without it nobody can open the files, FlowZip included. Their names stay readable. The ZIP opens in FlowZip, 7-Zip or WinRAR, but not in Windows' own folder view.</p>
+      <p class="error" id="pack-error" role="alert" hidden></p>
+    </div>
+    <footer><p class="mono" id="pack-need"></p><button class="button blue" id="pack-start">Create ZIP</button></footer>
   </form>
 </dialog>
 
