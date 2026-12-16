@@ -36,3 +36,5 @@ try {
 }
 Run $setup '/S'
 Try-It 'setup.exe' "$env:LOCALAPPDATA\FlowZip\flowzip-app.exe" { Run "$env:LOCALAPPDATA\FlowZip\uninstall.exe" '/S' }
+# What the last search for a key that is gone ended with isn't how this did.
+exit 0
