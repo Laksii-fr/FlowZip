@@ -1,13 +1,11 @@
-import Image from "next/image";
 import Link from "next/link";
-import appsShot from "../public/apps.png";
-import archiveShot from "../public/archive.png";
-import downloadsShot from "../public/downloads.png";
 import { APPS } from "./apps";
+import { Desk } from "./Desk";
 import { DownloadButton, DownloadNote } from "./DownloadButton";
 import { Icon, Mark } from "./icons";
 import { Race } from "./Race";
 import { latestRelease, REPO } from "./release";
+import { Swarm } from "./Swarm";
 import { FIRST_OPEN } from "./systems";
 
 // The first file of each is the one for most people.
@@ -22,32 +20,13 @@ const MORE = [
   { name: "Command line only", files: [["Windows", "cli-windows-x64.zip"], ["Mac", "cli-macos-universal.tar.gz"], ["Linux x64", "cli-linux-x64.tar.gz"], ["Linux ARM", "cli-linux-arm64.tar.gz"]] },
 ];
 
-const TOOLS = [
-  { href: "#apps", icon: "apps", tint: "blue", name: "App installer", text: "Tick what you need from a list of well-known programs, and install it all with one button. Update or remove it later." },
-  { href: "#downloads", icon: "download", tint: "green", name: "Download manager", text: "Faster downloads over several connections. Pause them, quit, and carry on where they stopped." },
-  { href: "#archives", icon: "archive", tint: "tan", name: "Archive opener", text: "Double-click a ZIP, RAR or 7z to see what is inside, and extract all of it or only some files." },
-  { href: "#torrents", icon: "magnet", tint: "rose", name: "Torrent client", text: "Open magnet links and .torrent files, in the same list as your other downloads." },
-] as const;
-
-const ABILITIES = [
-  ["Several connections at once", "Large files are fetched in pieces side by side. You choose how many, for each site if you like."],
-  ["Pause, quit, carry on", "Downloads continue where they stopped, also after a restart."],
-  ["Everything in its place", "Videos go to Video, songs to Music. Change the folders, or make categories for certain file types and sites."],
-  ["From your browser", "An extension for Chrome, Edge, Firefox, Safari and more sends your downloads to FlowZip."],
-  ["Set it your way", "Limit the speed, use a proxy, choose a DNS server, or decide how often a failed download is tried again."],
-  ["Downloads you can trust", "Files from a ZIP are checked as they are written, and names that try to leave your folder are refused."],
-];
-
-const ARCHIVES = [
-  ["Most kinds", "ZIP, RAR, 7z, tar, gz, xz, bz2 and zst, also when they are split into several parts."],
-  ["Passwords", "For ZIP and 7z. A RAR with a password still needs 7-Zip installed, which is on the Apps page for Windows."],
-  ["Your archive stays as it is", "FlowZip only reads it. The files go into a new folder beside it."],
-];
-
-const TORRENTS = [
-  ["Take only what you want", "See the files in a torrent first, and tick the ones to download."],
-  ["You decide how much to share", "FlowZip stops sharing when the download is done, unless you choose to give more back."],
-  ["Never around your proxy", "Everyone sharing a torrent can see your IP address. Set a SOCKS5 proxy and FlowZip sends all of it through there."],
+const ALSO = [
+  ["Opens most archives", "ZIP, RAR, 7z, tar, gz, xz, bz2 and zst, also in several parts. Passwords work for ZIP and 7z."],
+  ["Works from your browser", "An extension for Chrome, Edge, Firefox, Safari and more sends your downloads to FlowZip."],
+  ["Carries on after a restart", "Pause, quit or restart: downloads continue where they stopped."],
+  ["Keeps your apps current", "FlowZip shows which programs have an update, and installs those too."],
+  ["Puts things in their place", "Videos go to Video, songs to Music. Make categories for other file types and sites."],
+  ["Never goes around your proxy", "Everyone sharing a torrent can see your IP address. With a SOCKS5 proxy set, all of it goes through there."],
 ];
 
 const QUESTIONS = [
@@ -72,10 +51,10 @@ export default async function Page() {
         <div className="wrap">
           <a className="brand" href="#top"><Mark />FlowZip</a>
           <nav aria-label="Page">
-            <a href="#apps">Apps</a>
-            <a href="#downloads">Downloads</a>
-            <a href="#archives">Archives</a>
+            <a href="#try">Try it</a>
+            <a href="#zips">ZIPs</a>
             <a href="#torrents">Torrents</a>
+            <a href="#apps">Apps</a>
             <a href="#questions">Questions</a>
             <a href={REPO}>GitHub</a>
           </nav>
@@ -88,81 +67,50 @@ export default async function Page() {
           <div className="wrap">
             <h1>The first app for a new PC.</h1>
             <div>
-              <p className="lead">Install your programs, download anything, open your archives and run your torrents. FlowZip does all four, so you don’t go looking for four apps.</p>
+              <p className="lead">It installs your programs, downloads your files, opens your archives and runs your torrents. Try it on this one.</p>
               <div className="actions">
                 <DownloadButton />
                 <a className="button large" href={REPO}>View on GitHub</a>
               </div>
               <p className="facts">{version ? `Version ${version}. ` : ""}Free and open source, for Windows, Mac and Linux. <a href="#download">All downloads</a></p>
             </div>
-            <Image className="shot" src={appsShot} alt="FlowZip’s Apps page: programs by category with their logos, fifteen of them ticked, and a button that says Install all 15" priority sizes="(max-width: 640px) 180vw, (max-width: 1230px) 100vw, 1180px" />
           </div>
+          <Desk />
         </section>
 
-        <section className="wrap section">
+        <section className="wrap section" id="zips">
           <div className="say">
-            <h2>One download instead of four</h2>
-            <p>A new computer usually starts with a search for a download manager, an archive opener and a torrent client, then a website for every other program. Start with FlowZip and skip that.</p>
-          </div>
-          <ul className="tools panel">
-            {TOOLS.map((t) => (
-              <li key={t.href} className={t.tint}>
-                <a href={t.href}><Icon name={t.icon} /><h3>{t.name}</h3></a>
-                <p>{t.text}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="wrap section pick" id="apps">
-          <div>
-            <h2>Set everything up in one go</h2>
-            <p>Tick the programs you want and press <b>Install all</b>. FlowZip installs them one after another while you do something else. If one fails, the rest carry on.</p>
-            <p>Each one comes from its official source. Later, FlowZip shows which have an update and installs those too.</p>
-          </div>
-          <ul className="logos panel" aria-label="Programs on the Apps page">
-            {APPS.map(([name, logo]) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <li key={name} title={name}><img src={`/logos/${logo}`} alt={name} width={36} height={36} loading="lazy" /></li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="wrap section" id="downloads">
-          <div className="say">
-            <h2>Every download in one list</h2>
-            <p>Paste a link to add one. Files, ZIPs and torrents sit side by side, and the unfinished ones are always at the top.</p>
-          </div>
-          <Image className="shot whole" src={downloadsShot} alt="FlowZip’s list of downloads: small rows with a line of blocks that fills in as each one arrives" sizes="(max-width: 640px) 180vw, (max-width: 1230px) 100vw, 1180px" />
-          <dl className="abilities under">{ABILITIES.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
-        </section>
-
-        <section className="wrap section">
-          <div className="say">
-            <h2>ZIPs are ready when the download is</h2>
-            <p>Normally a ZIP is saved first and unpacked after, so for a while your disk holds both. FlowZip extracts it while it downloads, and only ever writes the files.</p>
+            <h2>Your ZIP is ready when the download is</h2>
+            <p>Normally a ZIP is saved first and unpacked after, so for a while your disk holds both. FlowZip extracts it while it downloads. Set your own ZIP and connection:</p>
           </div>
           <Race />
-          <p className="small">Measured on a Mac with a 5.4 GB ZIP that extracts to 7.2 GB, at 100 MB/s, against curl and unzip. How much time you save depends on your connection and the ZIP.</p>
-        </section>
-
-        <section className="wrap section pick" id="archives">
-          <div className="stage">
-            <Image src={archiveShot} alt="The Extract archive window: the files in a ZIP with checkboxes, the folder they go to, and a button that says Extract" sizes="(max-width: 800px) 90vw, 500px" />
-          </div>
-          <div>
-            <h2>Double-click any archive</h2>
-            <p>Make FlowZip the app that opens your archives, and they open like any other file.</p>
-            <dl className="points">{ARCHIVES.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
-          </div>
+          <p className="small">Worked out from a measurement on a Mac: a 5.4 GB ZIP at 100 MB/s, against curl and unzip. Yours will differ with your computer and what is in the ZIP.</p>
         </section>
 
         <section className="wrap section" id="torrents">
           <div className="say">
-            <h2>Torrents, without another app</h2>
-            <p>Click a magnet link, paste one, or drop a .torrent file on the window.</p>
+            <h2>Torrents come from people</h2>
+            <p>The file arrives in pieces, from everyone who has it. If someone leaves, the others carry on. Open a magnet link or a .torrent file, and pick only the files you want.</p>
           </div>
-          <dl className="abilities">{TORRENTS.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
+          <Swarm />
+        </section>
+
+        <section className="wrap section pick" id="apps">
+          <div>
+            <h2>Get your programs from one place</h2>
+            <p>Tick the programs you want and press <b>Install all</b>. They come from their official sources, one after another. If one fails, the rest carry on.</p>
+          </div>
+          <ul className="logos panel" aria-label="Programs on the Apps page">
+            {APPS.map(([name, logo]) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <li key={name} tabIndex={0}><img src={`/logos/${logo}`} alt="" width={36} height={36} loading="lazy" /><span>{name}</span></li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="wrap section">
+          <h2 className="alone">And it also</h2>
+          <dl className="abilities">{ALSO.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
         </section>
 
         <section className="wrap section questions" id="questions">
