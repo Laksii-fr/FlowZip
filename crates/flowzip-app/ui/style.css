@@ -150,7 +150,7 @@ main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; }
 .app { grid-template-columns: 22px 34px minmax(0, 1fr) auto; padding-left: 0; }
 .app .pick { display: grid; place-items: center; align-self: stretch; width: 37px; }
 .app h3 small { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--text-3); }
-.app .type { margin-left: 0; }
+.logo { width: 34px; height: 34px; padding: 3px; object-fit: contain; border: 1px solid var(--line-soft); background: var(--raised); }
 .do { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding-right: 4px; }
 .do .button { height: 27px; padding: 0 11px; font-size: 12.5px; }
 .do .link { font-size: 12.5px; }

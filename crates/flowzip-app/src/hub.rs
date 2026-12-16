@@ -24,6 +24,8 @@ pub struct App {
     pub about: String,
     /// Its maker's page.
     pub page: String,
+    /// In `ui/logos`.
+    pub logo: String,
     #[serde(default, skip_serializing)]
     winget: String,
     #[serde(default, skip_serializing)]
