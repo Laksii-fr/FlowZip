@@ -13,7 +13,7 @@ const item = (id, url, kind, status, size, downloaded, more) => ({ id, url, name
   speed: 0, up: 0, uploaded: 0, sharing: false, connections: 0, own: true, tries: 0, archive: null, unpack: false, category: category(url), parts: [[0, downloaded / size]], ...more });
 const view = { free: 214 * GB, settings: { folder: "/Users/me/Downloads", by_category: true, remember_folder: false, extract: true, unpack: true, keep_archive: false, own_folder: true, skip_junk: false, at_once: 3, start_now: true,
     continue_on_open: true, retries: 3, server_time: false, ignore_mtime: false, confirm_remove: true, ask_browser: true, connections: 8, sites: [{ site: "slow.example.com", connections: 2 }], limit: 0, agent: "", dns: "system",
-    proxy: "none", proxy_url: "", notify: true, keep_awake: true, share_ratio: 0, upload_limit: 0, torrent_listen: true, keep_running: false, open_at_login: false, quit_when_done: false, bits: false,
+    proxy: "none", proxy_url: "", notify: true, keep_awake: true, share_ratio: 0, upload_limit: 0, torrent_listen: true, keep_running: false, open_at_login: false, quit_when_done: false, bits: false, updates: true,
     categories: [["archive", "Archives", "tan", "zip rar 7z tar gz tgz xz bz2 zst iso"], ["video", "Video", "rose", "mp4 mkv webm mov avi m4v wmv mpg"], ["music", "Music", "green", "mp3 flac wav m4a aac ogg opus wma"],
       ["image", "Images", "purple", "jpg jpeg png gif webp svg bmp tif tiff heic avif psd"], ["document", "Documents", "blue", "pdf doc docx xls xlsx ppt pptx txt md csv epub odt rtf json"],
       ["program", "Programs", "teal", "exe msi dmg pkg deb rpm appimage apk jar bat sh"], ["other", "Other", "sand", ""]].map(([id, name, colour, types]) => ({ id, name, colour, types, sites: "", folder: id == "video" ? "/Volumes/Films/New" : null })) },
@@ -37,6 +37,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function work() { let a; while ((a = APPS.find((a) => a.task?.stage == "waiting"))) { a.task.stage = "running"; heard.apps(); await wait(window.pace ?? 1200);
   if (a.id == "postman") { a.task.stage = "failed"; a.task.why = "Download failed: the server didn't answer"; } else { a.task.stage = "done"; a.facts.installed = a.task.act != "uninstall"; a.facts.has = a.facts.installed ? a.facts.version : null; a.facts.update = false; } heard.apps(); } }
 let looked = false;
+const news = { version: "0.6.0", stage: "idle", new: null, notes: null, got: 0, why: null }, say = async (v, ms) => { Object.assign(news, { why: null }, v); heard.update({ payload: { ...news } }); await wait(ms); };
 const tools = { ready: false, getting: null, problem: null };
 const calls = { apps: () => ({ tool: location.search == "?notool" ? null : "brew", looked, apps: APPS }), apps_look: async () => { await wait(300); looked = true; }, app_page: () => null,
   app_more: async ({ id }) => { const a = APPS.find((a) => a.id == id); await wait(50); a.facts.size = (60 + a.name.length * 17) * MB; heard.apps(); },
@@ -67,6 +68,9 @@ const calls = { apps: () => ({ tool: location.search == "?notool" ? null : "brew
   choose_sources: ({ folders }) => folders ? ["/Users/me/Pictures/Lisbon"] : ["/Users/me/Documents/itinerary.pdf", "/Users/me/Documents/budget.xlsx"],
   gather: async ({ paths }) => { await wait(200); return { sources: paths.map((p) => p.includes(".") ? [p, false, 2.4 * MB, 1] : [p, true, 318 * MB, 124]), name: paths.length == 1 ? paths[0].split("/").pop() : "Documents", folder: "/Users/me/Documents", left_out: paths.length > 2 ? 1 : 0 }; },
   pack: ({ order }) => { window.packed = order; view.items.push({ ...item(view.items.length + 1, "file:///Users/me/Documents/" + order.name + ".zip", "pack", "active", 320 * MB, 140 * MB), speed: 160 * MB, files: 41, local: true }); listen({ payload: view }); return 1; },
+  peek: async ({ name }) => { window.peeked = name; await wait(500); if (name.endsWith("market.jpg")) throw "that password is wrong"; return name.endsWith("tickets.pdf") ? "/data/opened/0/Inner.zip" : null; }, stop_peek: () => null,
+  update: () => news, look_for_update: async () => { await say({ stage: "looking" }, 500); await say({ stage: "found", new: "0.7.0", notes: "- Opens a file inside an archive without\\n  extracting the rest.\\n- `Updates` come by themselves. See [how](https://example.com).\\n" }, 0); },
+  install_update: async () => { for (let got = 0; got < 1; got += .2) await say({ stage: "getting", got }, 250); await say({ stage: "installing", got: 1 }, 600); await say({ stage: "found", why: "The update couldn't be installed: FlowZip is on a disk that can't be written to" }, 0); },
   open: () => { throw "/Users/me/Downloads/opening-keynote-2026.mp4 was moved or deleted."; } };
 window.offer = async (url) => heard.offer({ payload: { ...(await calls.look({ url })), offer: 1 } });
 window.__TAURI__ = { core: { invoke: async (name, args) => structuredClone(await calls[name](args)) }, event: { listen: (name, f) => (heard[name] = f) } };

@@ -6,10 +6,12 @@ mod extension;
 mod hub;
 mod manager;
 mod mark;
+mod peek;
 mod settings;
 #[cfg(test)]
 mod tests;
 mod torrents;
+mod updates;
 mod videos;
 
 use std::path::{Path, PathBuf};
@@ -28,6 +30,7 @@ use tauri::{AppHandle, Emitter as _, Manager as _, RunEvent, State, WindowEvent}
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_dialog::DialogExt as _;
 use tauri_plugin_notification::NotificationExt as _;
+use updates::Updates;
 
 type Shared<'a> = State<'a, Arc<Manager>>;
 /// An error's text goes to the window.
@@ -177,6 +180,52 @@ fn open(manager: Shared, id: u64, reveal: bool) -> Said<()> {
     } else {
         tauri_plugin_opener::open_path(path, None::<&str>).map_err(said)
     }
+}
+
+/// Open the file `name` in the archive `url` without extracting the rest. One that the window is to
+/// look into itself is answered with: an archive, or a torrent.
+#[tauri::command]
+async fn peek(
+    manager: Shared<'_>,
+    url: url::Url,
+    name: String,
+    password: Option<String>,
+) -> Said<Option<PathBuf>> {
+    let archive = url.to_file_path();
+    let archive = archive.map_err(|()| "The archive can't be opened.")?;
+    let manager = manager.inner().clone();
+    let take = move || manager.peeks.take_out(&archive, &name, password);
+    let taken = tauri::async_runtime::spawn_blocking(take).await;
+    let Some(path) = taken.map_err(said)?.map_err(said)? else {
+        return Ok(None);
+    };
+    if to_open(&path.to_string_lossy(), Path::new("/")).is_some() {
+        return Ok(Some(path));
+    }
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(said)?;
+    Ok(None)
+}
+
+#[tauri::command]
+fn stop_peek(manager: Shared) {
+    manager.peeks.stop();
+}
+
+type News<'a> = State<'a, Arc<Updates>>;
+
+#[tauri::command]
+fn update(news: News) -> updates::View {
+    news.view()
+}
+
+#[tauri::command]
+async fn look_for_update(news: News<'_>, manager: Shared<'_>) -> Said<()> {
+    news.look(&manager.settings()).await.map_err(said)
+}
+
+#[tauri::command]
+async fn install_update(news: News<'_>) -> Said<()> {
+    news.install().await.map_err(said)
 }
 
 /// How the tools for videos are.
@@ -415,6 +464,7 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             // FLOWZIP_DATA: a folder of its own, to try things without touching the real list.
             let data = match std::env::var_os("FLOWZIP_DATA") {
@@ -436,6 +486,19 @@ fn main() {
             extension::refresh(&data);
             app.manage(Data(data.clone(), real));
             app.manage(Ready::default());
+            let news = Arc::new(Updates::new(app.handle().clone()));
+            app.manage(news.clone());
+            if real {
+                let manager = manager.clone();
+                tauri::async_runtime::spawn(async move {
+                    loop {
+                        // Not while everything starts.
+                        tokio::time::sleep(Duration::from_secs(8)).await;
+                        news.care(&manager.settings()).await;
+                        tokio::time::sleep(Duration::from_secs(30 * 60)).await;
+                    }
+                });
+            }
             let told = app.handle().clone();
             app.manage(Arc::new(Hub::new(move || {
                 let _ = told.emit("apps", ());
@@ -516,6 +579,11 @@ fn main() {
             open_browser,
             show_extension,
             open,
+            peek,
+            stop_peek,
+            update,
+            look_for_update,
+            install_update,
             choose_folder,
             choose_file,
             default_apps,

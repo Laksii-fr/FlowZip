@@ -593,6 +593,60 @@ async fn the_users_own_archive_is_opened_and_stays() {
     assert!(m.add(order).is_err());
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_file_is_opened_from_inside_an_archive() {
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let archive = tmp.path().join("Trip.7z");
+    let mut w = sevenz_rust2::ArchiveWriter::create(&archive).unwrap();
+    for name in ["one.txt", "in/two.txt", "in/setup.exe"] {
+        let entry = sevenz_rust2::ArchiveEntry::new_file(name);
+        w.push_archive_entry(entry, Some(name.as_bytes())).unwrap();
+    }
+    w.finish().unwrap();
+    let opened = tmp.path().join("data/opened");
+    let path = m.peeks.take_out(&archive, "in/two.txt", None).unwrap();
+    let path = path.unwrap();
+    assert!(path.starts_with(&opened) && path.ends_with("in/two.txt"));
+    assert_eq!(std::fs::read(&path).unwrap(), b"in/two.txt");
+    assert!(!path.parent().unwrap().with_file_name("one.txt").exists());
+    // What is changed in it would be lost.
+    assert!(std::fs::write(&path, "changed").is_err());
+    // Nothing of the archive's own is beside it, nor is anything run.
+    assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 2);
+    for bad in ["in/setup.exe", "gone.txt"] {
+        assert!(m.peeks.take_out(&archive, bad, None).is_err(), "{bad}");
+    }
+    m.close();
+    assert!(!opened.exists() && archive.exists());
+
+    let zip = tmp.path().join("Locked.zip");
+    let m = open(tmp.path());
+    let order = PackOrder {
+        sources: vec![archive],
+        name: "Locked".into(),
+        folder: tmp.path().to_owned(),
+        press: Press::Normal,
+        password: Some("right".into()),
+    };
+    m.pack(order).unwrap();
+    until(&m, |i| i[0]["status"] == "done").await;
+    let peek = |p: Option<&str>| m.peeks.take_out(&zip, "Trip.7z", p.map(String::from));
+    assert!(peek(None).is_err() && peek(Some("wrong")).is_err());
+    let inner = peek(Some("right")).unwrap().unwrap();
+    assert!(flowzip::unpack::list(&inner, None).unwrap().files.is_some());
+}
+
+#[test]
+fn programs_are_told_from_documents() {
+    for name in ["a.EXE", "in/b.app", "c.exe. .", "d.pdf.js"] {
+        assert!(crate::peek::is_program(name), "{name}");
+    }
+    for name in ["a.pdf", "exe", "b.exe/c.txt", "d.zip", "", "e"] {
+        assert!(!crate::peek::is_program(name), "{name}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_zip_is_made_and_opened_again() {
     let tmp = tempfile::tempdir().unwrap();

@@ -309,3 +309,15 @@ input[type=checkbox]:disabled { opacity: .4; }
 
 @media (max-width: 720px) { .tabs button .mono { display: none; } .search { flex-basis: 110px; } .cat { grid-template-columns: 10px 90px minmax(0, 1fr) 14px; } .cat .types { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* A file opened from inside an archive */
+.files li { position: relative; }
+.files li > .act { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
+.files li:has(> .act) .mono { padding-right: 24px; }
+.files .opening > .act { animation: opening .8s ease-in-out infinite alternate; }
+@keyframes opening { to { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .files .opening > .act { animation: none; color: var(--blue); } }
+
+.notes { display: grid; gap: 7px; max-height: 260px; overflow-y: auto; }
+.notes li { position: relative; padding-left: 14px; }
+.notes li::before { content: ""; position: absolute; left: 0; top: .6em; width: 5px; height: 5px; background: var(--blue); }

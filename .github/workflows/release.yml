@@ -1,11 +1,13 @@
 # Publishes a version: raise it in Cargo.toml, write it in CHANGELOG.md, then
 #   git tag v0.2.0 && git push origin v0.2.0
 # Every system's installers are built first; the release is made once all of them are there.
+# Started by hand, it does all of that but publish.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,6 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: The tag is the version
+        if: github.event_name == 'push'
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           test "v$version" = "$GITHUB_REF_NAME" || { echo "The tag is $GITHUB_REF_NAME, Cargo.toml says $version"; exit 1; }
@@ -42,7 +45,11 @@ jobs:
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
       - name: The app and its installers
         working-directory: crates/flowzip-app
-        run: npx --yes @tauri-apps/cli@2.13.1 build --target ${{ matrix.target }} -- --locked
+        env:
+          # FlowZip installs no update that isn't signed with this.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx --yes @tauri-apps/cli@2.13.1 build --target ${{ matrix.target }} --config '{"bundle":{"createUpdaterArtifacts":true}}' -- --locked
       - name: The command line
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
@@ -56,16 +63,18 @@ jobs:
       - name: Collect them
         run: |
           out=target/${{ matrix.target }}/release
-          version=${GITHUB_REF_NAME#v}
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           mkdir dist
-          for kind in dmg/*.dmg msi/*.msi nsis/*.exe deb/*.deb rpm/*.rpm appimage/*.AppImage; do
+          for kind in dmg/*.dmg msi/*.msi nsis/*.exe deb/*.deb rpm/*.rpm appimage/*.AppImage macos/*.app.tar.gz; do
             for f in $out/bundle/$kind; do
               [ -e "$f" ] || continue
               case "$f" in
                 *-setup.exe) suffix=-setup.exe ;;
+                *.app.tar.gz) suffix=.app.tar.gz ;;
                 *) suffix=".${f##*.}" ;;
               esac
               cp "$f" "dist/FlowZip-$version-${{ matrix.name }}$suffix"
+              [ "$suffix" = .dmg ] || cp "$f.sig" "dist/FlowZip-$version-${{ matrix.name }}$suffix.sig"
             done
           done
           cli="flowzip-cli-$version-${{ matrix.name }}"
@@ -98,18 +107,23 @@ jobs:
           merge-multiple: true
       - name: The browser extension
         run: |
-          version=${GITHUB_REF_NAME#v}
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           python3 extension/build.py
           cp extension/dist/*.zip dist/
           mv extension/dist/chromium flowzip-extension
           zip -qr "dist/flowzip-extension-unpacked-$version.zip" flowzip-extension
+      - name: What it says
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          awk -v v="## $version" '$0 == v {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          python3 .github/latest.py dist "$version" notes.md "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version"
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          cat .github/release-notes.md >> notes.md
+          sed -i "s/VERSION/$version/g" notes.md
       - name: Publish the release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=${GITHUB_REF_NAME#v}
-          (cd dist && sha256sum * > SHA256SUMS.txt)
-          awk -v v="## $version" '$0 == v {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
-          cat .github/release-notes.md >> notes.md
-          sed -i "s/VERSION/$version/g" notes.md
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           gh release create "$GITHUB_REF_NAME" dist/* --title "FlowZip $version" --notes-file notes.md

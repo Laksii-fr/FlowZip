@@ -14,6 +14,7 @@
     <input id="link" type="text" inputmode="url" placeholder="Paste a link to download, or drop an archive to open it" aria-label="Link to download" autocomplete="off" spellcheck="false">
     <button class="button go"><svg class="icon"><use href="icons.svg#plus"/></svg>Add</button>
   </form>
+  <button class="button blue" id="open-update" hidden><svg class="icon"><use href="icons.svg#arrow-down-to-line"/></svg>Update</button>
   <button class="button" id="open-pack"><svg class="icon"><use href="icons.svg#archive"/></svg>Create ZIP</button>
   <button class="button" id="open-apps" aria-pressed="false"><svg class="icon"><use href="icons.svg#layout-grid"/></svg>Apps</button>
   <button class="square" id="open-settings" aria-pressed="false" aria-label="Settings" title="Settings"><svg class="icon"><use href="icons.svg#settings"/></svg></button>
@@ -196,6 +197,19 @@
       <p class="note">Can't find it? <button type="button" class="link" id="extend-show">Show the folder</button> and drag it onto the extensions page.</p>
     </div>
     <footer><p id="extend-state" role="status"></p><button type="button" class="button" id="extend-done">Close</button></footer>
+  </form>
+</dialog>
+
+<dialog id="update" class="sheet" aria-labelledby="update-title">
+  <form method="dialog">
+    <header><h2 id="update-title"></h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
+    <div class="scroll">
+      <ul class="notes" id="update-notes"></ul>
+      <p class="note" id="update-hint"></p>
+      <div class="meter" id="update-meter" role="progressbar" aria-label="Downloading the update" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+      <p class="error" id="update-error" role="alert" hidden></p>
+    </div>
+    <footer><p id="update-state" role="status"></p><button type="button" class="button blue" id="update-now">Update and restart</button></footer>
   </form>
 </dialog>
 
