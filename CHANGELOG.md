@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0
+
+- A new, compact window: a small row for each download with the unfinished ones first, a box to paste
+  links into that is always there, and a smaller form to add one. The types of downloads are in a sidebar that folds.
+- Apps: 35 well-known programs to install, update and remove, one or many at once. winget does it on
+  Windows, Homebrew on macOS and Flatpak on Linux, from each maker's own installer where there is one.
+- Opens archives on your computer, as WinRAR and 7-Zip do: ZIP, RAR, 7z, tar, gz, xz, bz2 and zst,
+  also in several parts. Double-click one, or drop it on the window; see what is inside, and
+  extract all of it or some files. The archive itself is never changed.
+- Passwords for ZIP and 7z. A RAR with a password still needs 7-Zip installed.
+- FlowZip can be the app your system opens archives with: Settings, under Archives, says how.
+- Torrents: paste a magnet link, or open or drop a .torrent file. Look inside first and take only
+  the files you want, pause, and go on after a restart.
+- FlowZip stops sharing a torrent once it is finished, unless you choose to share on in Settings.
+- Through a SOCKS5 proxy, everything about a torrent goes through it. With any other proxy torrents
+  don't start, rather than go around it.
+- macOS and Linux can open magnet links and .torrent files with FlowZip. On Windows, choose it for
+  them in Settings, under Archives.
+
 ## 0.3.0
 
 - A [browser extension](https://github.com/Laksii-fr/FlowZip/blob/master/extension/README.md) for

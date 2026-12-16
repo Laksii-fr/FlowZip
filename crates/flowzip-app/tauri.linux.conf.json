@@ -1,0 +1,107 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "fileAssociations": [
+      {
+        "ext": [
+          "torrent"
+        ],
+        "name": "Torrent",
+        "mimeType": "application/x-bittorrent"
+      },
+      {
+        "ext": [
+          "zip"
+        ],
+        "name": "Archive",
+        "mimeType": "application/zip"
+      },
+      {
+        "ext": [
+          "rar"
+        ],
+        "name": "Archive",
+        "mimeType": "application/vnd.rar"
+      },
+      {
+        "ext": [
+          "7z"
+        ],
+        "name": "Archive",
+        "mimeType": "application/x-7z-compressed"
+      },
+      {
+        "ext": [
+          "tar"
+        ],
+        "name": "Archive",
+        "mimeType": "application/x-tar"
+      },
+      {
+        "ext": [
+          "gz"
+        ],
+        "name": "Archive",
+        "mimeType": "application/gzip"
+      },
+      {
+        "ext": [
+          "tgz"
+        ],
+        "name": "Archive",
+        "mimeType": "application/x-compressed-tar"
+      },
+      {
+        "ext": [
+          "xz"
+        ],
+        "name": "Archive",
+        "mimeType": "application/x-xz"
+      },
+      {
+        "ext": [
+          "txz"
+        ],
+        "name": "Archive",
+        "mimeType": "application/x-xz-compressed-tar"
+      },
+      {
+        "ext": [
+          "bz2"
+        ],
+        "name": "Archive",
+        "mimeType": "application/x-bzip2"
+      },
+      {
+        "ext": [
+          "tbz2"
+        ],
+        "name": "Archive",
+        "mimeType": "application/x-bzip2-compressed-tar"
+      },
+      {
+        "ext": [
+          "zst"
+        ],
+        "name": "Archive",
+        "mimeType": "application/zstd"
+      },
+      {
+        "ext": [
+          "tzst"
+        ],
+        "name": "Archive",
+        "mimeType": "application/x-zstd-compressed-tar"
+      }
+    ]
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "magnet"
+        ]
+      }
+    }
+  }
+}

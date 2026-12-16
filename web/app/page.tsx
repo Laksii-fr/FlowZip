@@ -25,7 +25,7 @@ const ABILITIES = [
   ["Pause, quit, carry on", "Downloads continue where they stopped, also after a restart. Files that are already out of the ZIP aren’t downloaded again."],
   ["Everything in its place", "Videos go to Video, songs to Music. Change the folders, or make categories for certain file types and sites."],
   ["Every file checked", "Each file’s checksum is compared as it is written. Names that try to leave your folder are refused."],
-  ["Not only ZIPs", "RAR and 7z files are extracted as soon as they are downloaded. Any other file with a link downloads here too."],
+  ["Not only ZIPs", "RAR and 7z files are extracted as soon as they are downloaded. Torrents work too, from a magnet link or a .torrent file. Any other file with a link downloads here too."],
   ["Set it your way", "Limit the speed, use a proxy, choose a DNS server, or decide how often a failed download is tried again."],
 ];
 

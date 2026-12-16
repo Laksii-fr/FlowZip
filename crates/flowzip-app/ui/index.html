@@ -9,85 +9,91 @@
 </head>
 <body>
 <header class="top" data-tauri-drag-region>
-  <div class="brand" data-tauri-drag-region>
-    <svg class="mark" viewBox="3 3 10 10" aria-hidden="true"><path class="arrow" d="M7 3h2v1H7zM7 5h2v3h2v1h-1v1H9v1H7v-1H6V9H5V8h2z"/><path class="tray" d="M3 9h1v3h8V9h1v4H3z"/></svg>
-    FlowZip
-  </div>
-  <label class="search">
-    <svg class="icon"><use href="icons.svg#search"/></svg>
-    <input id="search" type="search" placeholder="Search downloads" aria-label="Search downloads" autocomplete="off" spellcheck="false">
-    <kbd>/</kbd>
-  </label>
-  <button class="button" id="open-settings" aria-pressed="false"><svg class="icon"><use href="icons.svg#settings"/></svg>Settings</button>
-  <button class="button go" id="open-add"><svg class="icon"><use href="icons.svg#plus"/></svg>Add a link</button>
+  <svg class="mark" viewBox="3 3 10 10" role="img" aria-label="FlowZip"><path class="arrow" d="M7 3h2v1H7zM7 5h2v3h2v1h-1v1H9v1H7v-1H6V9H5V8h2z"/><path class="tray" d="M3 9h1v3h8V9h1v4H3z"/></svg>
+  <form class="paste" id="paste">
+    <input id="link" type="text" inputmode="url" placeholder="Paste a link to download, or drop an archive to open it" aria-label="Link to download" autocomplete="off" spellcheck="false">
+    <button class="button go"><svg class="icon"><use href="icons.svg#plus"/></svg>Add</button>
+  </form>
+  <button class="button" id="open-apps" aria-pressed="false"><svg class="icon"><use href="icons.svg#layout-grid"/></svg>Apps</button>
+  <button class="square" id="open-settings" aria-pressed="false" aria-label="Settings" title="Settings"><svg class="icon"><use href="icons.svg#settings"/></svg></button>
 </header>
 
 <div class="body" id="settings" hidden>
   <nav class="side" aria-label="Settings">
-    <button class="button back" id="close-settings">Back to downloads</button>
-    <h2>Settings</h2>
+    <button class="link" id="close-settings">Back to downloads</button>
     <ul id="sections"></ul>
   </nav>
   <main id="settings-page"></main>
 </div>
 
-<div class="body" id="home">
-  <nav class="side" aria-label="Filter downloads">
-    <h2>Status</h2>
-    <ul id="statuses"></ul>
-    <h2>Category</h2>
-    <ul id="categories"></ul>
-    <div class="disk">
-      <h2>Saving to</h2>
-      <p class="mono" id="disk-folder"></p>
-      <p id="disk-free"></p>
-    </div>
+<div class="body" id="apps" hidden>
+  <nav class="side types" aria-label="Kinds of apps">
+    <button class="link" id="close-apps">Back to downloads</button>
+    <ul id="apps-categories"></ul>
   </nav>
-
-  <main>
-    <div class="bar" id="bar">
-      <p class="count"><b id="count">0</b> <span id="count-what">downloads</span> <span class="mono speed" id="speed"></span></p>
-      <button class="button" id="all"></button>
-      <label class="select">
-        <select id="sort" aria-label="Sort by">
-          <option value="added">Newest first</option>
-          <option value="name">Name</option>
-          <option value="size">Largest first</option>
-        </select>
-        <svg class="icon"><use href="icons.svg#chevron-down"/></svg>
-      </label>
-      <div class="switch" role="group" aria-label="View">
-        <button id="view-cards" aria-label="Cards" title="Cards"><svg class="icon"><use href="icons.svg#layout-grid"/></svg></button>
-        <button id="view-list" aria-label="List" title="List"><svg class="icon"><use href="icons.svg#list"/></svg></button>
-      </div>
+  <div class="body column">
+    <div class="bar">
+      <ul class="tabs" id="apps-tabs" aria-label="Show"></ul>
+      <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="apps-search" type="search" placeholder="Search apps" aria-label="Search apps" autocomplete="off" spellcheck="false"></label>
+      <button class="button" id="apps-again"></button>
     </div>
-    <div id="downloads" class="downloads"></div>
+    <p class="notice" id="apps-note" hidden></p>
+    <main id="apps-list">
+      <ul id="apps-rows"></ul>
+      <p class="nothing" id="apps-none" hidden></p>
+    </main>
+    <footer class="status apps-foot"><p id="apps-said" role="status"></p><span class="pair" id="apps-do"></span></footer>
+  </div>
+</div>
+
+<div class="body" id="home">
+  <nav class="side types" id="types" aria-label="Types">
+    <button class="fold" id="fold"><svg class="icon"><use href="icons.svg#panel-left"/></svg><span>Types</span></button>
+    <ul id="categories"></ul>
+  </nav>
+  <div class="body column">
+  <div class="bar" id="bar">
+    <ul class="tabs" id="statuses" aria-label="Status"></ul>
+    <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="search" type="search" placeholder="Search" aria-label="Search downloads" title="Press / to search" autocomplete="off" spellcheck="false"></label>
+    <label class="select"><select id="sort" aria-label="Sort by">
+      <option value="added">Newest</option><option value="name">Name</option><option value="size">Largest</option>
+    </select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></label>
+  </div>
+  <main>
+    <div id="downloads"></div>
     <section class="welcome" id="welcome" hidden>
-      <h1>Skip the <em>zip.</em></h1>
-      <p>Paste a link to a ZIP and FlowZip extracts it while it downloads. The archive never takes up space on your disk, and the files are ready the moment it finishes. RAR and 7z files are extracted as soon as they are there.</p>
-      <button class="button blue large" id="welcome-add"><svg class="icon"><use href="icons.svg#plus"/></svg>Add a link</button>
-      <p class="mono hint">or paste one anywhere in this window</p>
+      <h1>Paste a link to start</h1>
+      <p>ZIPs are extracted while they download, so the archive never takes up space. RAR and 7z files are extracted right after.</p>
+      <p>For torrents, paste a magnet link or drop a .torrent file here.</p>
+      <p>Archives you already have open here too: <button class="link" id="open-file">open one</button>, or drop it on this window.</p>
     </section>
     <p class="nothing" id="nothing" hidden>No downloads match. <button class="link" id="clear">Show all</button></p>
   </main>
+  <footer class="status">
+    <button class="link" id="all"></button>
+    <span class="mono" id="speed"></span>
+    <span class="disk"><span class="mono" id="disk-folder"></span><span id="disk-free"></span></span>
+  </footer>
+  </div>
 </div>
 
-<dialog id="add" class="drawer" aria-labelledby="add-title">
+<dialog id="add" class="sheet" aria-labelledby="add-title">
   <form id="add-form">
-    <header><h2 id="add-title">Add a link</h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
+    <header><h2 id="add-title"></h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
     <div class="scroll">
-      <label class="field">Address
-        <input id="url" class="mono" type="text" inputmode="url" placeholder="https://" autocomplete="off" spellcheck="false" required>
+      <label class="field" id="address">Address
+        <input id="url" class="mono" type="text" inputmode="url" placeholder="https:// or magnet:" autocomplete="off" spellcheck="false" required>
       </label>
+      <button type="button" class="link" id="open-torrent">Open an archive or torrent file</button>
       <p class="error" id="add-error" role="alert" hidden></p>
       <div class="looking" id="looking" hidden aria-live="polite"><span>Checking the link</span><i></i><i></i><i></i></div>
       <div id="found" hidden>
-        <p class="note again" id="again" hidden>This link is already in your list. Adding it again downloads a second copy.</p>
-        <label class="field">Save as
+        <p class="note again" id="again" hidden></p>
+        <label class="field"><span id="name-is"></span>
           <span class="named"><input id="found-name" type="text" autocomplete="off" spellcheck="false" required><span class="mono" id="found-size"></span></span>
         </label>
         <div class="where-to">
-          <label class="field">Category
+          <label class="field" id="category-field">Category
             <span class="select"><select id="add-category"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
           </label>
           <div class="field">Save in
@@ -98,12 +104,20 @@
           <legend>What to save</legend>
           <label><input type="radio" name="kind" value="extract"><span id="kind-extract"></span></label>
           <label><input type="radio" name="kind" value="file"><span id="kind-file"></span></label>
+          <p class="note" id="kind-hint"></p>
         </fieldset>
         <p class="note" id="note" hidden></p>
+        <div class="unlock" id="unlock" hidden>
+          <label class="field">This archive has a password
+            <input id="password" type="password" autocomplete="off" spellcheck="false">
+          </label>
+          <button type="button" class="button" id="unlock-it">Unlock</button>
+        </div>
+        <p class="error" id="unlock-error" role="alert" hidden></p>
         <div id="inside">
           <div class="inside-head">
             <label class="check"><input type="checkbox" id="pick-all"><span id="picked"></span></label>
-            <input id="pick-search" type="search" placeholder="Find a file" aria-label="Find a file in the ZIP" autocomplete="off" spellcheck="false">
+            <input id="pick-search" type="search" placeholder="Find a file" aria-label="Find a file" autocomplete="off" spellcheck="false">
           </div>
           <ul id="files" class="files"></ul>
           <p class="note" id="more" hidden></p>
@@ -112,7 +126,7 @@
     </div>
     <footer>
       <p class="mono" id="need"></p>
-      <button class="button blue large" id="start"></button>
+      <button class="button blue" id="start"></button>
     </footer>
   </form>
 </dialog>
@@ -120,23 +134,19 @@
 <div id="toast" class="toast" role="status" hidden></div>
 
 <template id="card">
-  <article class="card">
-    <div class="strip"><i></i><i></i><i></i><span class="mono from"></span></div>
-    <div class="map" role="progressbar" aria-valuemin="0" aria-valuemax="100"><canvas></canvas></div>
+  <article class="item">
+    <span class="type" aria-hidden="true"></span>
     <div class="what">
       <h3></h3>
-      <div class="acts">
-        <button class="square toggle"><svg class="icon"><use/></svg></button>
-        <button class="square reveal" aria-label="Show in folder" title="Show in folder"><svg class="icon"><use href="icons.svg#folder-open"/></svg></button>
-        <button class="square remove" aria-label="Remove" title="Remove"><svg class="icon"><use href="icons.svg#trash-2"/></svg></button>
-      </div>
-      <p class="numbers mono"></p>
-      <p class="problem"></p>
+      <p class="numbers"></p>
+      <div class="map" role="progressbar" aria-valuemin="0" aria-valuemax="100"><canvas></canvas></div>
     </div>
-    <div class="foot">
-      <span class="tag category"></span><span class="tag state"></span>
-      <time class="mono"></time>
-      <button class="button blue open">Open</button>
+    <span class="rate mono"></span>
+    <div class="acts">
+      <button class="act toggle"><svg class="icon"><use/></svg></button>
+      <button class="act open" aria-label="Open" title="Open"><svg class="icon"><use href="icons.svg#external"/></svg></button>
+      <button class="act reveal" aria-label="Show in folder" title="Show in folder"><svg class="icon"><use href="icons.svg#folder-open"/></svg></button>
+      <button class="act remove" aria-label="Remove" title="Remove"><svg class="icon"><use href="icons.svg#x"/></svg></button>
     </div>
     <div class="ask" hidden>
       <p></p>

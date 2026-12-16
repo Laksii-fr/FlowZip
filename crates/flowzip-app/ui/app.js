@@ -1,12 +1,13 @@
 // FlowZip's window. What there is to show comes from the Rust side as a whole ("view"); what is
 // done here is asked of it (`call`), which answers with a new view.
-import { folderOf, settingsPage } from "./settings.js";
+import { appsPage } from "./apps.js";
+import { folderOf, icon, settingsPage } from "./settings.js";
 
 const { core, event } = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
 
 let view = { items: [], settings: {}, free: null };
-let shown = { status: "all", category: "all", search: "", sort: "added", list: false };
+let shown = { status: "all", category: "all", search: "", sort: "added", folded: false };
 try { Object.assign(shown, JSON.parse(localStorage.shown ?? "{}"), { search: "" }); } catch { /* as new */ }
 
 /** Ask the Rust side; what went wrong is said in the window, unless `quiet`. */
@@ -36,11 +37,14 @@ const categoryOf = (item) => {
   return all.find((c) => c.id === item.category) ?? all.at(-1);
 };
 
+/** All of it is here, though a torrent may still be given to others. */
+const finished = (i) => i.status === "done" || i.sharing;
+
 const STATUSES = [
   ["all", "All", () => true],
-  ["active", "Downloading", (i) => i.status === "active" || i.status === "queued"],
+  ["active", "Downloading", (i) => (i.status === "active" && !i.sharing) || i.status === "queued"],
   ["paused", "Paused", (i) => i.status === "paused"],
-  ["done", "Finished", (i) => i.status === "done"],
+  ["done", "Finished", finished],
   ["failed", "Failed", (i) => i.status === "failed"],
 ];
 
@@ -69,26 +73,38 @@ function ago(time) {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   return new Date(time * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
-const from = (url) => { const u = new URL(url); return decodeURI(u.host + u.pathname).replace(/\/$/, ""); };
+const from = (url) => {
+  if (/^magnet:/i.test(url)) return "torrent";
+  if (/^file:/i.test(url)) return "on this computer";
+   const u = new URL(url); return decodeURI(u.host + u.pathname).replace(/\/$/, ""); };
 
 function stateOf(item) {
   const extract = item.kind === "extract" && !(item.archive && !item.unpack);
   switch (item.status) {
     case "queued": return item.tries ? "Retrying soon" : "Waiting";
-    case "active": return extract ? "Extracting" : "Downloading";
+    case "active": return item.sharing ? "Sharing" : extract ? "Extracting" : "Downloading";
     case "paused": return "Paused";
     case "failed": return "Failed";
     default: return extract ? "Extracted" : "Saved";
   }
 }
 
-function numbersOf(item) {
+/** What is said under a download's name. */
+function aboutOf(item) {
   const files = item.kind === "extract" && item.files ? count(item.files, "file") : null;
-  if (item.status === "done") return [files, bytes(item.size ?? item.downloaded)];
-  if (item.status === "queued" && !item.downloaded) return [bytes(item.size)];
-  const done = item.size ? `${bytes(item.downloaded)} of ${bytes(item.size)}` : bytes(item.downloaded || null);
-  const running = item.status === "active" && item.speed > 0;
-  return [done, running && speed(item.speed), running && item.size && left((item.size - item.downloaded) / item.speed), files];
+  const size = item.size ?? item.downloaded;
+  if (item.status === "done") return [bytes(size), files, from(item.url).split("/")[0], ago(item.finished ?? item.added)];
+  if (item.sharing) return ["Sharing", bytes(size), `${bytes(item.uploaded)} shared`, count(item.connections, "peer")];
+  const done = !item.downloaded ? bytes(item.size) : item.size ? `${bytes(item.downloaded)} of ${bytes(item.size)}` : bytes(item.downloaded);
+  const running = item.status === "active" && item.speed > 0 && item.size;
+  return [stateOf(item) !== "Downloading" && stateOf(item), done, running && left((item.size - item.downloaded) / item.speed), files];
+}
+
+/** A download's kind, as its few letters or an icon. */
+function typeOf(item) {
+  if (item.kind === "torrent") return "#magnet";
+  const type = item.name.includes(".") ? item.name.split(".").pop() : "";
+  return /^[a-z0-9]{1,4}$/i.test(type) ? type.toUpperCase() : "#arrow-down-to-line";
 }
 
 // ---- The downloads
@@ -99,14 +115,15 @@ function makeCard(id) {
   const el = $("card").content.firstElementChild.cloneNode(true);
   const q = (s) => el.querySelector(s);
   const card = { el, q, drawn: "" };
-  const ask = (on) => { q(".ask").hidden = !on; q(".foot").hidden = on; if (on) q(".ask .cancel").focus(); };
+  const ask = (on) => { q(".ask").hidden = !on; q(".acts").hidden = on; if (on) q(".ask .cancel").focus(); };
+  q(".what").ondblclick = () => finished(card.item) && call("open", { id, reveal: false });
   q(".toggle").onclick = () => call(["paused", "failed"].includes(card.item.status) ? "resume" : "pause", { id });
   q(".reveal").onclick = () => call("open", { id, reveal: true });
   q(".open").onclick = () => call("open", { id, reveal: false });
   q(".remove").onclick = () => {
     const { item } = card;
     if (!view.settings.confirm_remove) return call("remove", { id, files: false });
-    const partial = item.status !== "done" && !item.unpack && (item.kind === "file" || !!item.archive);
+    const partial = !finished(item) && !item.unpack && (item.kind !== "extract" || !!item.archive);
     q(".ask p").textContent = partial ? "Stop and remove this download? The part already downloaded is deleted." : "Remove this download?";
     q(".ask .trash").hidden = partial || !item.own || (item.kind === "extract" && !item.files && !item.unpack);
     ask(true);
@@ -126,64 +143,67 @@ function fillCard(card, item) {
   card.item = item;
   card.colour = category.colour;
   el.style.setProperty("--c", `var(--${category.colour})`);
+  el.dataset.status = item.status;
   const name = item.kind !== "extract" ? item.name : item.own ? item.path.split(/[\\/]/).pop() : item.name.replace(/\.zip$/i, "");
   set(q("h3"), name);
-  q("h3").title = item.path;
-  set(q(".from"), from(item.url));
-  set(q(".numbers"), numbersOf(item).filter(Boolean).join("  ·  "));
+  q("h3").title = `${name}\n${item.path}\n${from(item.url)}`;
+  const type = typeOf(item);
+  if (card.type !== type) {
+    card.type = type;
+    q(".type").replaceChildren(type[0] === "#" ? icon(type.slice(1)) : type);
+  }
+  q(".type").title = category.name;
   const skipped = item.skipped.length;
-  set(q(".problem"), item.error ? item.error[0].toUpperCase() + item.error.slice(1) + "." : skipped ? `${count(skipped, "file")} couldn't be extracted: ${item.skipped.slice(0, 2).join("; ")}${skipped > 2 ? "…" : ""}` : "");
-  set(q(".category"), category.name);
-  set(q(".state"), stateOf(item));
-  set(q("time"), item.status === "active" && item.connections ? count(item.connections, "connection") : ago(item.finished ?? item.added));
-  const toggle = { active: ["pause", "Pause"], queued: ["pause", "Pause"], paused: ["play", "Resume"], failed: ["rotate-cw", "Try again"] }[item.status];
+  const problem = item.error ? `${item.error[0].toUpperCase()}${item.error.slice(1)}.` : skipped ? `${count(skipped, "file")} couldn't be extracted: ${item.skipped.slice(0, 2).join("; ")}${skipped > 2 ? "…" : ""}` : "";
+  set(q(".numbers"), problem || aboutOf(item).filter(Boolean).join("  ·  "));
+  q(".numbers").title = problem;
+  q(".numbers").classList.toggle("problem", !!problem);
+  set(q(".rate"), item.sharing ? (item.up ? `↑ ${speed(item.up)}` : "") : item.status === "active" && item.speed ? `↓ ${speed(item.speed)}` : "");
+  q(".rate").title = item.connections ? count(item.connections, item.kind === "torrent" ? "peer" : "connection") + (item.up && !item.sharing ? `, ${speed(item.up)} up` : "") : "";
+  const toggle = item.sharing ? ["pause", "Stop sharing"] : { active: ["pause", "Pause"], queued: ["pause", "Pause"], paused: ["play", "Resume"], failed: ["rotate-cw", "Try again"] }[item.status];
   q(".toggle").hidden = !toggle;
   if (toggle && q(".toggle").title !== toggle[1]) {
     q(".toggle use").setAttribute("href", `icons.svg#${toggle[0]}`);
     q(".toggle").title = toggle[1];
     q(".toggle").setAttribute("aria-label", toggle[1]);
   }
+  // Sharing has one more to press: two clicks on its name open it.
   q(".open").hidden = item.status !== "done";
-  q(".reveal").hidden = item.status !== "done" && !(item.kind === "extract" && item.files);
+  q(".reveal").hidden = !finished(item) && !(item.kind === "extract" && item.files);
   const percent = item.size ? Math.floor((100 * item.downloaded) / item.size) : 0;
+  q(".map").hidden = finished(item);
   q(".map").setAttribute("aria-valuenow", percent);
   q(".map").setAttribute("aria-label", `${name}: ${percent}%`);
   drawMap(card);
 }
 
-/** The download as a wall of blocks, lit where its bytes are. */
+/** The download as a line of blocks, lit where its bytes are. */
 function drawMap(card) {
-  const canvas = card.q("canvas");
-  const { clientWidth: w, clientHeight: h } = canvas;
+  const canvas = card.q("canvas"), w = canvas.clientWidth;
   if (!w) return;
   const { item } = card;
-  const size = shown.list ? 8 : 10, step = size + 3;
-  const across = Math.floor((w + 3) / step), down = Math.max(1, Math.floor((h + 3) / step)), cells = across * down;
-  const key = JSON.stringify([w, h, item.status, card.colour, item.parts.map((p) => p.map((x) => Math.round(x * cells * 4)))]);
+  const size = 5, step = 7, cells = Math.floor((w + 2) / step);
+  const key = JSON.stringify([w, devicePixelRatio, item.status, card.colour, item.parts.map((p) => p.map((x) => Math.round(x * cells * 4)))]);
   if (key === card.drawn) return;
   card.drawn = key;
-  const scale = devicePixelRatio;
-  canvas.width = w * scale;
-  canvas.height = h * scale;
+  canvas.width = w * devicePixelRatio;
+  canvas.height = size * devicePixelRatio;
   const c = canvas.getContext("2d");
-  c.scale(scale, scale);
+  c.scale(devicePixelRatio, devicePixelRatio);
   const style = getComputedStyle(card.el);
   const colour = style.getPropertyValue("--" + card.colour), off = style.getPropertyValue("--line-soft");
-  const dim = { active: 1, done: 0.8, failed: 0.35 }[item.status] ?? 0.5;
-  // Centred, whatever is left over.
-  const x0 = Math.floor((w - across * step + 3) / 2), y0 = Math.floor((h - down * step + 3) / 2);
+  const dim = { active: 1, failed: 0.35 }[item.status] ?? 0.5;
   for (let i = 0; i < cells; i++) {
     const [a, b] = [i / cells, (i + 1) / cells];
     let lit = 0;
     for (const [s, e] of item.parts) lit += Math.max(0, Math.min(b, e) - Math.max(a, s)) * cells;
-    const x = x0 + (i % across) * step, y = y0 + Math.floor(i / across) * step;
     c.globalAlpha = 1;
     c.fillStyle = off;
-    c.fillRect(x, y, size, size);
+    c.fillRect(i * step, 0, size, size);
     if (lit > 0.01) {
       c.globalAlpha = dim * (0.3 + 0.7 * Math.min(1, lit));
       c.fillStyle = colour;
-      c.fillRect(x, y, size, size);
+      c.fillRect(i * step, 0, size, size);
     }
   }
 }
@@ -200,67 +220,98 @@ function render() {
   const search = shown.search.toLowerCase();
   const status = STATUSES.find((s) => s[0] === shown.status) ?? STATUSES[0];
   const matches = items
-    .filter((i) => status[2](i) && (shown.category === "all" || categoryOf(i).id === shown.category))
+    .filter((i) => status[2](i) && (shown.category === "all" || categoryOf(i).id === shown.category || !settings.categories.some((c) => c.id === shown.category)))
     .filter((i) => !search || `${i.name} ${i.url}`.toLowerCase().includes(search))
     .sort(SORTS[shown.sort] ?? SORTS.added);
+  // What still needs time comes first.
+  const groups = [["In progress", matches.filter((i) => !finished(i))], ["Finished", matches.filter(finished)]].filter((g) => g[1].length);
 
   const box = $("downloads");
-  box.classList.toggle("list", shown.list);
   const keep = new Set(items.map((i) => i.id));
   for (const [id, card] of cards) if (!keep.has(id)) { card.el.remove(); cards.delete(id); }
   for (const i of items) if (!cards.has(i.id)) cards.set(i.id, makeCard(i.id));
-  const order = matches.map((i) => cards.get(i.id).el);
+  const order = groups.flatMap(([name, its]) => [...(groups.length > 1 ? [heading(name)] : []), ...its.map((i) => cards.get(i.id).el)]);
   if (order.length !== box.children.length || order.some((el, n) => box.children[n] !== el)) box.replaceChildren(...order);
   for (const i of matches) fillCard(cards.get(i.id), i);
 
-  side($("statuses"), STATUSES.map(([id, name, is]) => ({ id, name, n: items.filter(is).length })), "status");
-  side($("categories"), settings.categories.map((c) => ({ ...c, n: items.filter((i) => categoryOf(i) === c).length })), "category");
-  set($("count"), matches.length.toLocaleString("en"));
-  set($("count-what"), matches.length === 1 ? "download" : "downloads");
+  tabs(STATUSES.map(([id, name, is]) => ({ id, name, n: items.filter(is).length })).filter((t) => t.n || t.id === "all" || t.id === shown.status));
+  types([{ id: "all", name: "All types", colour: "text-2", n: items.length },
+    ...settings.categories.map((c) => ({ ...c, n: items.filter((i) => categoryOf(i) === c).length }))]);
+  $("sort").value = shown.sort;
   const total = items.reduce((n, i) => n + i.speed, 0);
-  set($("speed"), total ? speed(total) : "");
+  set($("speed"), total ? `↓ ${speed(total)}` : "");
   const running = items.some(STATUSES[1][2]);
   set($("all"), running ? "Pause all" : "Resume all");
   $("all").hidden = !running && !items.some((i) => i.status === "paused");
-  $("view-cards").setAttribute("aria-pressed", !shown.list);
-  $("view-list").setAttribute("aria-pressed", shown.list);
-  $("sort").value = shown.sort;
-  $("bar").hidden = $("downloads").hidden = !items.length;
+  $("bar").hidden = !items.length;
   $("welcome").hidden = items.length > 0;
   $("nothing").hidden = !items.length || matches.length > 0;
-  $("downloads").hidden ||= !matches.length;
+  $("downloads").hidden = !matches.length;
   set($("disk-folder"), short(settings.folder));
   $("disk-folder").title = settings.folder ?? "";
   set($("disk-free"), view.free == null ? "" : `${bytes(view.free)} free`);
 }
 
+const headings = {};
+function heading(name) {
+  headings[name] ??= Object.assign(document.createElement("h2"), { textContent: name });
+  return headings[name];
+}
+
 const short = (folder) => (folder ?? "").replace(/^(\/Users|\/home)\/[^/]+/, "~").replace(/^[A-Z]:\\Users\\[^\\]+/, "~");
 
-/** A list of filters; pressing the chosen one shows everything again. */
-function side(list, entries, what) {
-  const made = JSON.stringify(entries.map((e) => [e.id, e.name, e.colour]));
+function tabs(entries) {
+  const list = $("statuses"), made = JSON.stringify(entries.map((e) => e.id));
   if (list.made !== made) {
     list.made = made;
     list.replaceChildren(...entries.map((e) => {
-      const li = document.createElement("li"), b = document.createElement("button");
-      if (e.colour) {
-        const i = document.createElement("i");
-        i.style.setProperty("--c", `var(--${e.colour})`);
-        b.append(i);
-      }
-      const n = document.createElement("span");
+      const li = document.createElement("li"), b = document.createElement("button"), n = document.createElement("span");
       n.className = "mono";
       b.append(e.name, n);
-      b.onclick = () => change({ [what]: shown[what] === e.id ? "all" : e.id });
+      b.onclick = () => change({ status: e.id });
       li.append(b);
       return li;
     }));
   }
   entries.forEach((e, n) => {
     const b = list.children[n].firstChild;
-    b.setAttribute("aria-pressed", shown[what] === e.id);
+    b.setAttribute("aria-pressed", shown.status === e.id);
     set(b.lastChild, String(e.n));
   });
+}
+
+const ICONS = ["archive", "video", "music", "image", "document", "program", "other"];
+
+/** The sidebar: what kinds of downloads there are, or only their icons while it is folded. */
+function types(entries) {
+  const list = $("categories"), made = JSON.stringify(entries.map((e) => [e.id, e.name, e.colour]));
+  if (list.made !== made) {
+    list.made = made;
+    list.replaceChildren(...entries.map((e) => {
+      const li = document.createElement("li"), b = document.createElement("button"), name = document.createElement("span"), n = document.createElement("span");
+      name.textContent = e.name;
+      n.className = "mono";
+      const sign = icon(e.id === "all" ? "layers" : ICONS.includes(e.id) ? e.id : "folder");
+      sign.style.color = `var(--${e.colour})`;
+      b.append(sign, name, n);
+      b.onclick = () => change({ category: e.id });
+      li.append(b);
+      return li;
+    }));
+  }
+  // One that was deleted.
+  const chosen = entries.some((e) => e.id === shown.category) ? shown.category : "all";
+  entries.forEach((e, n) => {
+    const b = list.children[n].firstChild;
+    b.setAttribute("aria-pressed", chosen === e.id);
+    b.setAttribute("aria-label", `${e.name}, ${count(e.n, "download")}`);
+    b.title = shown.folded ? `${e.name} (${e.n})` : "";
+    b.classList.toggle("none", !e.n);
+    set(b.lastChild, e.n ? String(e.n) : "");
+  });
+  $("types").classList.toggle("folded", shown.folded);
+  $("fold").setAttribute("aria-expanded", !shown.folded);
+  $("fold").title = `${shown.folded ? "Show" : "Fold"} the sidebar (${navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl+"}B)`;
 }
 
 function change(to) {
@@ -269,11 +320,9 @@ function change(to) {
   render();
 }
 
-$("search").onfocus = () => $("settings").hidden || showSettings(false);
 $("search").oninput = (e) => change({ search: e.target.value });
 $("sort").onchange = (e) => change({ sort: e.target.value });
-$("view-cards").onclick = () => change({ list: false });
-$("view-list").onclick = () => change({ list: true });
+$("fold").onclick = () => change({ folded: !shown.folded });
 $("clear").onclick = () => { $("search").value = ""; change({ status: "all", category: "all", search: "" }); };
 $("all").onclick = () => {
   const running = view.items.filter(STATUSES[1][2]);
@@ -284,6 +333,11 @@ addEventListener("resize", () => { for (const c of cards.values()) if (c.item) d
 
 // ---- Add a link
 
+/** A file on this computer, as the system or a drop names it. */
+const isPath = (text) => /^(\/|[a-z]:\\|\\\\)/i.test(text);
+const OPENS = /\.(zip|rar|7z|tar|t?gz|t?xz|t?bz2|t?zst|torrent|[rz]\d+|(7z|zip)\.\d+)$/i;
+const LINK = /^(https?:\/\/|magnet:\?)\S+$/i;
+
 let found = null, looks = 0, left_out = new Set(), folder = null, typing;
 const FILES_SHOWN = 300;
 
@@ -292,8 +346,12 @@ function openAdd(url = "", look = null) {
   $("url").value = url;
   folder = null;
   forget();
+  // A file of the user's own has no address to change.
+  $("address").hidden = isPath(url);
+  $("add-title").textContent = isPath(url) && !/\.torrent$/i.test(url) ? "Extract archive" : "New download";
   $("add").showModal();
-  $("url").focus();
+  if (isPath(url)) $("start").focus();
+  else $("url").focus();
   if (look) found_is(look);
   else if (url) lookAt();
 }
@@ -302,6 +360,7 @@ function openAdd(url = "", look = null) {
 function forget() {
   looks++;
   found = null;
+  $("open-torrent").hidden = false;
   $("found").hidden = $("looking").hidden = $("add-error").hidden = true;
   fillStart();
 }
@@ -313,6 +372,7 @@ async function lookAt() {
   forget();
   const mine = looks;
   $("looking").hidden = false;
+  $("looking").firstChild.textContent = isPath(url) ? "Opening the file" : /^magnet:/i.test(url) ? "Asking the people who share it for its file list" : "Checking the link";
   try {
     const look = await call("look", { url }, true);
     if (mine === looks) found_is(look);
@@ -330,42 +390,75 @@ async function lookAt() {
 function found_is(look) {
   found = look;
   left_out = new Set();
-  $("pick-search").value = "";
-  const extract = look.zip ? view.settings.extract : look.later && view.settings.unpack;
+  $("pick-search").value = $("password").value = "";
+  $("unlock-error").hidden = true;
+  const extract = look.local || (look.zip ? view.settings.extract : look.later && view.settings.unpack);
   for (const r of document.getElementsByName("kind")) r.checked = r.value === (extract ? "extract" : "file");
   $("found-name").value = look.name;
+  $("name-is").textContent = look.local ? "Into a new folder named" : "Save as";
+  $("category-field").hidden = look.local;
+  // Its files were named by whoever made it.
+  $("found-name").readOnly = !!look.torrent;
+  $("again").textContent = look.torrent
+    ? "This torrent is already in your list. Remove it there first to download it again."
+    : "This link is already in your list. Adding it again downloads a second copy.";
   $("again").hidden = !look.again;
   $("add-category").replaceChildren(...view.settings.categories.map((c) => new Option(c.name, c.id)));
   $("add-category").value = look.category;
   $("found").hidden = false;
+  if (look.locked) setTimeout(() => $("password").focus());
+  $("open-torrent").hidden = true;
   fillFound();
 }
 
-const kind = () => document.querySelector("[name=kind]:checked")?.value;
+const kind = () => found?.torrent ? "torrent" : document.querySelector("[name=kind]:checked")?.value;
+/** Whether files can be left out. */
+const picking = () => !!found?.files && kind() !== "file";
 const good = () => found.files.filter((f) => !f[2]);
 const picked = () => good().filter((f) => !left_out.has(f[0]));
 const total = (files) => files.reduce((n, f) => n + f[1], 0);
 
 function fillFound() {
   $("found-size").textContent = bytes(found.size);
-  $("kinds").hidden = !found.zip && !found.later;
+  $("kinds").hidden = found.local || (!found.zip && !found.later);
+  $("unlock").hidden = !found.locked;
   const type = found.name.split(".").pop().toUpperCase().replace("7Z", "7z");
-  option("kind-extract", ...(found.zip
-    ? ["Extract while downloading", "Only the files inside. The ZIP itself is never saved."]
-    : ["Extract after downloading", `Its files, in a folder of their own. The ${type} is ${view.settings.keep_archive ? "kept too" : "deleted once its files are out"}.`]));
-  option("kind-file", `Save the ${type}`, "The archive as it is, to open later.");
+  $("kind-extract").textContent = found.zip ? "Extract while downloading" : "Extract after downloading";
+  $("kind-file").textContent = `Save the ${type}`;
+  $("kind-hint").textContent = kind() !== "extract" ? "The archive as it is, to open later."
+    : found.zip ? "Only the files inside. The ZIP itself is never saved."
+    : `Its files, in a folder of their own. The ${type} is ${view.settings.keep_archive ? "kept too" : "deleted once its files are out"}.`;
   $("note").textContent = found.note ?? "";
   $("note").hidden = !found.note;
-  $("inside").hidden = kind() !== "extract" || !found.files;
-  document.querySelector("#add-folder span").textContent = short(folder ?? folderOf(view.settings, $("add-category").value));
+  $("inside").hidden = !picking();
+  document.querySelector("#add-folder span").textContent = short(folder ?? (found.local ? beside($("url").value) : folderOf(view.settings, $("add-category").value)));
   if (!$("inside").hidden) fillFiles();
   fillStart();
 }
 
-function option(id, name, text) {
-  const b = document.createElement("b");
-  b.textContent = name;
-  $(id).replaceChildren(b, text);
+/** The folder the file `path` is in. */
+const beside = (path) => path.replace(/[\\/][^\\/]*$/, "") || "/";
+
+/** Look into an archive again, with its password. */
+async function unlock() {
+  const password = $("password").value, mine = looks;
+  if (!password) return $("password").focus();
+  $("unlock-it").disabled = true;
+  try {
+    const look = await call("look", { url: $("url").value, password }, true);
+    if (mine !== looks) return;
+    const named = $("found-name").value;
+    found_is({ ...look, password });
+    $("found-name").value = named;
+    $("start").focus();
+  } catch (e) {
+    if (mine !== looks) return;
+    $("unlock-error").textContent = `${e}`;
+    $("unlock-error").hidden = false;
+    $("password").select();
+  } finally {
+    $("unlock-it").disabled = false;
+  }
 }
 
 function fillFiles() {
@@ -407,17 +500,25 @@ function fillPicked() {
 
 function fillStart() {
   const extract = found && kind() === "extract";
-  const need = !found ? null : extract && found.zip ? found.files && total(picked()) : found.size;
-  const none = extract && found.files && !picked().length;
+  const need = !found ? null : picking() ? total(picked()) : extract && found.zip ? null : found.size;
+  const none = picking() && !picked().length;
   const tight = need != null && !folder && view.free != null && need > view.free;
-  $("start").textContent = !found ? "Check link" : extract ? "Download and extract" : "Download";
-  $("start").disabled = !!none;
-  $("need").textContent = none ? "Choose at least one file" : need == null ? "" : `${extract && found.later ? "Needs more than" : "Needs"} ${bytes(need)}${folder || view.free == null ? "" : `, ${bytes(view.free)} free`}`;
+  $("start").textContent = !found ? "Check link" : found.local ? "Extract" : extract ? "Download and extract" : "Download";
+  $("start").disabled = none || !!found?.locked || (!found && isPath($("url").value)) || !!(found?.torrent && found.again);
+  $("need").textContent = none ? "Choose at least one file" : need == null ? "" : `${extract && found.later && !picking() ? "Needs more than" : "Needs"} ${bytes(need)}${folder || view.free == null ? "" : `, ${bytes(view.free)} free`}`;
   $("need").style.color = tight ? "var(--rose)" : "";
 }
 
-$("open-add").onclick = $("welcome-add").onclick = () => openAdd();
-$("url").oninput = () => { forget(); clearTimeout(typing); typing = setTimeout(() => /^https?:\/\/\S+\.\S+/i.test($("url").value.trim()) && lookAt(), 600); };
+$("paste").onsubmit = (e) => { e.preventDefault(); openAdd($("link").value.trim()); $("link").value = ""; };
+// A pasted link is looked at without another key.
+$("link").addEventListener("paste", (e) => {
+  const text = e.clipboardData.getData("text").trim();
+  if (LINK.test(text)) { e.preventDefault(); openAdd(text); }
+});
+$("url").oninput = () => { forget(); clearTimeout(typing); typing = setTimeout(() => /^(https?:\/\/\S+\.\S+|magnet:\?\S+)/i.test($("url").value.trim()) && lookAt(), 600); };
+$("open-torrent").onclick = $("open-file").onclick = async () => { const path = await call("choose_file"); if (path) openAdd(path); };
+$("unlock-it").onclick = unlock;
+$("password").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); unlock(); } };
 $("kinds").onchange = $("add-category").onchange = fillFound;
 $("pick-search").oninput = fillFiles;
 $("pick-search").onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
@@ -426,15 +527,19 @@ $("add-folder").onclick = async () => { folder = (await call("choose_folder")) ?
 $("add-form").onsubmit = async (e) => {
   e.preventDefault();
   if (!found) return lookAt();
-  const extract = kind() === "extract", some = extract && found.files && left_out.size > 0;
+  if (found.locked) return unlock();
+  const extract = kind() === "extract", some = picking() && left_out.size > 0;
   const order = {
     url: found.url,
     name: $("found-name").value,
     category: $("add-category").value,
-    size: extract && found.zip ? (found.files ? total(picked()) : null) : found.size,
+    size: picking() ? total(picked()) : extract && found.zip ? null : found.size,
     kind: kind(),
     folder,
     offer: found.offer,
+    torrent: found.torrent,
+    local: found.local,
+    password: found.password ?? null,
     picked: some ? picked().map((f) => f[0]) : null,
   };
   $("start").disabled = true;
@@ -445,13 +550,17 @@ $("add-form").onsubmit = async (e) => {
 // ---- Settings
 
 const page = settingsPage({ root: $("settings-page"), nav: $("sections"), get: () => view.settings, call, short });
-function showSettings(on) {
-  $("settings").hidden = !on;
-  $("home").hidden = on;
-  $("open-settings").setAttribute("aria-pressed", on);
-  if (on) page.open();
-  else render();
+const hub = appsPage({ $, call, bytes, count });
+/** One of the three pages: "home", "settings" or "apps". */
+function show(which) {
+  for (const id of ["home", "settings", "apps"]) $(id).hidden = id !== which;
+  for (const id of ["settings", "apps"]) $(`open-${id}`).setAttribute("aria-pressed", id === which);
+  ({ home: render, settings: page.open, apps: hub.open })[which]();
 }
+const showSettings = (on) => show(on ? "settings" : "home");
+$("open-apps").onclick = () => show($("apps").hidden ? "apps" : "home");
+$("close-apps").onclick = () => show("home");
+event.listen("apps", hub.refresh);
 $("open-settings").onclick = () => showSettings($("settings").hidden);
 $("close-settings").onclick = () => showSettings(false);
 
@@ -464,24 +573,32 @@ for (const d of document.querySelectorAll("dialog")) {
 }
 const busy = (e) => document.querySelector("dialog[open]") || e.target.closest?.("input, select, textarea");
 addEventListener("keydown", (e) => {
-  if (e.key === "/" && !busy(e)) { e.preventDefault(); $("search").select(); }
+  if (e.key === "/" && !busy(e)) { e.preventDefault(); if ($("apps").hidden) showSettings(false); $($("apps").hidden ? "search" : "apps-search").select(); }
   if ((e.metaKey || e.ctrlKey) && e.key === ",") { e.preventDefault(); showSettings(true); }
-  if (e.key === "Escape" && !$("settings").hidden && !busy(e)) showSettings(false);
+  if ((e.metaKey || e.ctrlKey) && e.key === "b" && !$("home").hidden) { e.preventDefault(); $("fold").click(); }
+  if (e.key === "Escape" && $("home").hidden && !busy(e)) showSettings(false);
   if ((e.metaKey || e.ctrlKey) && e.key === "n" && !document.querySelector("dialog[open]")) { e.preventDefault(); openAdd(); }
 });
 addEventListener("paste", (e) => {
   const text = e.clipboardData.getData("text").trim();
-  if (!busy(e) && /^https?:\/\/\S+$/i.test(text)) openAdd(text);
+  if (!busy(e) && LINK.test(text)) openAdd(text);
 });
 addEventListener("contextmenu", (e) => { if (!e.target.closest("input, .problem, .error")) e.preventDefault(); });
 if (navigator.userAgent.includes("Mac")) document.documentElement.classList.add("mac");
 
 event.listen("view", (e) => { view = e.payload; render(); });
-// From the browser's extension.
+// From the browser's extension; and what the system had us open or was dropped here, each a magnet link or a path.
 const offers = [];
-event.listen("offer", (e) => { offers.push(e.payload); nextOffer(); });
+const offer = (one) => { offers.push(one); nextOffer(); };
+event.listen("offer", (e) => offer(e.payload));
+event.listen("open", (e) => offer(e.payload));
+event.listen("tauri://drag-drop", (e) => e.payload.paths.filter((p) => OPENS.test(p)).forEach(offer));
 function nextOffer() {
-  if (!$("add").open && offers.length) { const look = offers.shift(); openAdd(look.url, look); $("start").focus(); }
+  if ($("add").open || !offers.length) return;
+  const next = offers.shift();
+  if (typeof next === "string") return openAdd(next);
+  openAdd(next.url, next);
+  $("start").focus();
 }
 $("add").addEventListener("close", () => setTimeout(nextOffer));
 view = (await call("view")) ?? view;

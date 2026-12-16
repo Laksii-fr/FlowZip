@@ -4,6 +4,9 @@
 //! goes afterwards.
 //!
 //! Each archive goes into a folder of its own. Stopped, it goes on when it is started again.
+//!
+//! An archive the user has already ([`How::local`]) is only read: ZIPs and tars too, some of its
+//! files or all, with a password where it has one.
 
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -14,14 +17,20 @@ use std::time::{Duration, SystemTime};
 
 use anyhow::{Context as _, anyhow, bail};
 use chrono::TimeZone as _;
-use hatchzip_core::archive::{PasswordNeeded, WrongPassword, storage::Reads};
+use hatchzip_core::archive::storage::{self, Reads};
+use hatchzip_core::archive::{Kind, PasswordNeeded, WrongPassword};
 use hatchzip_core::engine::{self, Outcome, Progress, Run};
+use hatchzip_core::journal::{Journal, Paths};
+use hatchzip_core::replace;
 use hatchzip_core::session::{self, Output, State};
 use mdm_engine::disk::{self, human};
 use mdm_extract::{Limits, Policy, Subfolder, safe};
 use rar_reader::{Archive, Entry, Error as RarError, Unsupported};
 
-const NEEDS_PASSWORD: &str = "it needs a password, which FlowZip can't ask for yet";
+const NEEDS_PASSWORD: &str = "it needs a password: open the archive in FlowZip to type it";
+const WRONG_PASSWORD: &str = "that password is wrong";
+const RAR_PASSWORD: &str =
+    "FlowZip can't open a RAR with a password by itself. Install 7-Zip and try again";
 
 /// Whether the archive `name` can be extracted once it is there: a RAR or a 7z, but not one
 /// volume of several.
@@ -35,6 +44,162 @@ pub fn can_unpack(name: &str) -> bool {
         Some((stem, "rar")) => !volume(stem),
         Some((_, ext)) => ext == "7z",
         None => false,
+    }
+}
+
+/// The types of archives that can be opened ([`list`]), as their names end. A volume of several
+/// has more after it.
+pub const TYPES: [&str; 12] = [
+    "zip", "rar", "7z", "tar", "gz", "tgz", "xz", "txz", "bz2", "tbz2", "zst", "tzst",
+];
+
+/// Whether `name` is that of an archive, or of a volume of one.
+pub fn is_archive(name: &str) -> bool {
+    let name = name.to_lowercase();
+    let Some((stem, ext)) = name.rsplit_once('.') else {
+        return false;
+    };
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let split = digits(ext) && (stem.ends_with(".7z") || stem.ends_with(".zip"));
+    let volume = ext.strip_prefix(['r', 'z']).is_some_and(digits);
+    !stem.is_empty() && (TYPES.contains(&ext) || split || volume)
+}
+
+/// The volume to start from, when `archive` is another one of its set.
+fn first_volume(archive: &Path) -> PathBuf {
+    let name = archive.file_name().unwrap_or_default().to_string_lossy();
+    let lower = name.to_lowercase();
+    let old = lower
+        .rsplit_once(".r")
+        .filter(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    let first = if let Some((stem, _)) = old {
+        Some(format!("{}.rar", &name[..stem.len()]))
+    } else {
+        let part = lower
+            .strip_suffix(".rar")
+            .and_then(|s| s.rsplit_once(".part"));
+        part.filter(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            .map(|(stem, n)| {
+                let (before, width) = (stem.len() + ".part".len(), n.len());
+                format!(
+                    "{}{:0width$}{}",
+                    &name[..before],
+                    1,
+                    &name[before + width..]
+                )
+            })
+    };
+    match first.map(|n| archive.with_file_name(n)) {
+        Some(first) if first.is_file() => first,
+        _ => storage::first_volume(archive),
+    }
+}
+
+/// A file in an archive: its path there, its size, and why it can't be extracted.
+pub type Listed = (String, u64, Option<String>);
+
+/// What is in an archive.
+#[derive(Clone, Debug, Default)]
+pub struct Listing {
+    /// None: it doesn't say before it is extracted.
+    pub files: Option<Vec<Listed>>,
+    /// A password is needed, and the right one wasn't given.
+    pub locked: bool,
+}
+
+/// Look into `archive` without changing anything.
+pub fn list(archive: &Path, password: Option<&str>) -> anyhow::Result<Listing> {
+    let archive = &first_volume(archive);
+    if is_rar(archive)? {
+        return list_rar(archive, password);
+    }
+    let reads = Arc::new(Reads::default());
+    let locked = |e: &anyhow::Error| e.is::<PasswordNeeded>() || e.is::<WrongPassword>();
+    let wrong = || match password {
+        Some(_) => Err(anyhow!("That password is wrong")),
+        None => Ok(Listing {
+            files: None,
+            locked: true,
+        }),
+    };
+    let job = match engine::Job::open(archive, false, password, reads) {
+        Ok(job) => job,
+        Err(e) if locked(&e) => return wrong(),
+        // Another way may still extract it ([`other_program`]).
+        Err(_) if mdm_extract::Format::detect(archive)?.is_some() => return Ok(Listing::default()),
+        Err(_) => bail!("This isn't an archive FlowZip can open, or it is damaged"),
+    };
+    if password.is_some() && job.check_password().is_err() {
+        return wrong();
+    }
+    let items = job.units.iter().rev().flat_map(|u| &u.items);
+    let files = items.filter_map(|i| {
+        let why = match i.kind {
+            Kind::Dir => return None,
+            Kind::File => None,
+            Kind::Symlink | Kind::HardLink(_) => Some("a link".to_owned()),
+        };
+        Some((shown(&i.path), i.size, why))
+    });
+    Ok(Listing {
+        files: Some(files.collect()),
+        locked: job.encrypted() && password.is_none(),
+    })
+}
+
+fn list_rar(archive: &Path, password: Option<&str>) -> anyhow::Result<Listing> {
+    let tool = mdm_extract::find_7zip().is_some();
+    let rar = match Archive::open_path(archive, rar_limits()) {
+        Ok(rar) => rar,
+        Err(RarError::Unsupported(what)) => {
+            let hidden = matches!(what, Unsupported::EncryptedHeaders);
+            if hidden && !tool {
+                bail!(RAR_PASSWORD);
+            }
+            return Ok(Listing {
+                files: None,
+                locked: hidden && password.is_none(),
+            });
+        }
+        Err(e) => return Err(anyhow!("This RAR can't be read: {e}")),
+    };
+    let encrypted = rar.entries().iter().any(|e| e.encrypted);
+    let files = rar.entries().iter().filter(|e| !e.is_dir()).map(|e| {
+        let why = match () {
+            () if e.is_link() => Some("a link".to_owned()),
+            () if e.encrypted && !tool => Some(RAR_PASSWORD.to_owned()),
+            () => None,
+        };
+        (e.name.replace('\\', "/"), e.size, why)
+    });
+    Ok(Listing {
+        files: Some(files.collect()),
+        locked: encrypted && tool && password.is_none(),
+    })
+}
+
+/// A path in an archive, the same on every system.
+fn shown(path: &Path) -> String {
+    let parts = path.iter().map(|p| p.to_string_lossy());
+    parts.collect::<Vec<_>>().join("/")
+}
+
+/// How to extract an archive.
+#[derive(Clone, Debug, Default)]
+pub struct How {
+    /// The archive stays.
+    pub keep: bool,
+    /// It is the user's own, and is only read. It stays too.
+    pub local: bool,
+    pub password: Option<String>,
+    /// Only these of its files, as [`list`] names them. For those that stay.
+    pub picked: Option<Vec<String>>,
+}
+
+impl How {
+    fn wants(&self, name: &str) -> bool {
+        let name = name.replace('\\', "/");
+        self.picked.as_ref().is_none_or(|p| p.contains(&name))
     }
 }
 
@@ -65,17 +230,18 @@ struct Shared {
 
 impl Unpacking {
     /// Extract `archive` into `dir`, which is this archive's alone. It is gone afterwards unless
-    /// `keep`, or something in it couldn't be extracted.
-    pub fn start(archive: PathBuf, dir: PathBuf, keep: bool, on_file: OnFile) -> Unpacking {
+    /// it is to stay ([`How`]), or something in it couldn't be extracted.
+    pub fn start(archive: PathBuf, dir: PathBuf, how: How, on_file: OnFile) -> Unpacking {
         let shared = Arc::new(Shared::default());
         let s = shared.clone();
         std::thread::spawn(move || {
-            let run = std::panic::AssertUnwindSafe(|| unpack(&archive, &dir, keep, &on_file, &s));
+            let run = std::panic::AssertUnwindSafe(|| unpack(&archive, &dir, &how, &on_file, &s));
             let out = std::panic::catch_unwind(run)
                 .unwrap_or_else(|_| Err(anyhow!("the archive couldn't be read")));
             let end = match out {
                 Ok(left_out) => End::Done(left_out),
                 Err(_) if s.stop.load(Relaxed) => End::Stopped,
+                Err(e) if how.local => End::Failed(format!("{e:#}")),
                 Err(e) => End::Failed(format!("{e:#}. The archive is kept: {}", archive.display())),
             };
             *s.end.lock().unwrap_or_else(|e| e.into_inner()) = Some(end);
@@ -106,24 +272,23 @@ impl Unpacking {
 fn unpack(
     archive: &Path,
     dir: &Path,
-    keep: bool,
+    how: &How,
     on_file: &OnFile,
     shared: &Arc<Shared>,
 ) -> anyhow::Result<Vec<String>> {
+    let keep = how.keep || how.local;
     std::fs::create_dir_all(dir).with_context(|| format!("{}", dir.display()))?;
     mdm_extract::clear_staging(dir)?;
-    let mut head = [0; 6];
-    let rar = match std::fs::File::open(archive) {
-        Ok(mut f) => f.read_exact(&mut head).is_ok() && head.starts_with(b"Rar!"),
-        // Every file is out and only the end is left to do: HatchZip knows.
-        Err(e) if e.kind() == io::ErrorKind::NotFound => false,
-        Err(e) => return Err(e).context("it can't be opened"),
-    };
-    if !rar {
-        return seven_zip(archive, dir, keep, on_file, shared);
+    let first = how.local.then(|| first_volume(archive));
+    let archive = first.as_deref().unwrap_or(archive);
+    if !is_rar(archive)? {
+        return match how.local {
+            true => only_read(archive, dir, how, on_file, shared),
+            false => seven_zip(archive, dir, keep, on_file, shared),
+        };
     }
-    let left_out = match Rar::new(dir, on_file, shared).extract(archive) {
-        Err(RarEnd::Unsupported(what)) => other_program(archive, dir, &what, on_file, shared)?,
+    let left_out = match Rar::new(dir, how, on_file, shared).extract(archive) {
+        Err(RarEnd::Unsupported(what)) => other_program(archive, dir, &what, how, on_file, shared)?,
         Err(RarEnd::Failed(e)) => return Err(e),
         Ok(left_out) => left_out,
     };
@@ -131,6 +296,96 @@ fn unpack(
         std::fs::remove_file(archive).context("the archive can't be deleted")?;
     }
     Ok(left_out)
+}
+
+fn is_rar(archive: &Path) -> anyhow::Result<bool> {
+    let mut head = [0; 6];
+    match std::fs::File::open(archive) {
+        Ok(mut f) => Ok(f.read_exact(&mut head).is_ok() && head.starts_with(b"Rar!")),
+        // Every file is out and only the end is left to do: HatchZip knows.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e).context("it can't be opened"),
+    }
+}
+
+// ---- The user's own
+
+/// Where HatchZip keeps its notes on an archive that is only read: not beside it, where the user
+/// would find them. Gone with this.
+struct Notes(PathBuf);
+
+impl Notes {
+    fn new() -> io::Result<Notes> {
+        static COUNT: AtomicU64 = AtomicU64::new(0);
+        let name = format!(
+            "flowzip-{}-{}",
+            std::process::id(),
+            COUNT.fetch_add(1, Relaxed)
+        );
+        let dir = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir(&dir)?;
+        Ok(Notes(dir))
+    }
+}
+
+impl Drop for Notes {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Extract a ZIP, 7z or tar that stays as it is.
+fn only_read(
+    archive: &Path,
+    dir: &Path,
+    how: &How,
+    on_file: &OnFile,
+    shared: &Arc<Shared>,
+) -> anyhow::Result<Vec<String>> {
+    let notes = Notes::new()?;
+    let paths = Paths {
+        archive: archive.to_owned(),
+        journal: notes.0.join("journal"),
+        tail: notes.0.join("tail"),
+        folders: notes.0.join("folders"),
+        stub: None,
+    };
+    let picked: Option<Vec<PathBuf>> = how
+        .picked
+        .as_ref()
+        .map(|p| p.iter().map(PathBuf::from).collect());
+    let password = how.password.as_deref();
+    let open = || {
+        session::open(
+            archive,
+            &paths,
+            Output::Named(dir.to_owned()),
+            picked.as_deref(),
+            false,
+            password,
+            &Arc::new(Reads::default()),
+        )
+    };
+    let (job, out) = match open() {
+        Ok(State::Fresh(job, out)) => (job, out),
+        Ok(_) => bail!("it is being extracted already"),
+        Err(e) if e.is::<PasswordNeeded>() => bail!(NEEDS_PASSWORD),
+        Err(e) if e.is::<WrongPassword>() => bail!(WRONG_PASSWORD),
+        Err(e) => return other_program(archive, dir, &e.to_string(), how, on_file, shared),
+    };
+    if job.encrypted() {
+        match password {
+            None => bail!(NEEDS_PASSWORD),
+            Some(_) => job.check_password().map_err(|_| anyhow!(WRONG_PASSWORD))?,
+        }
+    }
+    fits(&job, &out, false, true)?;
+    // What an earlier, stopped run left is written again.
+    let again = replace::Choices::default();
+    let journal = session::begin(&job, &paths, out, true, Some(&again))?;
+    execute(job, journal, paths, shared)?;
+    finish(dir, on_file, shared)
 }
 
 // ---- 7z
@@ -150,7 +405,14 @@ fn seven_zip(
         Err(e) if e.is::<PasswordNeeded>() || e.is::<WrongPassword>() => bail!(NEEDS_PASSWORD),
         // Refused before anything was touched: 7-Zip may know better.
         Err(e) if !paths.exists() && mdm_extract::find_7zip().is_some() => {
-            let left_out = other_program(archive, dir, &e.to_string(), on_file, shared)?;
+            let left_out = other_program(
+                archive,
+                dir,
+                &e.to_string(),
+                &How::default(),
+                on_file,
+                shared,
+            )?;
             if !keep && left_out.is_empty() {
                 std::fs::remove_file(archive).context("the archive can't be deleted")?;
             }
@@ -179,6 +441,21 @@ fn seven_zip(
             (job, journal)
         }
     };
+    execute(job, journal, paths, shared)?;
+    let left_out = finish(dir, on_file, shared)?;
+    if delete && left_out.is_empty() {
+        std::fs::remove_file(archive).context("the archive can't be deleted")?;
+    }
+    Ok(left_out)
+}
+
+/// Have HatchZip do `job`.
+fn execute(
+    job: engine::Job,
+    journal: Journal,
+    paths: Paths,
+    shared: &Arc<Shared>,
+) -> anyhow::Result<()> {
     let total = journal.total_size;
     shared.total.store(total, Relaxed);
     let before = total.saturating_sub(job.remaining_size());
@@ -199,13 +476,8 @@ fn seven_zip(
     };
     match run.execute()? {
         Outcome::Paused => bail!("stopped"),
-        Outcome::Finished(_) => {}
+        Outcome::Finished(_) => Ok(()),
     }
-    let left_out = finish(dir, on_file, shared)?;
-    if delete && left_out.is_empty() {
-        std::fs::remove_file(archive).context("the archive can't be deleted")?;
-    }
-    Ok(left_out)
 }
 
 /// Whether `job` has the room it needs.
@@ -229,23 +501,28 @@ fn no_room(needed: u64, free: u64) -> anyhow::Result<()> {
 /// names go, and are said.
 fn finish(dir: &Path, on_file: &OnFile, shared: &Shared) -> anyhow::Result<Vec<String>> {
     let left_out = safe::check_tree(dir, Limits::default().depth)?;
-    let (mut todo, mut files) = (vec![dir.to_owned()], 0);
-    while let Some(d) = todo.pop() {
-        for e in std::fs::read_dir(d)? {
-            let e = e?;
-            if e.file_type()?.is_dir() {
-                todo.push(e.path());
-            } else {
-                on_file(&e.path());
-                files += 1;
-            }
-        }
-    }
-    shared.files.store(files, Relaxed);
+    let files = files_in(dir)?;
+    files.iter().for_each(|path| on_file(path));
+    shared.files.store(files.len() as u64, Relaxed);
     let said = left_out
         .into_iter()
         .map(|(name, why)| format!("{name}: {why}"));
     Ok(said.collect())
+}
+
+/// Every file below `dir`.
+fn files_in(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let (mut todo, mut files) = (vec![dir.to_owned()], Vec::new());
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(d)? {
+            let e = e?;
+            match e.file_type()?.is_dir() {
+                true => todo.push(e.path()),
+                false => files.push(e.path()),
+            }
+        }
+    }
+    Ok(files)
 }
 
 // ---- RAR
@@ -262,8 +539,19 @@ impl<E: Into<anyhow::Error>> From<E> for RarEnd {
     }
 }
 
+fn rar_limits() -> rar_reader::Limits {
+    // Each file's own size is kept to, and all of them together to the disk's room.
+    let mut limits = rar_reader::Limits::default();
+    limits.max_memory = 1088 << 20;
+    limits.max_entry_size = u64::MAX;
+    limits.max_total_size = u64::MAX;
+    limits.max_ratio = u64::MAX;
+    limits
+}
+
 struct Rar<'a> {
     dir: &'a Path,
+    how: &'a How,
     on_file: &'a OnFile,
     shared: &'a Shared,
     /// What came out in this run.
@@ -271,9 +559,10 @@ struct Rar<'a> {
 }
 
 impl<'a> Rar<'a> {
-    fn new(dir: &'a Path, on_file: &'a OnFile, shared: &'a Shared) -> Self {
+    fn new(dir: &'a Path, how: &'a How, on_file: &'a OnFile, shared: &'a Shared) -> Self {
         Rar {
             dir,
+            how,
             on_file,
             shared,
             written: Vec::new(),
@@ -281,14 +570,13 @@ impl<'a> Rar<'a> {
     }
 
     fn extract(mut self, archive: &Path) -> Result<Vec<String>, RarEnd> {
-        // Each file's own size is kept to, and all of them together to the disk's room.
-        let mut limits = rar_reader::Limits::default();
-        limits.max_memory = 1088 << 20;
-        limits.max_entry_size = u64::MAX;
-        limits.max_total_size = u64::MAX;
-        limits.max_ratio = u64::MAX;
-        let mut rar = match Archive::open_path(archive, limits) {
+        let password = self.how.password.is_some();
+        let mut rar = match Archive::open_path(archive, rar_limits()) {
             Ok(rar) => rar,
+            // Only another program has the ciphers.
+            Err(RarError::Unsupported(Unsupported::EncryptedHeaders)) if password => {
+                return Err(RarEnd::Unsupported("it has a password".into()));
+            }
             Err(RarError::Unsupported(Unsupported::EncryptedHeaders)) => {
                 return Err(anyhow!(NEEDS_PASSWORD).into());
             }
@@ -296,7 +584,13 @@ impl<'a> Rar<'a> {
             Err(e) => return Err(e.into()),
         };
         let entries = rar.entries().to_vec();
-        let files: Vec<&Entry> = entries.iter().filter(|e| e.is_file()).collect();
+        if password && entries.iter().any(|e| e.encrypted) {
+            return Err(RarEnd::Unsupported("it has a password".into()));
+        }
+        let files: Vec<&Entry> = entries
+            .iter()
+            .filter(|e| e.is_file() && self.how.wants(&e.name))
+            .collect();
         if !files.is_empty() && files.iter().all(|e| e.encrypted) {
             return Err(anyhow!(NEEDS_PASSWORD).into());
         }
@@ -318,8 +612,13 @@ impl<'a> Rar<'a> {
             if self.shared.stop.load(Relaxed) {
                 return Err(anyhow!("stopped").into());
             }
+            if !e.is_dir() && !self.how.wants(&e.name) {
+                continue;
+            }
             if e.is_dir() {
-                if let Err(why) = mdm_extract::put_folder(self.dir, &e.name) {
+                if self.how.picked.is_none()
+                    && let Err(why) = mdm_extract::put_folder(self.dir, &e.name)
+                {
                     left_out.push(why.to_string());
                 }
             } else if e.is_link() {
@@ -482,36 +781,56 @@ fn modified(e: &Entry) -> Option<SystemTime> {
     Some(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
 }
 
-/// Have 7-Zip extract what can't be here, for the reason `what`, where it is installed.
+/// Have 7-Zip extract what can't be here, for the reason `what`, where it is installed. MDM's own
+/// code goes before it for ZIPs, tars and single files.
 fn other_program(
     archive: &Path,
     dir: &Path,
     what: &str,
+    how: &How,
     on_file: &OnFile,
     shared: &Shared,
 ) -> anyhow::Result<Vec<String>> {
-    let Some(tool) = mdm_extract::find_7zip() else {
+    use mdm_extract::Format::{Rar, SevenZip};
+    let tool = mdm_extract::find_7zip();
+    let format = mdm_extract::Format::detect(archive)?;
+    if tool.is_none() && matches!(format, None | Some(Rar | SevenZip)) {
+        if how.password.is_some() && format == Some(Rar) {
+            bail!(RAR_PASSWORD);
+        }
         bail!(
             "FlowZip can't read this kind of archive by itself ({what}). Install 7-Zip and try again"
         );
-    };
+    }
     let room = disk::volume_of(dir).map_or(u64::MAX, |v| v.free.saturating_sub(disk::MARGIN));
     let mut policy = Policy {
         dest: dir.to_owned(),
         subfolder: Subfolder::Never,
-        password: None,
+        password: how.password.clone(),
         limits: Limits {
             total: room,
             ..Limits::default()
         },
-        tool: Some(tool),
+        tool,
         hatchzip: None,
         in_place: false,
         runs: None,
         on_file: &mut |path| on_file(path),
         cancel: Some(&shared.stop),
     };
-    let report = mdm_extract::extract(archive, &mut policy).map_err(|e| anyhow!("{e}"))?;
+    let report = mdm_extract::extract(archive, &mut policy).map_err(|e| match e {
+        mdm_extract::Error::NeedsPassword => anyhow!(NEEDS_PASSWORD),
+        mdm_extract::Error::WrongPassword => anyhow!(WRONG_PASSWORD),
+        e => anyhow!("{e}"),
+    })?;
+    if how.picked.is_some() {
+        // It takes everything out.
+        for path in files_in(dir)? {
+            if !how.wants(&shown(path.strip_prefix(dir)?)) {
+                std::fs::remove_file(path)?;
+            }
+        }
+    }
     shared.files.store(report.files, Relaxed);
     shared.done.store(report.bytes, Relaxed);
     shared.total.store(report.bytes, Relaxed);

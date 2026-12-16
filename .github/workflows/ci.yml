@@ -40,6 +40,9 @@ jobs:
       - run: cargo test --locked
       - name: The engine
         run: cargo test --locked -p mdm-engine --no-default-features --lib --test remotezip --test remotezip_whole
+      - name: The real winget and Homebrew, with an app installed and removed
+        if: runner.os != 'Linux'
+        run: cargo test --locked -p flowzip-app -- --ignored --nocapture --test-threads=1 the_real_list a_real_app
       - name: The browser extension, in Edge with the app
         if: runner.os != 'macOS'
         shell: bash
