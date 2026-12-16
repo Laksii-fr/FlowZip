@@ -1,3 +1,44 @@
+//! Besides Tauri's part: the browser extension as it is loaded unpacked, put into the program
+//! (`src/extension.rs`). The same as extension/build.py's `chromium` folder.
+
+use std::path::{Path, PathBuf};
+
 fn main() {
     tauri_build::build();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extension");
+    println!("cargo:rerun-if-changed={}", root.join("src").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        root.join("manifest.json").display()
+    );
+    let read = |name: &str| std::fs::read_to_string(root.join(name)).expect(name);
+    let mut manifest: serde_json::Value = serde_json::from_str(&read("manifest.json")).unwrap();
+    manifest["version"] = env!("CARGO_PKG_VERSION").into();
+    manifest["minimum_chrome_version"] = "116".into();
+    manifest["key"] = read("unpacked-key.txt").trim().into();
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(out.join("manifest.json"), format!("{manifest:#}\n")).unwrap();
+
+    let src = root.join("src").canonicalize().unwrap();
+    let (mut todo, mut files) = (vec![src.clone()], Vec::new());
+    while let Some(dir) = todo.pop() {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let hidden = e.file_name().to_string_lossy().starts_with('.');
+            match e.path() {
+                _ if hidden => {}
+                p if p.is_dir() => todo.push(p),
+                p => files.push(p),
+            }
+        }
+    }
+    files.sort();
+    let mut list = String::from("&[\n");
+    for path in files {
+        let parts = path.strip_prefix(&src).unwrap().iter();
+        let name: Vec<_> = parts.map(|p| p.to_string_lossy()).collect();
+        let name = name.join("/");
+        list += &format!("    ({name:?}, include_bytes!({path:?})),\n");
+    }
+    list += "    (\"manifest.json\", include_bytes!(concat!(env!(\"OUT_DIR\"), \"/manifest.json\"))),\n]";
+    std::fs::write(out.join("extension.rs"), list).unwrap();
 }

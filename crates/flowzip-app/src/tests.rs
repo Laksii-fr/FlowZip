@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mdm_labserver::{Config, LabServer, zip};
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use crate::manager::{Kind, Manager, Order};
+use crate::manager::{Kind, Manager, Order, PackOrder, Press};
 use crate::settings::Settings;
 
 fn open(dir: &Path) -> Arc<Manager> {
@@ -47,6 +47,7 @@ fn order(s: &LabServer, path: &str, name: &str, kind: Kind) -> Order {
         torrent: None,
         local: false,
         password: None,
+        quality: None,
     }
 }
 
@@ -590,4 +591,137 @@ async fn the_users_own_archive_is_opened_and_stays() {
     // Gone meanwhile.
     std::fs::remove_file(&archive).unwrap();
     assert!(m.add(order).is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_zip_is_made_and_opened_again() {
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let dir = tmp.path().join("Trip");
+    std::fs::create_dir_all(dir.join("in")).unwrap();
+    std::fs::write(dir.join("in/one.txt"), "one".repeat(9000)).unwrap();
+    let note = tmp.path().join("note.txt");
+    std::fs::write(&note, "two").unwrap();
+    let got = m.gather(vec![dir.clone()]).await.unwrap();
+    assert_eq!(
+        (got.name.as_str(), got.folder.as_path()),
+        ("Trip", tmp.path())
+    );
+    let got = m.gather(vec![dir.clone(), note.clone()]).await.unwrap();
+    assert_eq!(got.sources[0], (dir.clone(), true, 27_000, 1));
+    let order = PackOrder {
+        sources: vec![dir.clone(), note],
+        name: "My trip.ZIP".into(),
+        folder: got.folder,
+        press: Press::Normal,
+        password: Some("sesame".into()),
+    };
+    let id = m.pack(order.clone()).unwrap();
+    let now = until(&m, |i| i[0]["status"] == "done").await;
+    let zip = tmp.path().join("My trip.zip");
+    assert_eq!(now[0]["path"], zip.to_str().unwrap());
+    assert_eq!(
+        (&now[0]["files"], &now[0]["kind"]),
+        (&json!(2), &json!("pack"))
+    );
+    assert_eq!(now[0]["size"], std::fs::metadata(&zip).unwrap().len());
+    // Its password is nowhere in what is kept.
+    let kept = std::fs::read_to_string(tmp.path().join("data/downloads.json")).unwrap();
+    assert!(!kept.contains("sesame"));
+    let look = m.look(zip.to_str().unwrap(), None).await.unwrap();
+    assert!(look.locked);
+    assert!(
+        m.look(zip.to_str().unwrap(), Some("sesame".into()))
+            .await
+            .is_ok()
+    );
+    // Another of that name goes beside it, and off the list both stay.
+    m.pack(order).unwrap();
+    until(&m, |i| i[1]["status"] == "done").await;
+    m.remove(id, false).await.unwrap();
+    assert!(zip.exists() && tmp.path().join("My trip (1).zip").exists());
+    assert!(dir.join("in/one.txt").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_zip_is_never_made_without_the_password_it_was_to_have() {
+    let tmp = tempfile::tempdir().unwrap();
+    let big = tmp.path().join("big.bin");
+    std::fs::File::create(&big)
+        .unwrap()
+        .set_len(4 << 30)
+        .unwrap();
+    let m = open(tmp.path());
+    let id = m
+        .pack(PackOrder {
+            sources: vec![big],
+            name: "secret".into(),
+            folder: tmp.path().into(),
+            press: Press::Normal,
+            password: Some("sesame".into()),
+        })
+        .unwrap();
+    until(&m, |i| i[0]["downloaded"].as_u64() > Some(0)).await;
+    m.pause(id);
+    until(&m, |i| i[0]["status"] == "paused" && i[0]["speed"] == 0).await;
+    let old = m.clone();
+    tokio::task::spawn_blocking(move || old.close())
+        .await
+        .unwrap();
+    drop(m);
+    let m = open(tmp.path());
+    m.resume(id);
+    let now = until(&m, |i| i[0]["status"] == "failed").await;
+    assert!(now[0]["error"].as_str().unwrap().contains("password"));
+    assert!(!tmp.path().join("secret.zip").exists());
+}
+
+/// Over the internet, with the real tools, fetched into FLOWZIP_TOOLS (kept for the next time):
+///   FLOWZIP_VIDEO=<a page> FLOWZIP_TOOLS=<a folder> cargo test -p flowzip-app -- --ignored --nocapture a_real_video
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore]
+async fn a_real_video() {
+    let dir = std::path::PathBuf::from(std::env::var("FLOWZIP_TOOLS").expect("a folder"));
+    let page = std::env::var("FLOWZIP_VIDEO").expect("a page with a video");
+    let m = open(&dir);
+    let began = Instant::now();
+    if !m.videos.tools().ready {
+        let why = m.look(&page, None).await.unwrap_err().to_string();
+        assert_eq!(why, crate::videos::NO_TOOLS);
+        m.get_tools().await.unwrap();
+        assert!(m.videos.tools().ready);
+        println!("tools after {:.1?}", began.elapsed());
+    }
+    let began = Instant::now();
+    let look = m.look(&page, None).await.unwrap();
+    println!("{} after {:.1?}", look.name, began.elapsed());
+    let qualities = look.video.clone().unwrap();
+    for q in &qualities {
+        println!("  {:32} .{:4} {:?} {}", q.label, q.ext, q.size, q.selector);
+    }
+    // The smallest picture.
+    let small = qualities
+        .iter()
+        .filter(|q| q.ext == "mp4" && q.size.is_some());
+    let small = small.min_by_key(|q| q.size).unwrap_or(&qualities[0]);
+    let mut order = m.usual(&look);
+    order.quality = Some(small.clone());
+    order.size = small.size;
+    let id = m.add(order).unwrap();
+    let began = Instant::now();
+    loop {
+        m.tick();
+        let i = items(&m).into_iter().find(|i| i["id"] == id).unwrap();
+        println!(
+            "{} {} of {} {} {}",
+            i["status"], i["downloaded"], i["size"], i["doing"], i["error"]
+        );
+        if i["status"] == "done" || i["status"] == "failed" {
+            assert_eq!(i["status"], "done");
+            println!("{} after {:.1?}", i["path"], began.elapsed());
+            break;
+        }
+        assert!(began.elapsed() < Duration::from_secs(180));
+        tokio::time::sleep(Duration::from_millis(700)).await;
+    }
 }

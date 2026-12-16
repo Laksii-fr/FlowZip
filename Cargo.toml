@@ -7,7 +7,7 @@ default-members = ["crates/flowzip", "crates/flowzip-app", "crates/extract"]
 
 [workspace.package]
 # FlowZip's version, the one place it is in: release.yml publishes the tag v<version>.
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.98"
 license = "GPL-3.0-or-later"
@@ -15,6 +15,10 @@ authors = ["Ahmed Nefzaoui"]
 publish = false
 
 [workspace.dependencies]
+mdm-ipc = { path = "crates/ipc" }
+mdm-tools = { path = "crates/tools" }
+dirs = "7.0.0"
+schemars = "1.2.3"
 # Without its browser-like connection unless asked (the app asks: its `browser-connection`).
 mdm-engine = { path = "crates/engine", default-features = false }
 mdm-extract = { path = "crates/extract" }
@@ -159,6 +163,11 @@ opt-level = "s"
 
 # Hashing is unusably slow unoptimised (a 3 MiB SHA-256 took seconds in debug tests): build
 # the checksum crates optimised in dev too.
+# Test builds only say where something went wrong, by file and line: what a debugger needs besides
+# takes many times the room. No leftovers of earlier builds are kept for the next one either.
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
 [profile.dev.package.sha2]
 opt-level = 3
 [profile.dev.package.sha1]

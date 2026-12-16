@@ -22,10 +22,10 @@ const MORE = [
 
 const ALSO = [
   ["Opens most archives", "ZIP, RAR, 7z, tar, gz, xz, bz2 and zst, also in several parts. Passwords work for ZIP and 7z."],
-  ["Works from your browser", "An extension for Chrome, Edge, Firefox, Safari and more sends your downloads to FlowZip."],
-  ["Carries on after a restart", "Pause, quit or restart: downloads continue where they stopped."],
+  ["Makes ZIPs too", "Choose or drop files and folders, and set a password if you want one."],
+  ["Works from your browser", "An extension for Chrome, Edge, Firefox, Safari and more sends downloads to FlowZip, and lists every file on a page."],
+  ["Gets videos from pages", "Paste a page’s address and choose the quality, or only the sound. For videos you are allowed to save."],
   ["Keeps your apps current", "FlowZip shows which programs have an update, and installs those too."],
-  ["Puts things in their place", "Videos go to Video, songs to Music. Make categories for other file types and sites."],
   ["Never goes around your proxy", "Everyone sharing a torrent can see your IP address. With a SOCKS5 proxy set, all of it goes through there."],
 ];
 
@@ -33,11 +33,12 @@ const QUESTIONS = [
   ["Where do the apps come from?", "From their makers. FlowZip uses the package manager for your system: winget on Windows, Homebrew on a Mac and Flatpak on Linux. They know the official sources and check each download where its maker publishes a checksum. On Linux, some apps are packaged by volunteers on Flathub."],
   ["Will every app install without a question?", "Most of them. Windows may still ask for your permission, once for each app that needs it. Some programs, such as NVIDIA’s and AMD’s drivers, can’t be installed this way, so FlowZip takes you to their official page. On a Mac that includes a few more."],
   ["How do I open ZIP files with FlowZip?", "Windows lets only you choose. In FlowZip, open Settings, then Archives, and press the button there: it opens the right page of Windows’ settings. On a Mac, the same place tells you what to do in Finder."],
-  ["Can it make ZIP files too?", "Not yet. FlowZip opens and extracts archives. To make one, use what your system has, or install 7-Zip from the Apps page on Windows."],
+  ["Can it make ZIP files too?", "Yes. Press Create ZIP, or drop files and folders on the window. With a password, the files are encrypted with AES-256; FlowZip, 7-Zip and WinRAR open such a ZIP, but Windows’ own folder view doesn’t. It makes ZIPs only, not RAR or 7z."],
   ["How can it extract a ZIP that isn’t finished?", "A ZIP keeps its list of files at the very end. FlowZip asks the server for that part first, so it knows where every file starts and ends. Then it downloads those parts and unpacks each one as it arrives. Some servers can’t send parts of a file: it still extracts as it downloads then, but a pause starts it over."],
   ["What about RAR and 7z downloads?", "They are extracted as soon as they are downloaded, and then deleted. Until then, your disk needs room for the archive and its files."],
-  ["Does it work with my browser?", "FlowZip has an extension for Chrome, Edge, Brave, Opera, Vivaldi, Firefox and Safari. In Safari you right-click a link instead. It isn’t in the browsers’ stores yet, so for now you install it by hand. With “Use my sign-ins” on, it also works on sites you are signed in to."],
+  ["Does it work with my browser?", "FlowZip has an extension for Chrome, Edge, Brave, Opera, Vivaldi, Firefox and Safari. In Safari you right-click a link instead. It isn’t in the browsers’ stores yet: FlowZip’s settings have an Add to Chrome button that shows you the three steps. With “Use my sign-ins” on, it also works on sites you are signed in to."],
   ["Is there a command line version?", "Yes, for downloading and extracting ZIPs. It is under All downloads."],
+  ["Which videos can it download?", "Those on YouTube and many other sites, when they are yours or you are allowed to save them: the sites’ own terms may say more. Protected ones, such as Netflix’s, can’t be downloaded."],
   ["What does it cost?", "Nothing. FlowZip is free and open source, under the GNU GPL 3. There are no ads and no account."],
 ];
 
@@ -67,7 +68,7 @@ export default async function Page() {
           <div className="wrap">
             <h1>The first app for a new PC.</h1>
             <div>
-              <p className="lead">It installs your programs, downloads your files, opens your archives and runs your torrents. Try it on this one.</p>
+              <p className="lead">It installs your programs, downloads your files, opens and makes archives, and runs your torrents. Try it on this one.</p>
               <div className="actions">
                 <DownloadButton />
                 <a className="button large" href={REPO}>View on GitHub</a>

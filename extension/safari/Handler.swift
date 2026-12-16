@@ -32,8 +32,13 @@ final class Handler: NSObject, NSExtensionRequestHandling {
     }
 
     static func reply(to message: [String: Any]) -> [String: Any] {
-        if let download = message["download"] as? [String: Any] {
-            do { return try handOver(download) } catch { return ["ok": false, "why": error.localizedDescription] }
+        // As `Request` in browser.rs has them.
+        for (name, wakes) in [("download", true), ("show", true), ("links", true), ("pause", false), ("resume", false)] {
+            guard let what = message[name] else { continue }
+            do { return try handOver([name: what], wakes: wakes) } catch { return ["ok": false, "why": error.localizedDescription] }
+        }
+        if message["list"] as? Bool == true {
+            do { return try handOver("list", wakes: false) } catch { return ["ok": false, "why": error.localizedDescription] }
         }
         if message["open"] as? Bool == true { openApp() }
         return ["ok": true, "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? ""]
@@ -43,14 +48,14 @@ final class Handler: NSObject, NSExtensionRequestHandling {
         NSWorkspace.shared.openApplication(at: app, configuration: .init())
     }
 
-    private static func handOver(_ download: [String: Any]) throws -> [String: Any] {
+    private static func handOver(_ request: Any, wakes: Bool) throws -> [String: Any] {
         guard let inbox else { throw CocoaError(.fileNoSuchFile) }
         let files = FileManager.default
         try files.createDirectory(at: inbox, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let id = UUID().uuidString
         let part = inbox.appendingPathComponent("\(id).ask.part")
         let ask = inbox.appendingPathComponent("\(id).ask"), answer = inbox.appendingPathComponent("\(id).answer")
-        let body = try JSONSerialization.data(withJSONObject: download)
+        let body = try JSONSerialization.data(withJSONObject: request, options: .fragmentsAllowed)
         guard files.createFile(atPath: part.path, contents: body, attributes: [.posixPermissions: 0o600]) else {
             throw CocoaError(.fileWriteUnknown)
         }
@@ -63,6 +68,10 @@ final class Handler: NSObject, NSExtensionRequestHandling {
                 return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
             }
             if !started, Date().timeIntervalSince(began) > asleep, files.fileExists(atPath: ask.path) {
+                if !wakes {
+                    try? files.removeItem(at: ask)
+                    return ["ok": false, "why": "asleep"]
+                }
                 started = true
                 openApp()
             }

@@ -13,6 +13,8 @@ version 3 or later. It was taken from MDM's commit
   `src/remotezip/`); temporary files have another suffix.
 - `crates/extract`: MDM's archive writer, with functions to put folders and to clean up added.
 - `crates/torrent`: MDM's torrent engine. It introduces itself to others as FlowZip.
+- `crates/tools`, `crates/ipc`: MDM's video tools and the types they share, as they were. The ffmpeg
+  they fetch is MDM's own build, named in a list that MDM signs and publishes.
 - `crates/labserver`: MDM's test server, as it was.
 - MDM's interface and everything else not listed here was removed. `crates/flowzip` and
   `crates/flowzip-app` are new.
@@ -89,6 +91,17 @@ fixes taken from upstream ahead of its next release, each under Apache-2.0 by it
 | Jake Huneau | the piece map saved on pause (#754) |
 | Martin Bruse | a file's progress counted with its piece, past an empty file (#656) |
 | Adam Greenwell | a read-only file handle on a Windows sharing violation (#645) |
+
+## Fetched when a video is wanted
+
+These aren't part of FlowZip. It downloads them from their makers, checks their signatures, and runs
+them as programs of their own.
+
+| What | By | Licence |
+|---|---|---|
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | its contributors | Unlicense; its builds contain parts under others |
+| [ffmpeg](https://ffmpeg.org), [MDM's build](https://github.com/anefzaoui/mdm-ffmpeg) | the FFmpeg developers; Ahmed Nefzaoui | LGPL-2.1-or-later |
+| [Node.js](https://nodejs.org), unless the computer has a JavaScript runtime | the OpenJS Foundation and contributors | MIT, and its parts' |
 
 ## Product names and logos
 

@@ -3,7 +3,8 @@
 
     python3 extension/build.py
 
-    flowzip-chromium-VERSION.zip    for the stores of Chrome, Edge and Opera
+    flowzip-chromium-VERSION.zip    for the stores of Chrome, Edge and Opera: without the button on
+                                    videos, which Chrome's rules may not allow (store/STORES.md)
     flowzip-firefox-VERSION.zip     for Firefox's (addons.mozilla.org)
     chromium/, firefox/, safari/    the same, to be loaded as they are; Chromium's has a key, so
                                     that its ID is always the one the app knows
@@ -31,7 +32,7 @@ def firefox():
         "id": "flowzip@laksii-fr.github.io",
         "strict_min_version": "140.0",
         # What goes to the app on the same computer. Nothing goes anywhere else.
-        "data_collection_permissions": {"required": ["websiteActivity"], "optional": ["authenticationInfo"]},
+        "data_collection_permissions": {"required": ["websiteActivity", "websiteContent"], "optional": ["authenticationInfo"]},
     }
     return {**BASE, "background": SCRIPTS, "browser_specific_settings": {"gecko": gecko}}
 
@@ -41,10 +42,17 @@ def safari():
     return {**BASE, "permissions": without, "background": {**SCRIPTS, "persistent": False}}
 
 
-def folder(name, manifest):
+def folder(name, manifest, video=True):
     out = DIST / name
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(HERE / "src", out)
+    if not video:
+        for file, cut, put in [("shared.js", r"const VIDEO = true;", "const VIDEO = false;"),
+                               ("pages.js", r"(?s)\n  // video>.*// <video", ""),
+                               ("pages.js", r",\n// and a video has a button to get it", "")]:
+            text, times = re.subn(cut, put, (out / file).read_text())
+            assert times == 1, (file, cut)
+            (out / file).write_text(text)
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return out
 
@@ -64,7 +72,7 @@ def build():
     for old in DIST.glob("*.zip"):
         old.unlink()
     for name, manifest in [("chromium", chromium()), ("firefox", firefox()), ("safari", safari())]:
-        folder(name, manifest)
+        folder(name, manifest, video=name != "chromium")
         if name != "safari":
             pack(name)
     key = (HERE / "unpacked-key.txt").read_text().strip()

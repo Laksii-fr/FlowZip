@@ -216,16 +216,16 @@ pub enum End {
     Failed(String),
 }
 
-/// An archive being extracted on a thread of its own.
-pub struct Unpacking(Arc<Shared>);
+/// An archive being extracted, or made ([`crate::pack`]), on a thread of its own.
+pub struct Unpacking(pub(crate) Arc<Shared>);
 
 #[derive(Default)]
-struct Shared {
-    stop: AtomicBool,
-    total: AtomicU64,
-    done: AtomicU64,
-    files: AtomicU64,
-    end: Mutex<Option<End>>,
+pub(crate) struct Shared {
+    pub stop: AtomicBool,
+    pub total: AtomicU64,
+    pub done: AtomicU64,
+    pub files: AtomicU64,
+    pub end: Mutex<Option<End>>,
 }
 
 impl Unpacking {

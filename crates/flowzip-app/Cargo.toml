@@ -10,6 +10,7 @@ authors = ["Lakshay Sharma"]
 publish.workspace = true
 
 [build-dependencies]
+serde_json.workspace = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
@@ -18,6 +19,8 @@ flowzip = { path = "../flowzip" }
 keepawake = "0.6"
 mdm-engine.workspace = true
 mdm-extract.workspace = true
+mdm-ipc.workspace = true
+mdm-tools.workspace = true
 mdm-torrent.workspace = true
 reqwest.workspace = true
 serde.workspace = true

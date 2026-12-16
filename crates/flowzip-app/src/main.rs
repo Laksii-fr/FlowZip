@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod browser;
+mod extension;
 mod hub;
 mod manager;
 mod mark;
@@ -9,15 +10,16 @@ mod settings;
 #[cfg(test)]
 mod tests;
 mod torrents;
+mod videos;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use browser::{Ask, Inbox};
+use browser::{Ask, Inbox, Request};
 use hub::{Act, Hub};
-use manager::{Look, Manager, Order, Tick};
+use manager::{Gathered, Look, Manager, Order, PackOrder, Tick};
 use serde_json::json;
 use settings::Settings;
 use tauri::menu::{Menu, MenuItem};
@@ -53,6 +55,29 @@ async fn look(manager: Shared<'_>, url: String, password: Option<String>) -> Sai
 #[tauri::command]
 fn add(manager: Shared, order: Order) -> Said<u64> {
     manager.add(order).map_err(said)
+}
+
+/// What files and folders come to, before they are made into a ZIP.
+#[tauri::command]
+async fn gather(manager: Shared<'_>, paths: Vec<PathBuf>) -> Said<Gathered> {
+    manager.gather(paths).await.map_err(said)
+}
+
+#[tauri::command]
+fn pack(manager: Shared, order: PackOrder) -> Said<u64> {
+    manager.pack(order).map_err(said)
+}
+
+/// Files, or folders, of the user's choice.
+#[tauri::command]
+async fn choose_sources(app: AppHandle, folders: bool) -> Vec<PathBuf> {
+    let dialog = app.dialog().file();
+    let chosen = match folders {
+        true => dialog.blocking_pick_folders(),
+        false => dialog.blocking_pick_files(),
+    };
+    let chosen = chosen.into_iter().flatten();
+    chosen.filter_map(|p| p.into_path().ok()).collect()
 }
 
 #[tauri::command]
@@ -154,6 +179,17 @@ fn open(manager: Shared, id: u64, reveal: bool) -> Said<()> {
     }
 }
 
+/// How the tools for videos are.
+#[tauri::command]
+fn video_tools(manager: Shared) -> videos::Tools {
+    manager.videos.tools()
+}
+
+#[tauri::command]
+async fn get_video_tools(manager: Shared<'_>) -> Said<()> {
+    manager.get_tools().await.map_err(said)
+}
+
 type Apps<'a> = State<'a, Arc<Hub>>;
 
 #[tauri::command]
@@ -206,6 +242,37 @@ fn app_page(hub: Apps, id: String) -> Said<()> {
     };
     let page = page.ok_or("It isn't in the list.")?;
     tauri_plugin_opener::open_url(page, None::<&str>).map_err(said)
+}
+
+/// Where this run keeps its data, and whether that is the real one's ([`main`]).
+struct Data(PathBuf, bool);
+
+/// The browsers the extension can go into.
+#[tauri::command]
+async fn browsers(data: State<'_, Data>) -> Said<Vec<extension::Found>> {
+    Ok(extension::browsers(&data.0))
+}
+
+/// Have everything ready for the extension to be loaded: its folder, and the browsers, one of
+/// which may be new, knowing of FlowZip. Where the folder is.
+#[tauri::command]
+async fn place_extension(data: State<'_, Data>) -> Said<PathBuf> {
+    if data.1 {
+        browser::register(&data.0).map_err(said)?;
+    }
+    extension::place(&data.0).map_err(said)
+}
+
+#[tauri::command]
+async fn open_browser(id: String) -> Said<()> {
+    extension::open(&id).map_err(said)
+}
+
+/// Show the extension's folder, to be dragged from.
+#[tauri::command]
+fn show_extension(data: State<Data>) -> Said<()> {
+    let folder = extension::place(&data.0).map_err(said)?;
+    tauri_plugin_opener::reveal_item_in_dir(folder).map_err(said)
 }
 
 /// How to get the browser's extension.
@@ -273,14 +340,47 @@ async fn choose_folder(app: AppHandle) -> Option<PathBuf> {
     app.dialog().file().blocking_pick_folder()?.into_path().ok()
 }
 
+/// Do what the browser's extension asks.
+async fn serve(app: AppHandle, manager: Arc<Manager>, inbox: Inbox, id: String, what: Request) {
+    let ok = json!({ "ok": true });
+    let answer = match what {
+        Request::Download(ask) => take_over(&app, &manager, ask).await,
+        Request::List => manager.brief(),
+        Request::Pause(id) => {
+            manager.pause(id);
+            ok
+        }
+        Request::Resume(id) => {
+            manager.resume(id);
+            ok
+        }
+        // The window looks at it, however long that takes.
+        Request::Show(url) => {
+            show_window(&app);
+            json!({ "ok": app.emit("open", url).is_ok() })
+        }
+        Request::Links(links) => {
+            // Answered at once: there can be hundreds.
+            inbox.answer(&id, &ok);
+            let missed = manager.add_all(&links).await;
+            if missed > 0 {
+                let said = format!("{missed} of {} links couldn't be downloaded.", links.len());
+                let _ = app.emit("said", said);
+            }
+            return;
+        }
+    };
+    inbox.answer(&id, &answer);
+}
+
 /// Take over a download the browser hands over, or leave it to the browser.
-async fn hand_over(app: AppHandle, manager: Arc<Manager>, inbox: Inbox, id: String, ask: Ask) {
+async fn take_over(app: &AppHandle, manager: &Arc<Manager>, ask: Ask) -> serde_json::Value {
     // Too late an answer is none: by then the browser has gone on with it.
     let offer = tokio::time::timeout(Duration::from_secs(20), manager.offer(ask)).await;
-    let answer = match offer.unwrap_or_else(|_| Err(anyhow::anyhow!("the server took too long"))) {
+    match offer.unwrap_or_else(|_| Err(anyhow::anyhow!("the server took too long"))) {
         Err(e) => json!({ "ok": false, "why": said(e) }),
         Ok(look) if manager.settings().ask_browser => {
-            show_window(&app);
+            show_window(app);
             let shown = app.emit("offer", look);
             json!({ "ok": shown.is_ok() })
         }
@@ -288,8 +388,7 @@ async fn hand_over(app: AppHandle, manager: Arc<Manager>, inbox: Inbox, id: Stri
             Ok(_) => json!({ "ok": true }),
             Err(e) => json!({ "ok": false, "why": said(e) }),
         },
-    };
-    inbox.answer(&id, &answer);
+    }
 }
 
 fn main() {
@@ -334,6 +433,8 @@ fn main() {
                 eprintln!("Not every browser knows of FlowZip: {e}");
             }
             app.manage(manager.clone());
+            extension::refresh(&data);
+            app.manage(Data(data.clone(), real));
             app.manage(Ready::default());
             let told = app.handle().clone();
             app.manage(Arc::new(Hub::new(move || {
@@ -359,12 +460,19 @@ fn main() {
             let app = app.handle().clone();
             std::thread::spawn(move || {
                 let mut awake = None;
+                let mut cared = std::time::Instant::now();
                 loop {
+                    // Not while everything starts, and then now and again.
+                    if cared.elapsed() > Duration::from_secs(60) {
+                        cared = std::time::Instant::now();
+                        let manager = manager.clone();
+                        tauri::async_runtime::spawn(async move { manager.care().await });
+                    }
                     // Once the window listens: a request waits until then.
                     if app.state::<Ready>().0.load(Relaxed) {
                         for (id, ask) in inbox.take() {
                             let (app, manager) = (app.clone(), manager.clone());
-                            let work = hand_over(app, manager, inbox.clone(), id, ask);
+                            let work = serve(app, manager, inbox.clone(), id, ask);
                             tauri::async_runtime::spawn(work);
                         }
                         let state = app.state::<Opened>();
@@ -394,16 +502,25 @@ fn main() {
             view,
             look,
             add,
+            gather,
+            pack,
+            choose_sources,
             pause,
             resume,
             remove,
             set,
             defaults,
             extension_page,
+            browsers,
+            place_extension,
+            open_browser,
+            show_extension,
             open,
             choose_folder,
             choose_file,
             default_apps,
+            video_tools,
+            get_video_tools,
             apps,
             apps_look,
             app_more,
