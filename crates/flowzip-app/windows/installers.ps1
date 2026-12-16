@@ -25,7 +25,14 @@ function Try-It([string]$Kind, [string]$Program, [scriptblock]$Remove) {
 }
 $setup = (Get-ChildItem "$Dist\*-setup.exe").FullName
 $msi = (Get-ChildItem "$Dist\*.msi").FullName
+# The .msi first: it goes where FlowZip was before, if it was.
+$log = "$env:TEMP\flowzip-msi.log"
+try {
+  Run 'msiexec' '/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$log`""
+  Try-It 'msi' "$env:ProgramFiles\FlowZip\flowzip-app.exe" { Run 'msiexec' '/x', "`"$msi`"", '/qn', '/norestart' }
+} catch {
+  Select-String -Path $log -Pattern 'INSTALLDIR|Error|Return value 3|flowzip-app.exe' | Select-Object -First 40 | ForEach-Object { Write-Host $_.Line }
+  throw
+}
 Run $setup '/S'
 Try-It 'setup.exe' "$env:LOCALAPPDATA\FlowZip\flowzip-app.exe" { Run "$env:LOCALAPPDATA\FlowZip\uninstall.exe" '/S' }
-Run 'msiexec' '/i', "`"$msi`"", '/qn', '/norestart'
-Try-It 'msi' "$env:ProgramFiles\FlowZip\flowzip-app.exe" { Run 'msiexec' '/x', "`"$msi`"", '/qn', '/norestart' }
