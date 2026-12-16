@@ -55,6 +55,9 @@ jobs:
             sudo apt-get install -y xvfb
             xvfb-run -a node extension/test.mjs "$(command -v microsoft-edge)"
           fi
+      - name: Windows' right-click menu
+        if: runner.os == 'Windows'
+        run: node crates/flowzip-app/tests/menu.mjs
       - name: Safari's extension, in the Mac app
         if: runner.os == 'macOS'
         run: |

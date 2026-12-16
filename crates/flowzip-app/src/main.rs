@@ -6,6 +6,7 @@ mod extension;
 mod hub;
 mod manager;
 mod mark;
+mod menu;
 mod peek;
 mod settings;
 #[cfg(test)]
@@ -22,6 +23,7 @@ use std::time::Duration;
 use browser::{Ask, Inbox, Request};
 use hub::{Act, Hub};
 use manager::{Gathered, Look, Manager, Order, PackOrder, Tick};
+use menu::{Click, Clicks};
 use serde_json::json;
 use settings::Settings;
 use tauri::menu::{Menu, MenuItem};
@@ -99,7 +101,7 @@ async fn remove(manager: Shared<'_>, id: u64, files: bool) -> Said<()> {
 }
 
 #[tauri::command]
-fn set(app: AppHandle, manager: Shared, settings: Settings) -> Said<()> {
+fn set(app: AppHandle, manager: Shared, data: State<Data>, settings: Settings) -> Said<()> {
     let before = manager.settings();
     manager.set(settings).map_err(said)?;
     let now = manager.settings();
@@ -113,6 +115,13 @@ fn set(app: AppHandle, manager: Shared, settings: Settings) -> Said<()> {
             let _ = manager.set(before);
             return Err(format!("FlowZip can't change what opens at login: {e}"));
         }
+    }
+    if now.menu != before.menu
+        && data.1
+        && let Err(e) = menu::show(now.menu)
+    {
+        let _ = manager.set(before);
+        return Err(format!("Windows' right-click menu can't be changed: {e}"));
     }
     show_tray(&app, now.keep_running);
     Ok(())
@@ -354,10 +363,17 @@ fn default_apps() -> Said<()> {
 /// Archives, .torrent files and magnet links the system had FlowZip open, until the window is there
 /// to show them. Nothing is extracted or downloaded before the user says so.
 #[derive(Default)]
-struct Opened(Mutex<Vec<String>>);
+struct Opened(Mutex<Vec<String>>, Mutex<Clicks>);
 
 /// Keep those of `args` that FlowZip opens, as the window wants them: a magnet link or a path.
+/// What was chosen in the right-click menu is kept apart.
 fn opened(app: &AppHandle, args: impl IntoIterator<Item = String>, cwd: &Path) {
+    let args: Vec<String> = args.into_iter().collect();
+    if let Some((click, paths)) = Click::of(&args, cwd) {
+        let state = app.state::<Opened>();
+        let mut clicks = state.1.lock().unwrap_or_else(|e| e.into_inner());
+        return clicks.add(click, paths);
+    }
     let found = args.into_iter().filter_map(|arg| to_open(&arg, cwd));
     let state = app.state::<Opened>();
     state
@@ -382,6 +398,26 @@ fn to_open(arg: &str, cwd: &Path) -> Option<String> {
     let torrent = path.extension()?.eq_ignore_ascii_case("torrent");
     let named = torrent || flowzip::unpack::is_archive(&path.file_name()?.to_string_lossy());
     (named && path.is_file()).then(|| path.to_string_lossy().into_owned())
+}
+
+/// Do what was chosen in the right-click menu.
+async fn clicked(app: AppHandle, manager: Arc<Manager>, all: Vec<(Click, PathBuf)>) {
+    let (zip, extract): (Vec<_>, Vec<_>) = all.into_iter().partition(|(c, _)| *c == Click::Zip);
+    for (click, path) in extract {
+        let _ = match manager.extract(&path, click == Click::Here).await {
+            Ok(true) => Ok(()),
+            // The window asks for the password.
+            Ok(false) => app.emit("open", path),
+            Err(e) => {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                app.emit("said", format!("{name}: {}", said(e)))
+            }
+        };
+    }
+    if !zip.is_empty() {
+        let paths: Vec<_> = zip.into_iter().map(|(_, path)| path).collect();
+        let _ = app.emit("zip", paths);
+    }
 }
 
 #[tauri::command]
@@ -482,6 +518,9 @@ fn main() {
             if real && let Err(e) = browser::register(&data) {
                 eprintln!("Not every browser knows of FlowZip: {e}");
             }
+            if real && let Err(e) = menu::show(manager.settings().menu) {
+                eprintln!("FlowZip isn't in the right-click menu: {e}");
+            }
             app.manage(manager.clone());
             extension::refresh(&data);
             app.manage(Data(data.clone(), real));
@@ -543,6 +582,11 @@ fn main() {
                             std::mem::take(&mut *state.0.lock().unwrap_or_else(|e| e.into_inner()));
                         for file in files {
                             let _ = app.emit("open", file);
+                        }
+                        let clicks = state.1.lock().unwrap_or_else(|e| e.into_inner()).take();
+                        if !clicks.is_empty() {
+                            let work = clicked(app.clone(), manager.clone(), clicks);
+                            tauri::async_runtime::spawn(work);
                         }
                     }
                     let tick = manager.tick();

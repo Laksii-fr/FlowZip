@@ -94,6 +94,9 @@ pub struct Item {
     /// Nothing of it is downloaded: `archive` is the user's own and only read, or it is made.
     #[serde(default)]
     pub local: bool,
+    /// [`Order::here`], until that is done.
+    #[serde(default)]
+    here: bool,
     /// What a ZIP is made of, and how hard it is pressed.
     #[serde(default)]
     pub sources: Vec<PathBuf>,
@@ -193,6 +196,9 @@ pub struct Order {
     /// [`Look::local`]: `name` is the folder's then.
     #[serde(default)]
     pub local: bool,
+    /// Such a one's files go beside it, not into a folder.
+    #[serde(default)]
+    pub here: bool,
     #[serde(default)]
     pub password: Option<String>,
     /// The one of [`Look::video`] that was chosen.
@@ -568,6 +574,7 @@ impl Manager {
                         local: item.local,
                         password: inner.passwords.get(&id).cloned(),
                         picked: item.picked.clone(),
+                        spill: item.here,
                     };
                     // Files are as much from the internet as their archive is.
                     let mark: Box<dyn Fn(&Path) + Send> =
@@ -735,6 +742,7 @@ impl Manager {
         Order {
             torrent: look.torrent.clone(),
             local: look.local,
+            here: false,
             password: None,
             quality: look.video.as_ref().map(|v| v[0].clone()),
             url: look.url.clone(),
@@ -1071,6 +1079,7 @@ impl Manager {
             archive,
             unpack: local.is_some(),
             local: local.is_some(),
+            here: order.here && local.is_some(),
             sources: Vec::new(),
             press: Press::default(),
             sealed: false,
@@ -1088,6 +1097,22 @@ impl Manager {
         });
         inner.changed = true;
         Ok(id)
+    }
+
+    /// Extract the user's own archive at `path` without a question, its files beside it or in a
+    /// folder. False: it needs a password.
+    pub async fn extract(&self, path: &Path, here: bool) -> anyhow::Result<bool> {
+        let look = self.look_at_archive(path, None).await?;
+        if look.locked {
+            return Ok(false);
+        }
+        let order = Order {
+            kind: Kind::Extract,
+            size: look.files.as_ref().map(|f| f.iter().map(|f| f.1).sum()),
+            here,
+            ..self.usual(&look)
+        };
+        self.add(order).map(|_| true)
     }
 
     /// What `paths` come to.
@@ -1171,6 +1196,7 @@ impl Manager {
             archive: None,
             unpack: false,
             local: true,
+            here: false,
             sources: order.sources,
             press: order.press,
             sealed,
@@ -1440,6 +1466,11 @@ impl Inner {
                                 item.downloaded = item.size.unwrap_or(0);
                             }
                             (item.archive, item.unpack) = (None, false);
+                            if std::mem::take(&mut item.here) {
+                                // Among the user's own files: never to be deleted as a whole.
+                                item.own = false;
+                                item.path.pop();
+                            }
                         }
                         Work::Extract(x) => {
                             let skipped = x.fetch.skipped().into_iter();

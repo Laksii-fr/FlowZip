@@ -13,6 +13,7 @@ const SECTIONS = [
   ["Archives", [
     { is: "default_apps", when: () => navigator.userAgent.includes("Windows"), name: "Open archives with FlowZip", hint: "Windows has you choose: press Set default, or pick FlowZip for .zip, .rar, .7z and the others. Torrents and magnet links are there too." },
     { is: "fact", when: () => navigator.userAgent.includes("Mac"), name: "Open archives with FlowZip", hint: "In Finder, select a ZIP, press ⌘I, choose FlowZip under Open with, then press Change All. The same goes for .rar, .7z and the others." },
+    { key: "menu", when: () => navigator.userAgent.includes("Windows"), name: "Show FlowZip in the right-click menu", hint: "Extract archives and create ZIPs from File Explorer. On Windows 11, they are under Show more options." },
     { key: "extract", name: "Extract ZIPs while downloading", hint: "Chosen for you when you add a ZIP. You can change it each time." },
     { key: "own_folder", name: "Put each ZIP's files in a folder of its own", hint: "The folder is named after the ZIP. Off: the files go straight into the save folder." },
     { key: "unpack", name: "Extract RAR and 7z files after downloading", hint: "Also chosen for you, and yours to change each time. Each one gets a folder of its own." },

@@ -94,6 +94,8 @@ pub struct Settings {
     pub own_folder: bool,
     /// Leave out what macOS and Windows add for themselves (`__MACOSX`, `.DS_Store`...).
     pub skip_junk: bool,
+    /// FlowZip in the right-click menu. Only on Windows.
+    pub menu: bool,
     // Downloads
     /// Downloads running at once.
     pub at_once: usize,
@@ -155,6 +157,7 @@ impl Default for Settings {
             keep_archive: false,
             own_folder: true,
             skip_junk: false,
+            menu: true,
             at_once: 3,
             start_now: true,
             continue_on_open: true,
