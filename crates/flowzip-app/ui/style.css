@@ -265,6 +265,12 @@ main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; }
 .files .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .files .mono { color: var(--text-3); white-space: nowrap; }
 .files .no { color: var(--text-3); }
+.sources { min-height: 62px; max-height: 168px; }
+.sources li { display: flex; align-items: center; gap: 8px; min-height: 30px; padding-left: 9px; font-size: 12.5px; }
+.sources .icon { color: var(--text-3); }
+.sources .plain { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sources .empty { justify-content: center; min-height: 60px; padding: 0; color: var(--text-3); }
+.where-to.even { grid-template-columns: minmax(0, 1fr) 160px; }
 .check { display: flex; align-items: center; gap: 8px; }
 input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; width: 14px; height: 14px; border: 1px solid var(--text-3); background: var(--ground); display: grid; place-items: center; }
 input[type=checkbox]:checked, input[type=checkbox]:indeterminate { background: var(--blue); border-color: var(--blue); }

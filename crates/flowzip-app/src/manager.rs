@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context as _, bail};
 use flowzip::Extraction;
+use flowzip::pack;
 use flowzip::unpack::{self, End, How, Unpacking, can_unpack, is_archive};
 use mdm_engine::download::{FileHook, Snapshot, State, download_retry_wait};
 use mdm_engine::limiter::Limiter;
@@ -34,6 +35,8 @@ pub enum Kind {
     /// An archive whose files are saved instead of it.
     Extract,
     Torrent,
+    /// A ZIP made of the user's own files.
+    Pack,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,9 +86,17 @@ pub struct Item {
     /// `archive` is there, whole.
     #[serde(default)]
     pub unpack: bool,
-    /// `archive` is the user's own: it is only read.
+    /// Nothing of it is downloaded: `archive` is the user's own and only read, or it is made.
     #[serde(default)]
     pub local: bool,
+    /// What a ZIP is made of, and how hard it is pressed.
+    #[serde(default)]
+    pub sources: Vec<PathBuf>,
+    #[serde(default)]
+    pub press: Press,
+    /// It is to have a password, which is kept nowhere.
+    #[serde(default)]
+    pub sealed: bool,
     /// A torrent's name among all torrents, and the folder its files are laid out in.
     #[serde(default)]
     pub torrent: Option<(String, PathBuf)>,
@@ -175,6 +186,38 @@ pub struct Order {
     /// The torrent [`Look::torrent`] said.
     #[serde(default)]
     pub torrent: Option<String>,
+}
+
+/// [`pack::Press`], as the window says it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Press {
+    Store,
+    Fast,
+    #[default]
+    Normal,
+}
+
+/// What some files and folders come to, before they are made into a ZIP.
+#[derive(Debug, Serialize)]
+pub struct Gathered {
+    /// Each of them: its path, whether it is a folder, its size and how many files are in it.
+    pub sources: Vec<(PathBuf, bool, u64, u64)>,
+    /// What the ZIP is called unless the user says otherwise, and where it goes.
+    pub name: String,
+    pub folder: PathBuf,
+    /// Links and the like, which stay out.
+    pub left_out: usize,
+}
+
+/// A ZIP to make.
+#[derive(Clone, Debug, Deserialize)]
+pub struct PackOrder {
+    pub sources: Vec<PathBuf>,
+    pub name: String,
+    pub folder: PathBuf,
+    pub press: Press,
+    pub password: Option<String>,
 }
 
 /// What happened since the last [`Manager::tick`].
@@ -475,6 +518,29 @@ impl Manager {
                 },
                 item.url.clone(),
             )),
+            (Kind::Pack, _) if item.sealed && !inner.passwords.contains_key(&id) => {
+                item.status = Status::Failed;
+                item.error = Some(
+                    "FlowZip was closed, and it doesn't keep passwords: create the ZIP again"
+                        .into(),
+                );
+                return;
+            }
+            (Kind::Pack, _) => {
+                let how = pack::How {
+                    press: match item.press {
+                        Press::Store => pack::Press::Store,
+                        Press::Fast => pack::Press::Fast,
+                        Press::Normal => pack::Press::Normal,
+                    },
+                    password: inner.passwords.get(&id).cloned(),
+                    skip: skip_junk.then_some(is_junk),
+                };
+                // It starts over: a ZIP can't be gone on with.
+                item.downloaded = 0;
+                let packing = pack::start(item.sources.clone(), item.path.clone(), how);
+                Ok(Work::Unpack(packing, item.url.clone()))
+            }
             (Kind::Torrent, _) => {
                 let (hash, folder) = item.torrent.clone().unwrap_or_default();
                 let (swarm, picked) = (self.swarm.clone(), item.picked.clone());
@@ -822,6 +888,7 @@ impl Manager {
                 torrent = Some((hash, inside));
                 path
             }
+            Kind::Pack => bail!("a ZIP is made of files, not of a link"),
             Kind::File => free(&name),
             Kind::Extract if !own && !later => folder.clone(),
             Kind::Extract => {
@@ -863,6 +930,9 @@ impl Manager {
             archive,
             unpack: local.is_some(),
             local: local.is_some(),
+            sources: Vec::new(),
+            press: Press::default(),
+            sealed: false,
             tries: 0,
             path,
             size: order.size,
@@ -873,6 +943,96 @@ impl Manager {
             error: None,
             added: now(),
             finished: None,
+        });
+        inner.changed = true;
+        Ok(id)
+    }
+
+    /// What `paths` come to.
+    pub async fn gather(&self, paths: Vec<PathBuf>) -> anyhow::Result<Gathered> {
+        let skip = self
+            .settings()
+            .skip_junk
+            .then_some(is_junk as fn(&str) -> bool);
+        let look = move || {
+            let first = paths.first().context("Choose some files first")?;
+            let folder = first.parent().unwrap_or(first).to_owned();
+            let name = match &paths[..] {
+                [one] if one.is_dir() => one.file_name(),
+                [one] => one.file_stem(),
+                // What they are in, unless that is a whole disk.
+                _ => folder.file_name(),
+            };
+            let name = name.map_or("Archive".into(), |n| n.to_string_lossy().into_owned());
+            let (mut sources, mut left_out) = (Vec::new(), 0);
+            for path in &paths {
+                let all = pack::survey(std::slice::from_ref(path), skip)?;
+                left_out += all.left_out.len();
+                sources.push((path.clone(), path.is_dir(), all.bytes, all.files));
+            }
+            anyhow::Ok(Gathered {
+                sources,
+                name,
+                folder,
+                left_out,
+            })
+        };
+        tokio::task::spawn_blocking(look).await?
+    }
+
+    /// Make a ZIP. Returns the number it has in the list.
+    pub fn pack(&self, order: PackOrder) -> anyhow::Result<u64> {
+        if order.sources.is_empty() {
+            bail!("Choose some files first.");
+        }
+        if let Some(gone) = order.sources.iter().find(|s| !s.exists()) {
+            bail!("{} was moved or deleted.", gone.display());
+        }
+        let name = naming::sanitize(order.name.trim());
+        let name = match name.to_lowercase().strip_suffix(".zip") {
+            Some(stem) => name[..stem.len()].to_owned(),
+            None => name,
+        };
+        let name = if name.is_empty() { "Archive" } else { &name };
+        let mut inner = self.lock();
+        let path = free_name(&order.folder, &format!("{name}.zip"), |p| {
+            inner.items.iter().any(|i| i.path == p)
+        });
+        let url = Url::from_file_path(&path)
+            .map_err(|()| anyhow::anyhow!("It can't be saved in {}", order.folder.display()))?;
+        let id = inner.items.iter().map(|i| i.id).max().unwrap_or(0) + 1;
+        let password = order.password.filter(|p| !p.is_empty());
+        let sealed = password.is_some();
+        if let Some(password) = password {
+            inner.passwords.insert(id, password);
+        }
+        let name = torrents::name_of(Path::new(path.file_name().unwrap_or_default()));
+        let category = inner.settings.category(&name, &url).to_owned();
+        inner.items.push(Item {
+            id,
+            category,
+            url,
+            name,
+            kind: Kind::Pack,
+            status: Status::Queued,
+            path,
+            size: None,
+            downloaded: 0,
+            picked: None,
+            files: 0,
+            skipped: Vec::new(),
+            error: None,
+            added: now(),
+            finished: None,
+            own: true,
+            tries: 0,
+            archive: None,
+            unpack: false,
+            local: true,
+            sources: order.sources,
+            press: order.press,
+            sealed,
+            torrent: None,
         });
         inner.changed = true;
         Ok(id)
@@ -937,7 +1097,9 @@ impl Manager {
         }
         tokio::task::spawn_blocking(move || {
             let file = match item.kind {
-                Kind::Torrent => None,
+                // Whatever has the name of a ZIP that isn't finished isn't it.
+                Kind::Pack if item.status != Status::Done => return Ok(()),
+                Kind::Torrent | Kind::Pack => None,
                 Kind::File => Some(&item.path),
                 Kind::Extract => item.archive.as_ref(),
             };
@@ -1113,6 +1275,10 @@ impl Inner {
                         Work::Unpack(u, _) => {
                             if let Some(End::Done(left_out)) = u.end() {
                                 item.skipped = left_out;
+                            }
+                            if item.kind == Kind::Pack {
+                                item.size = std::fs::metadata(&item.path).ok().map(|m| m.len());
+                                item.downloaded = item.size.unwrap_or(0);
                             }
                             (item.archive, item.unpack) = (None, false);
                         }
