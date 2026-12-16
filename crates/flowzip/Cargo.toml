@@ -26,11 +26,12 @@ rar-reader = "0.1"
 reqwest.workspace = true
 tokio.workspace = true
 url.workspace = true
+# Makes ZIPs, with AES where there is a password.
+zip = { version = "9.1.3", default-features = false, features = ["deflate", "aes-crypto"] }
 
 [dev-dependencies]
 flate2.workspace = true
 tar = { version = "0.4.46", default-features = false }
-zip = { version = "9.1.3", default-features = false, features = ["deflate", "aes-crypto"] }
 sevenz-rust2 = { version = "0.28", features = ["compress", "aes256"] }
 tempfile.workspace = true
 

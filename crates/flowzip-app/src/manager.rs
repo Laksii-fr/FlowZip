@@ -9,11 +9,13 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context as _, bail};
 use flowzip::Extraction;
+use flowzip::pack;
 use flowzip::unpack::{self, End, How, Unpacking, can_unpack, is_archive};
 use mdm_engine::download::{FileHook, Snapshot, State, download_retry_wait};
 use mdm_engine::limiter::Limiter;
 use mdm_engine::remotezip::{self, Problem};
 use mdm_engine::{Destination, Download, Error, Options, Request, disk, naming, state};
+use mdm_tools::video::VideoJob;
 use mdm_torrent::Source;
 use reqwest::header::{COOKIE, HeaderMap, HeaderValue, REFERER};
 use serde::{Deserialize, Serialize};
@@ -22,6 +24,7 @@ use url::Url;
 use crate::browser::Ask;
 use crate::settings::{Settings, is_junk};
 use crate::torrents::{self, Swarm, Transfer};
+use crate::videos::{self, Quality, Videos};
 
 /// How often a running download's numbers are written down.
 const SAVE_EVERY: Duration = Duration::from_secs(5);
@@ -34,6 +37,10 @@ pub enum Kind {
     /// An archive whose files are saved instead of it.
     Extract,
     Torrent,
+    /// A ZIP made of the user's own files.
+    Pack,
+    /// A web page's video.
+    Video,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,9 +90,20 @@ pub struct Item {
     /// `archive` is there, whole.
     #[serde(default)]
     pub unpack: bool,
-    /// `archive` is the user's own: it is only read.
+    /// Nothing of it is downloaded: `archive` is the user's own and only read, or it is made.
     #[serde(default)]
     pub local: bool,
+    /// What a ZIP is made of, and how hard it is pressed.
+    #[serde(default)]
+    pub sources: Vec<PathBuf>,
+    #[serde(default)]
+    pub press: Press,
+    /// How a video is to be had ([`Quality::selector`]).
+    #[serde(default)]
+    pub quality: Option<String>,
+    /// It is to have a password, which is kept nowhere.
+    #[serde(default)]
+    pub sealed: bool,
     /// A torrent's name among all torrents, and the folder its files are laid out in.
     #[serde(default)]
     pub torrent: Option<(String, PathBuf)>,
@@ -118,6 +136,8 @@ pub struct Row<'a> {
     up: u64,
     uploaded: u64,
     sharing: bool,
+    /// What a video does besides downloading.
+    doing: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -142,6 +162,8 @@ pub struct Look {
     pub local: bool,
     /// It needs a password, which wasn't given.
     pub locked: bool,
+    /// The ways to have a web page's video, best first.
+    pub video: Option<Vec<Quality>>,
     /// The ZIP's files (name, size, why it can't be extracted), when they can be listed.
     pub files: Option<Vec<(String, u64, Option<String>)>>,
     pub unsafe_names: usize,
@@ -172,9 +194,44 @@ pub struct Order {
     pub local: bool,
     #[serde(default)]
     pub password: Option<String>,
+    /// The one of [`Look::video`] that was chosen.
+    #[serde(default)]
+    pub quality: Option<Quality>,
     /// The torrent [`Look::torrent`] said.
     #[serde(default)]
     pub torrent: Option<String>,
+}
+
+/// [`pack::Press`], as the window says it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Press {
+    Store,
+    Fast,
+    #[default]
+    Normal,
+}
+
+/// What some files and folders come to, before they are made into a ZIP.
+#[derive(Debug, Serialize)]
+pub struct Gathered {
+    /// Each of them: its path, whether it is a folder, its size and how many files are in it.
+    pub sources: Vec<(PathBuf, bool, u64, u64)>,
+    /// What the ZIP is called unless the user says otherwise, and where it goes.
+    pub name: String,
+    pub folder: PathBuf,
+    /// Links and the like, which stay out.
+    pub left_out: usize,
+}
+
+/// A ZIP to make.
+#[derive(Clone, Debug, Deserialize)]
+pub struct PackOrder {
+    pub sources: Vec<PathBuf>,
+    pub name: String,
+    pub folder: PathBuf,
+    pub press: Press,
+    pub password: Option<String>,
 }
 
 /// What happened since the last [`Manager::tick`].
@@ -194,6 +251,7 @@ enum Work {
     Extract(Extraction),
     Unpack(Unpacking, Url),
     Torrent(Transfer, Url),
+    Video(Box<VideoJob>, Url),
 }
 
 impl Work {
@@ -203,6 +261,7 @@ impl Work {
             Work::Extract(x) => x.fetch.snapshot(),
             Work::Unpack(u, url) => unpacking(u, url),
             Work::Torrent(t, url) => transferring(t, url),
+            Work::Video(v, url) => watching(v, url),
         }
     }
 
@@ -212,6 +271,7 @@ impl Work {
             Work::Extract(x) => x.fetch.cancel(),
             Work::Unpack(u, _) => u.stop(),
             Work::Torrent(t, _) => t.stop(),
+            Work::Video(v, _) => v.stop(),
         }
     }
 
@@ -233,6 +293,27 @@ fn transferring(t: &Transfer, url: &Url) -> Snapshot {
         Some(End::Failed(why)) => (State::Failed, Some(why)),
     };
     plain(url, state, error, now.done, now.total)
+}
+
+/// A video shown as a download is.
+fn watching(v: &VideoJob, url: &Url) -> Snapshot {
+    use mdm_tools::video::State as Video;
+    let now = v.progress();
+    let (state, error, file) = match now.state {
+        Video::Running if now.downloaded == 0 => (State::Probing, None, None),
+        Video::Running => (State::Downloading, None, None),
+        Video::Done(file) => (State::Done, None, Some(file)),
+        Video::Stopped => (State::Cancelled, None, None),
+        Video::Failed(why) => (State::Failed, Some(videos::plain(&why)), None),
+    };
+    let snap = plain(
+        url,
+        state,
+        error,
+        now.downloaded.max(now.recorded),
+        now.total,
+    );
+    Snapshot { file, ..snap }
 }
 
 /// An extraction shown as a download is.
@@ -310,6 +391,7 @@ pub struct Manager {
     file: PathBuf,
     limiter: Arc<Limiter>,
     pub swarm: Arc<Swarm>,
+    pub videos: Arc<Videos>,
     rt: tokio::runtime::Handle,
 }
 
@@ -343,7 +425,7 @@ impl Manager {
                 i.category = saved.settings.category(&i.name, &i.url).to_owned();
             }
         }
-        Ok(Manager {
+        let manager = Manager {
             limiter: Arc::new(Limiter::new(rate(saved.settings.limit))),
             inner: Mutex::new(Inner {
                 items: saved.items,
@@ -353,8 +435,27 @@ impl Manager {
             }),
             file,
             swarm: Arc::new(Swarm::new(data)),
+            videos: Arc::new(Videos::new(data)),
             rt,
-        })
+        };
+        manager.videos.follow(&manager.net());
+        Ok(manager)
+    }
+
+    /// How the app itself connects, as the settings have it.
+    fn net(&self) -> Options {
+        let github = Url::parse("https://github.com").expect("an address");
+        self.options(&self.settings(), &github)
+    }
+
+    /// Fetch the tools for videos ([`Videos::get`]).
+    pub async fn get_tools(&self) -> anyhow::Result<()> {
+        self.videos.get(&self.net()).await
+    }
+
+    /// Look after the tools for videos, when that is due.
+    pub async fn care(&self) {
+        self.videos.care(&self.net()).await;
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -475,6 +576,36 @@ impl Manager {
                 },
                 item.url.clone(),
             )),
+            (Kind::Pack, _) if item.sealed && !inner.passwords.contains_key(&id) => {
+                item.status = Status::Failed;
+                item.error = Some(
+                    "FlowZip was closed, and it doesn't keep passwords: create the ZIP again"
+                        .into(),
+                );
+                return;
+            }
+            (Kind::Pack, _) => {
+                let how = pack::How {
+                    press: match item.press {
+                        Press::Store => pack::Press::Store,
+                        Press::Fast => pack::Press::Fast,
+                        Press::Normal => pack::Press::Normal,
+                    },
+                    password: inner.passwords.get(&id).cloned(),
+                    skip: skip_junk.then_some(is_junk),
+                };
+                // It starts over: a ZIP can't be gone on with.
+                item.downloaded = 0;
+                let packing = pack::start(item.sources.clone(), item.path.clone(), how);
+                Ok(Work::Unpack(packing, item.url.clone()))
+            }
+            (Kind::Video, _) => {
+                let quality = item.quality.clone().unwrap_or_default();
+                let job = self
+                    .videos
+                    .start(&item.url, &quality, &item.path, item.size, opts);
+                job.map(|job| Work::Video(Box::new(job), item.url.clone()))
+            }
             (Kind::Torrent, _) => {
                 let (hash, folder) = item.torrent.clone().unwrap_or_default();
                 let (swarm, picked) = (self.swarm.clone(), item.picked.clone());
@@ -507,6 +638,7 @@ impl Manager {
                     wanted && !(skip_junk && is_junk(&e.name))
                 })
                 .map(Work::Extract)
+                .map_err(Into::into)
             }
         };
         match work {
@@ -541,6 +673,40 @@ impl Manager {
         self.look_as(url, None).await
     }
 
+    /// Download each of `links` as usual. Returns how many couldn't be.
+    pub async fn add_all(&self, links: &[String]) -> usize {
+        let mut missed = 0;
+        for url in links {
+            let ask = Ask {
+                url: url.clone(),
+                ..Ask::default()
+            };
+            let look = self.look_as(url, Some(&ask)).await;
+            let added = look.and_then(|look| self.add(self.usual(&look)));
+            missed += usize::from(added.is_err());
+        }
+        missed
+    }
+
+    /// What the extension shows of the list: those on their way and the last to finish.
+    pub fn brief(&self) -> serde_json::Value {
+        const SHOWN: usize = 6;
+        self.view(|v| {
+            let mut rows: Vec<_> = v.items.iter().collect();
+            let done = |r: &Row| r.item.status == Status::Done || r.sharing;
+            rows.sort_by_key(|r| (done(r), std::cmp::Reverse(r.item.id)));
+            let rows = rows.iter().take(SHOWN).map(|r| {
+                let part = r.item.downloaded as f64 / r.item.size.unwrap_or(0).max(1) as f64;
+                serde_json::json!({
+                    "id": r.item.id, "name": r.item.name, "done": done(r),
+                    "status": r.item.status, "doing": r.doing, "speed": r.speed,
+                    "part": part.min(1.0), "size": r.item.size, "error": r.item.error,
+                })
+            });
+            serde_json::json!({ "ok": true, "items": rows.collect::<Vec<_>>() })
+        })
+    }
+
     /// What the browser's download is, for FlowZip to take it over: refused with why when it
     /// isn't the same file here, so that the browser keeps it.
     pub async fn offer(&self, ask: Ask) -> anyhow::Result<Look> {
@@ -567,11 +733,13 @@ impl Manager {
             torrent: look.torrent.clone(),
             local: look.local,
             password: None,
+            quality: look.video.as_ref().map(|v| v[0].clone()),
             url: look.url.clone(),
             name: look.name.clone(),
             size: look.size.filter(|_| !(extract && look.zip)),
             kind: match extract {
                 _ if look.torrent.is_some() => Kind::Torrent,
+                _ if look.video.is_some() => Kind::Video,
                 true => Kind::Extract,
                 false => Kind::File,
             },
@@ -618,10 +786,35 @@ impl Manager {
             torrent: None,
             local: true,
             locked: listing.locked,
+            video: None,
             files: listing.files,
             unsafe_names: 0,
             note: None,
             again: false,
+            offer: None,
+        })
+    }
+
+    /// The video on the web page `page`.
+    async fn look_at_video(&self, page: &Url, settings: &Settings) -> anyhow::Result<Look> {
+        let found = self.videos.look(page).await?;
+        let name = naming::sanitize(&found.title);
+        let file = format!("{name}.mp4");
+        Ok(Look {
+            category: settings.category(&file, page).to_owned(),
+            again: self.lock().items.iter().any(|i| i.url == *page),
+            url: page.clone(),
+            name,
+            size: found.qualities[0].size,
+            zip: false,
+            later: false,
+            torrent: None,
+            local: false,
+            locked: false,
+            video: Some(found.qualities),
+            files: None,
+            unsafe_names: 0,
+            note: None,
             offer: None,
         })
     }
@@ -648,6 +841,7 @@ impl Manager {
             torrent: Some(hash.clone()),
             local: false,
             locked: false,
+            video: None,
             files: Some(
                 files
                     .iter()
@@ -678,9 +872,11 @@ impl Manager {
             .await
             .map_err(|e| anyhow::anyhow!(said(&e)))?;
         if info.web_page {
-            bail!(
-                "That link opens a web page, not a file. Copy the address of the download itself."
-            );
+            // A download of the browser's that is a page here, such as one to sign in on.
+            if ask.is_some() {
+                bail!("That link opens a web page, not a file");
+            }
+            return self.look_at_video(&url, &settings).await;
         }
         if info.file_name.to_lowercase().ends_with(".torrent") {
             let client = mdm_engine::download::http_client(&opts, &url)?;
@@ -710,6 +906,7 @@ impl Manager {
             torrent: None,
             local: false,
             locked: false,
+            video: None,
             zip: info.file_name.to_lowercase().ends_with(".zip"),
             later: can_unpack(&info.file_name),
             category: settings.category(&info.file_name, &url).to_owned(),
@@ -822,6 +1019,14 @@ impl Manager {
                 torrent = Some((hash, inside));
                 path
             }
+            Kind::Pack => bail!("a ZIP is made of files, not of a link"),
+            Kind::Video => {
+                let quality = order.quality.as_ref().context("which quality isn't said")?;
+                // All of its pieces are named after it too.
+                free_name(&folder, &format!("{name}.{}", quality.ext), |p| {
+                    !videos::leftovers(p).is_empty() || inner.items.iter().any(|i| i.path == p)
+                })
+            }
             Kind::File => free(&name),
             Kind::Extract if !own && !later => folder.clone(),
             Kind::Extract => {
@@ -863,6 +1068,10 @@ impl Manager {
             archive,
             unpack: local.is_some(),
             local: local.is_some(),
+            sources: Vec::new(),
+            press: Press::default(),
+            sealed: false,
+            quality: order.quality.map(|q| q.selector),
             tries: 0,
             path,
             size: order.size,
@@ -873,6 +1082,97 @@ impl Manager {
             error: None,
             added: now(),
             finished: None,
+        });
+        inner.changed = true;
+        Ok(id)
+    }
+
+    /// What `paths` come to.
+    pub async fn gather(&self, paths: Vec<PathBuf>) -> anyhow::Result<Gathered> {
+        let skip = self
+            .settings()
+            .skip_junk
+            .then_some(is_junk as fn(&str) -> bool);
+        let look = move || {
+            let first = paths.first().context("Choose some files first")?;
+            let folder = first.parent().unwrap_or(first).to_owned();
+            let name = match &paths[..] {
+                [one] if one.is_dir() => one.file_name(),
+                [one] => one.file_stem(),
+                // What they are in, unless that is a whole disk.
+                _ => folder.file_name(),
+            };
+            let name = name.map_or("Archive".into(), |n| n.to_string_lossy().into_owned());
+            let (mut sources, mut left_out) = (Vec::new(), 0);
+            for path in &paths {
+                let all = pack::survey(std::slice::from_ref(path), skip)?;
+                left_out += all.left_out.len();
+                sources.push((path.clone(), path.is_dir(), all.bytes, all.files));
+            }
+            anyhow::Ok(Gathered {
+                sources,
+                name,
+                folder,
+                left_out,
+            })
+        };
+        tokio::task::spawn_blocking(look).await?
+    }
+
+    /// Make a ZIP. Returns the number it has in the list.
+    pub fn pack(&self, order: PackOrder) -> anyhow::Result<u64> {
+        if order.sources.is_empty() {
+            bail!("Choose some files first.");
+        }
+        if let Some(gone) = order.sources.iter().find(|s| !s.exists()) {
+            bail!("{} was moved or deleted.", gone.display());
+        }
+        let name = naming::sanitize(order.name.trim());
+        let name = match name.to_lowercase().strip_suffix(".zip") {
+            Some(stem) => name[..stem.len()].to_owned(),
+            None => name,
+        };
+        let name = if name.is_empty() { "Archive" } else { &name };
+        let mut inner = self.lock();
+        let path = free_name(&order.folder, &format!("{name}.zip"), |p| {
+            inner.items.iter().any(|i| i.path == p)
+        });
+        let url = Url::from_file_path(&path)
+            .map_err(|()| anyhow::anyhow!("It can't be saved in {}", order.folder.display()))?;
+        let id = inner.items.iter().map(|i| i.id).max().unwrap_or(0) + 1;
+        let password = order.password.filter(|p| !p.is_empty());
+        let sealed = password.is_some();
+        if let Some(password) = password {
+            inner.passwords.insert(id, password);
+        }
+        let name = torrents::name_of(Path::new(path.file_name().unwrap_or_default()));
+        let category = inner.settings.category(&name, &url).to_owned();
+        inner.items.push(Item {
+            id,
+            category,
+            url,
+            name,
+            kind: Kind::Pack,
+            status: Status::Queued,
+            path,
+            size: None,
+            downloaded: 0,
+            picked: None,
+            files: 0,
+            skipped: Vec::new(),
+            error: None,
+            added: now(),
+            finished: None,
+            own: true,
+            tries: 0,
+            archive: None,
+            unpack: false,
+            local: true,
+            sources: order.sources,
+            press: order.press,
+            sealed,
+            quality: None,
+            torrent: None,
         });
         inner.changed = true;
         Ok(id)
@@ -937,7 +1237,15 @@ impl Manager {
         }
         tokio::task::spawn_blocking(move || {
             let file = match item.kind {
-                Kind::Torrent => None,
+                // Whatever has the name of a ZIP that isn't finished isn't it.
+                Kind::Pack if item.status != Status::Done => return Ok(()),
+                Kind::Video if item.status != Status::Done => {
+                    for file in videos::leftovers(&item.path) {
+                        let _ = std::fs::remove_file(file);
+                    }
+                    return Ok(());
+                }
+                Kind::Torrent | Kind::Pack | Kind::Video => None,
                 Kind::File => Some(&item.path),
                 Kind::Extract => item.archive.as_ref(),
             };
@@ -994,6 +1302,8 @@ impl Manager {
         }
         inner.settings = settings;
         inner.changed = true;
+        drop(inner);
+        self.videos.follow(&self.net());
         Ok(())
     }
 
@@ -1026,6 +1336,7 @@ impl Manager {
         {
             std::thread::sleep(Duration::from_millis(20));
         }
+        mdm_tools::proc::end_all();
         // What was shared is to be shared on.
         let stop = async { tokio::time::timeout(Duration::from_secs(3), self.swarm.stop()).await };
         // On a thread of its own: this one may be the runtime's.
@@ -1109,10 +1420,20 @@ impl Inner {
                     item.downloaded = item.size.unwrap_or(item.downloaded);
                     match &job.work {
                         Work::Torrent(..) => {}
+                        Work::Video(..) => {
+                            item.path = snap.file.clone().unwrap_or(item.path.clone());
+                            let made = std::fs::metadata(&item.path).ok().map(|m| m.len());
+                            item.size = made.or(item.size);
+                            item.downloaded = item.size.unwrap_or(0);
+                        }
                         Work::File(_) => item.path = snap.file.clone().unwrap_or(item.path.clone()),
                         Work::Unpack(u, _) => {
                             if let Some(End::Done(left_out)) = u.end() {
                                 item.skipped = left_out;
+                            }
+                            if item.kind == Kind::Pack {
+                                item.size = std::fs::metadata(&item.path).ok().map(|m| m.len());
+                                item.downloaded = item.size.unwrap_or(0);
                             }
                             (item.archive, item.unpack) = (None, false);
                         }
@@ -1183,6 +1504,10 @@ impl Inner {
                 up: torrent.as_ref().map_or(0, |t| t.up),
                 uploaded: torrent.as_ref().map_or(0, |t| t.uploaded),
                 // Not before its numbers are in the item too ([`Inner::update`]).
+                doing: match job.map(|j| &j.work) {
+                    Some(Work::Video(v, _)) => videos::doing(v),
+                    _ => None,
+                },
                 sharing: torrent.as_ref().is_some_and(|t| t.sharing)
                     && item.size.is_some_and(|size| item.downloaded >= size),
                 connections: torrent.as_ref().map(|t| t.peers).unwrap_or_else(|| {

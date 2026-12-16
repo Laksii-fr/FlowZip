@@ -26,6 +26,7 @@ export default function Privacy() {
           <li>its size, and your browser’s name and version</li>
           <li>that site’s cookies, only if you turned on <b>Use my sign-ins</b></li>
         </ul>
+        <p>It reads the links of a page only when you ask for <b>All links on this page</b>, and sends FlowZip the ones you choose. If you turn on <b>Work on web pages</b>, it also runs on the pages you visit, to notice when you click a magnet link and, in some versions, to put a button on videos. It sends nothing about a page until you click one of them.</p>
         <p>The app needs these to ask the server for the same file. They are sent to that server, as your browser would, and to nobody else. The extension itself sends nothing over the internet.</p>
         <p>Cookies are kept in memory while the app runs, and are never saved with your downloads. On their way to the app they are in a file that only your user account can read, and that is deleted as soon as the app has read it.</p>
         <p>You can turn <b>Use my sign-ins</b> off at any time, which also takes back the permission. Downloads in private windows are never sent to FlowZip.</p>
@@ -33,6 +34,7 @@ export default function Privacy() {
         <h2>The app</h2>
         <p>The app keeps your list of downloads and your settings on your computer. It connects to the servers of the files you download and, if you choose one, to your DNS service or proxy. It sends no statistics or crash reports.</p>
         <p><b>Torrents</b> work between the people who have the files. Everyone sharing the same torrent can see your IP address, and so can the trackers and the public network that help them find each other. A SOCKS5 proxy in the settings hides it from them. FlowZip connects to these only when you open or download a torrent.</p>
+        <p><b>Videos from web pages</b> are found by yt-dlp, a program FlowZip downloads from its makers the first time you want one, together with ffmpeg and Node.js. It contacts the site the video is on, as your browser would. FlowZip looks for newer versions of these programs now and then.</p>
         <p><b>The Apps page</b> asks your system’s package manager (winget, Homebrew or Flatpak) what is installed and what is new. It contacts its own sources, under its own terms. FlowZip also asks each app’s download server how large the installer is. This happens only when you open that page, and none of it is sent to us.</p>
 
         <h2>This website</h2>

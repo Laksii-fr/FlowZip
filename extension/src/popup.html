@@ -12,17 +12,26 @@
   <svg class="mark" viewBox="3 3 10 10" aria-hidden="true"><path class="arrow" d="M7 3h2v1H7zM7 5h2v3h2v1h-1v1H9v1H7v-1H6V9H5V8h2z"/><path class="tray" d="M3 9h1v3h8V9h1v4H3z"/></svg>
   <h1>FlowZip</h1>
   <p id="state" role="status"></p>
+  <button class="small" id="open" hidden>Open</button>
 </header>
 <section id="missing" hidden>
-  <p>The extension needs the FlowZip app on this computer. Install it and open it once, then come back here.</p>
-  <a class="button blue" href="https://github.com/Laksii-fr/FlowZip/releases/latest" target="_blank">Get FlowZip</a>
+  <p>The extension needs the free FlowZip app on this computer. Install it and open it once, then come back here.</p>
+  <a class="button blue" href="https://www.flowzip.site" target="_blank">Get FlowZip</a>
 </section>
 <section id="problem" hidden><p></p></section>
-<section id="settings">
-  <label class="row" data-downloads><span><b>Send downloads to FlowZip</b>Off: your browser downloads as usual.</span><input type="checkbox" id="on"></label>
-  <label class="row" data-downloads><span><b>Only ZIP, RAR and 7z files</b>Everything else stays with the browser.</span><input type="checkbox" id="archives"></label>
-  <label class="row"><span><b>Use my sign-ins</b>For files on sites where you're signed in. Your browser asks for permission to read cookies. They only go to the app on this computer.</span><input type="checkbox" id="sign-ins"></label>
-</section>
-<footer><p id="how"></p><button class="button" id="open">Open FlowZip</button></footer>
+<div id="main">
+  <form id="paste"><input id="url" type="text" inputmode="url" placeholder="Paste a link" aria-label="Link to download" autocomplete="off" spellcheck="false"><button class="button go">Add</button></form>
+  <div class="page"><button class="button" id="video" hidden>Get this page's video</button><button class="button" id="links" hidden>All links on this page</button></div>
+  <ul id="list" aria-label="Downloads"></ul>
+</div>
+<details id="settings">
+  <summary>Settings</summary>
+  <label class="row" data-downloads><span><b>Send downloads to FlowZip</b>Off: your browser downloads as usual.</span><input type="checkbox" class="switch" id="on"></label>
+  <label class="row" data-downloads><span><b>Only archives and torrents</b>ZIP, RAR, 7z and .torrent. Everything else stays with the browser.</span><input type="checkbox" class="switch" id="archives"></label>
+  <label class="row"><span><b>Work on web pages</b><span id="pages-hint"></span></span><input type="checkbox" class="switch" id="pages"></label>
+  <label class="row"><span><b>Use my sign-ins</b>For files on sites where you're signed in. Your browser asks for permission to read cookies. They only go to the app on this computer.</span><input type="checkbox" class="switch" id="sign-ins"></label>
+  <label class="row" data-downloads><span><b>Skip small files</b>Smaller ones stay with the browser. 0: none.</span><span class="unit"><input type="number" id="least" min="0" max="10000" step="1"> MB</span></label>
+  <label class="row tall" data-downloads><span><b>Never from these sites</b>Their downloads stay with the browser.</span><input type="text" id="sites" placeholder="example.com, other.org" autocomplete="off" spellcheck="false"></label>
+</details>
 </body>
 </html>

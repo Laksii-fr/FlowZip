@@ -1,8 +1,8 @@
 # The browser extension
 
-It hands your browser's downloads to the FlowZip app, which extracts ZIPs while they download. It
-needs [FlowZip](https://github.com/Laksii-fr/FlowZip/releases/latest) 0.3 or newer: install it and
-open it once, so that your browsers know about it.
+It hands downloads, torrents and the links of a page to the FlowZip app, and shows how they are
+getting on. It needs [FlowZip](https://www.flowzip.site) 0.5 or newer: install it and open it once, so
+that your browsers know about it.
 
 | Browser | What works |
 |---|---|
@@ -13,14 +13,29 @@ open it once, so that your browsers know about it.
 A download stays the browser's until FlowZip has confirmed that it can get it. If it can't, or isn't
 there, the browser simply goes on. Downloads in private windows always stay with the browser.
 
+## What it does
+
+- **Downloads** go to FlowZip by themselves. Rules leave some to the browser: only archives and
+  torrents, no small files, or never from certain sites.
+- **Its button** takes a pasted link, and shows your downloads to pause and resume.
+- **All links on this page** lists them by kind, to download many at once. Also in the right-click menu.
+- **Work on web pages**, off until you allow it: magnet links you click go to FlowZip, and videos have
+  a button to get them. The package for Chrome's store has no video button yet
+  ([why](store/STORES.md)).
+- **Use my sign-ins**, off until you allow it: for files on sites you are signed in to.
+
+Only download videos that are yours or that you are allowed to save.
+
 ## Install it
 
 It isn't in the browsers' stores yet. Until it is:
 
-**Chrome, Edge, Brave and others:** download `flowzip-extension-unpacked` from the
-[latest release](https://github.com/Laksii-fr/FlowZip/releases/latest) and unzip it. Open
-`chrome://extensions` (`edge://extensions` in Edge), turn on **Developer mode**, choose **Load
-unpacked** and pick the folder. Keep the folder where it is.
+**Chrome, Edge, Brave, Opera and Vivaldi:** in FlowZip, open **Settings → Browsers** and press **Add to
+Chrome**, or your browser's. The extension comes with the app, in a folder that FlowZip keeps up to
+date; it shows the three steps that only you can do. By hand, for other Chromium browsers: the folder
+is in `flowzip-extension-unpacked` from the
+[latest release](https://github.com/Laksii-fr/FlowZip/releases/latest). Open the browser's extensions
+page, turn on **Developer mode**, choose **Load unpacked** and pick it.
 
 **Firefox** only keeps extensions signed by Mozilla. To try it until you close Firefox, open
 `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick

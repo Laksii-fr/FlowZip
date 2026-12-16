@@ -37,11 +37,17 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function work() { let a; while ((a = APPS.find((a) => a.task?.stage == "waiting"))) { a.task.stage = "running"; heard.apps(); await wait(window.pace ?? 1200);
   if (a.id == "postman") { a.task.stage = "failed"; a.task.why = "Download failed: the server didn't answer"; } else { a.task.stage = "done"; a.facts.installed = a.task.act != "uninstall"; a.facts.has = a.facts.installed ? a.facts.version : null; a.facts.update = false; } heard.apps(); } }
 let looked = false;
+const tools = { ready: false, getting: null, problem: null };
 const calls = { apps: () => ({ tool: location.search == "?notool" ? null : "brew", looked, apps: APPS }), apps_look: async () => { await wait(300); looked = true; }, app_page: () => null,
   app_more: async ({ id }) => { const a = APPS.find((a) => a.id == id); await wait(50); a.facts.size = (60 + a.name.length * 17) * MB; heard.apps(); },
   apps_run: ({ act, ids }) => { for (const a of APPS) if (ids.includes(a.id)) a.task = { id: a.id, act, stage: "waiting", why: null }; heard.apps(); work(); }, apps_stop: () => { for (const a of APPS) if (a.task?.stage == "waiting") a.task = null; heard.apps(); },
-  extension_page: () => null, view: () => view, choose_file: () => window.file ?? "/Users/me/Desktop/Holiday Photos.zip", default_apps: () => null, choose_folder: () => "/Volumes/Work/assets", defaults: () => ({ ...view.settings, sites: [] }), set: ({ settings }) => { if (settings.proxy == 'manual' && !settings.proxy_url.includes('://') && settings.proxy_url) throw "The proxy's address should look like http://host:8080 or socks5://host:1080"; view.settings = settings; listen({ payload: view }); },
+  extension_page: () => null, place_extension: () => "/Users/me/Library/Application Support/io.github.laksii-fr.flowzip/Browser extension", open_browser: ({ id }) => { setTimeout(() => (window.seen = { ...window.seen, [id]: Date.now() / 1000 | 0 }), 1500); }, show_extension: () => null,
+  browsers: () => [["chrome", "Chrome", "chrome://extensions"], ["edge", "Edge", "edge://extensions"], ["firefox", "Firefox", ""]].map(([id, name, page]) => ({ id, name, page, store: false, seen: window.seen?.[id] ?? (id == "edge" ? 1 : null) })), view: () => view, choose_file: () => window.file ?? "/Users/me/Desktop/Holiday Photos.zip", default_apps: () => null, choose_folder: () => "/Volumes/Work/assets", defaults: () => ({ ...view.settings, sites: [] }), set: ({ settings }) => { if (settings.proxy == 'manual' && !settings.proxy_url.includes('://') && settings.proxy_url) throw "The proxy's address should look like http://host:8080 or socks5://host:1080"; view.settings = settings; listen({ payload: view }); },
+  video_tools: () => { if (tools.getting != null && (tools.getting += .12) >= 1) Object.assign(tools, { ready: true, getting: null }); return { ...tools }; }, get_video_tools: async () => { tools.getting = 0; },
   look: async ({ url, password }) => {
+    if (url.includes("youtube")) { await wait(400); if (!tools.ready) throw "video-tools";
+      return { url, name: "Big Buck Bunny", size: 292 * MB, zip: false, later: false, category: "video", again: false, unsafe_names: 0, note: null, files: null,
+        video: [["1080p, plays everywhere", "mp4", 292], ["2160p (AV1)", "mp4", 732], ["1440p (AV1)", "mp4", 357], ["720p (AV1)", "mp4", 100], ["Sound only (M4A)", "m4a", 31], ["Sound only, as MP3", "mp3", 15]].map(([label, ext, mb]) => ({ label, ext, selector: label, size: mb * MB })) }; }
     if (url.startsWith("/") && !url.endsWith("torrent")) {
       const locked = url.includes("secret") && !password;
       if (password == "wrong") throw "That password is wrong";
@@ -58,6 +64,9 @@ const calls = { apps: () => ({ tool: location.search == "?notool" ? null : "brew
   pause: ({ id }) => { const i = view.items.find((i) => i.id == id); i.status = "paused"; i.speed = 0; listen({ payload: view }); },
   resume: ({ id }) => { view.items.find((i) => i.id == id).status = "active"; listen({ payload: view }); },
   remove: ({ id }) => { view.items = view.items.filter((i) => i.id != id); listen({ payload: view }); },
+  choose_sources: ({ folders }) => folders ? ["/Users/me/Pictures/Lisbon"] : ["/Users/me/Documents/itinerary.pdf", "/Users/me/Documents/budget.xlsx"],
+  gather: async ({ paths }) => { await wait(200); return { sources: paths.map((p) => p.includes(".") ? [p, false, 2.4 * MB, 1] : [p, true, 318 * MB, 124]), name: paths.length == 1 ? paths[0].split("/").pop() : "Documents", folder: "/Users/me/Documents", left_out: paths.length > 2 ? 1 : 0 }; },
+  pack: ({ order }) => { window.packed = order; view.items.push({ ...item(view.items.length + 1, "file:///Users/me/Documents/" + order.name + ".zip", "pack", "active", 320 * MB, 140 * MB), speed: 160 * MB, files: 41, local: true }); listen({ payload: view }); return 1; },
   open: () => { throw "/Users/me/Downloads/opening-keynote-2026.mp4 was moved or deleted."; } };
 window.offer = async (url) => heard.offer({ payload: { ...(await calls.look({ url })), offer: 1 } });
 window.__TAURI__ = { core: { invoke: async (name, args) => structuredClone(await calls[name](args)) }, event: { listen: (name, f) => (heard[name] = f) } };

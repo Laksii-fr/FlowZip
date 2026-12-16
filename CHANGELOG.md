@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0
+
+- Videos from web pages: paste a page's address, such as YouTube's, and choose the quality, or only the
+  sound. FlowZip fetches yt-dlp, ffmpeg and Node.js for it once, checks them, and keeps them up to date.
+- The browser extension is new: your downloads in its button, every link of a page to choose from,
+  magnet links and .torrent files, a button on videos, and rules for what stays with the browser. It
+  needs this version of the app.
+- Settings, under Browsers, has "Add to Chrome" and the same for Edge, Brave, Opera and Vivaldi: the
+  extension comes with the app, which shows the three steps left to you and says when it works.
+- Create ZIP: choose files and folders, or drop them on the window, and FlowZip makes a ZIP of them.
+  Your files stay as they are.
+- A password encrypts the files with AES-256. FlowZip keeps it nowhere, and never makes the ZIP
+  without it. Windows' own folder view can't open such a ZIP; FlowZip, 7-Zip and WinRAR can.
+- Photos, videos and other files that are compressed already are only bundled, which is faster.
+
 ## 0.4.0
 
 - A new, compact window: a small row for each download with the unfinished ones first, a box to paste

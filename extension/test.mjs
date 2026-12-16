@@ -27,6 +27,10 @@ const server = createServer(async (req, res) => {
     res.setHeader("content-type", "application/octet-stream").setHeader("content-disposition", "attachment").setHeader("content-length", body.length);
     return res.end(body);
   }
+  if (pathname === "/page") return res.setHeader("content-type", "text/html").end(`<title>A page</title><body style="margin:0">
+    <a id="magnet" href="magnet:?xt=urn:btih:${"a".repeat(40)}&dn=x" style="position:absolute;left:10px;top:10px">magnet</a>
+    <a href="${zips}/gen/20K/one.mp3">One</a> <a href="${zips}/gen/21K/two.mp3">Two</a> <a href="${zips}/zip/files.zip#x">ZIP</a> <a href="/about">About</a> <a href="javascript:1">No</a>
+    <video style="position:absolute;left:100px;top:100px;width:400px;height:240px;background:#333"></video>`);
   res.writeHead(404).end();
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -43,7 +47,7 @@ ask(false);
 let app = spawn(program, { env, stdio: ["ignore", "ignore", "inherit"] });
 // It answers once it is up: until then, a download would start a second one.
 mkdirSync(join(data, "inbox"), { recursive: true });
-writeFileSync(join(data, "inbox/up.ask"), JSON.stringify({ url: "nowhere" }));
+writeFileSync(join(data, "inbox/up.ask"), JSON.stringify("list"));
 
 // The browser, told of the app as the app itself would.
 const hosts = join(profile, "NativeMessagingHosts");
@@ -114,6 +118,8 @@ try {
   const download = (url) => cdp("Target.createTarget", { url });
   const theirs = () => readdirSync(browserDownloads).filter((f) => !/\.(crdownload|tmp)$/.test(f) && !f.startsWith("."));
 
+  // Chromium's own builds call themselves Chrome.
+  ok(`it says which browser it is in (${await until("its first word", () => existsSync(join(data, "browsers")) && readdirSync(join(data, "browsers")).find((f) => f.endsWith(".seen")))})`);
   is("it reaches the app's program", (await run(back, "flowzip({ hello: true })")).ok, true);
 
   await download(`${zips}/zip/files.zip`);
@@ -145,6 +151,49 @@ try {
   is("only archives, when asked to", items().length, 2);
   await run(back, "ext.storage.local.set({ kinds: 'all' })");
 
+  const wanted = (item) => run(back, `wanted(${JSON.stringify({ url: "https://a.test/x.bin", totalBytes: 5e6, ...item })})`);
+  await run(back, "ext.storage.local.set({ kinds: 'archives', least: 10, sites: 'https://b.test/, *.c.test' })");
+  is("a .torrent is taken, however small; a small ZIP, other files and named sites are not", [
+    await wanted({ url: "https://a.test/x.torrent", totalBytes: 900 }), await wanted({ mime: "application/x-bittorrent", totalBytes: 900 }), await wanted({ url: "https://a.test/x.zip", totalBytes: 5e7 }),
+    await wanted({ url: "https://a.test/x.zip" }), await wanted({ totalBytes: 5e7 }), await wanted({ url: "https://b.test/x.zip", totalBytes: 5e7 }), await wanted({ url: "https://a.test/x.zip", totalBytes: 5e7, referrer: "https://www.c.test/" }), await wanted({ url: "https://notc.test/x.zip", totalBytes: 5e7 }),
+  ], [true, true, true, false, false, false, false, true]);
+  await run(back, "ext.storage.local.set({ kinds: 'all', least: 0, sites: '' })");
+
+  // Every link of a page, to choose from.
+  const page = await open(`${site}/page`);
+  await wait(600);
+  await run(back, `ext.tabs.query({}).then((t) => pickLinks(t.find((t) => t.url?.endsWith("/page"))))`);
+  const list = await attach((await until("the links' window", async () => (await targets()).find((t) => t.url.endsWith("/links.html")))).targetId);
+  await until("the links", () => run(list, "typeof all !== 'undefined' && all.length > 0"));
+  is("a page's links are listed, its files first", await run(list, "[all.length, shown().length, $('kind').value]"), [5, 4, "files"]);
+  await run(list, "$('kind').value = 'music'; $('kind').onchange(); $('all').click(); 1");
+  is("those chosen are counted", await run(list, "$('go').textContent"), "Download 2 files");
+  if (process.argv[3]) { await cdp("Emulation.setDeviceMetricsOverride", { width: 640, height: 520, deviceScaleFactor: 2, mobile: false }, list); writeFileSync(process.argv[3].replace(/\.png$/, "-links.png"), Buffer.from((await cdp("Page.captureScreenshot", {}, list)).data, "base64")); }
+  run(list, "$('go').click()").catch(() => {});
+  await until("both songs", () => ["one.mp3", "two.mp3"].every((n) => items().some((i) => i.name === n && i.status === "done")));
+  ok("and FlowZip downloads them all");
+
+  // On web pages. What would be shown in FlowZip's window is only noted here.
+  await run(back, "globalThis.really = flowzip; globalThis.said = []; flowzip = async (m) => (said.push(m), { ok: true }); ext.storage.local.set({ pages: true })");
+  await until("pages.js", () => run(back, "ext.scripting.getRegisteredContentScripts().then((s) => s.length === 1)"));
+  await cdp("Page.reload", {}, page);
+  await wait(900);
+  const mouse = async (type, x, y) => cdp("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 }, page);
+  const click = async (x, y) => { await mouse("mouseMoved", x, y); await mouse("mousePressed", x, y); await mouse("mouseReleased", x, y); };
+  await click(20, 18);
+  is("a magnet link that is clicked goes to FlowZip", (await until("the magnet", () => run(back, "said[0]"))).show.slice(0, 20), "magnet:?xt=urn:btih:");
+  // (Prevented: the browser would ask what to open it with, and take no more input meanwhile.)
+  await run(page, "addEventListener('click', (e) => e.preventDefault()); document.querySelector('#magnet').click(); 1");
+  await wait(300);
+  is("but not one a script clicks", await run(back, "said.length"), 1);
+  await mouse("mouseMoved", 300, 220);
+  const at = await until("the button", () => run(page, "(() => { const b = document.querySelector('flowzip-button')?.getBoundingClientRect(); return b?.width ? [b.x + b.width / 2, b.y + b.height / 2] : null; })()"));
+  await click(...at);
+  is("a video has a button that sends its page", (await until("the video", () => run(back, "said[1]"))), { show: `${site}/page` });
+  await run(back, "flowzip = really; ext.storage.local.set({ pages: false })");
+  await until("no pages.js", () => run(back, "ext.scripting.getRegisteredContentScripts().then((s) => s.length === 0)"));
+  ok("and it leaves the pages when it is turned off");
+
   // The app isn't running: it is started, and has it all the same.
   app.kill();
   await wait(1500);
@@ -166,8 +215,9 @@ try {
   await cdp("Page.reload", {}, popup);
   await wait(900);
   is("connected, it says so", await run(popup, "[$('state').textContent, $('missing').hidden, $('open').hidden]"), ["Connected", true, false]);
+  is("and lists what FlowZip has", await until("the list", () => run(popup, "[...document.querySelectorAll('#list b')].map((b) => b.textContent).slice(0, 2)")), ["zip64.zip", "two.mp3"]);
   if (process.argv[3]) {
-    await cdp("Emulation.setDeviceMetricsOverride", { width: 340, height: 420, deviceScaleFactor: 2, mobile: false }, popup);
+    await cdp("Emulation.setDeviceMetricsOverride", { width: 360, height: 470, deviceScaleFactor: 2, mobile: false }, popup);
     writeFileSync(process.argv[3], Buffer.from((await cdp("Page.captureScreenshot", {}, popup)).data, "base64"));
   }
   console.log("all passed");
