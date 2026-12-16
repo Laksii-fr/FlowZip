@@ -1,0 +1,34 @@
+.guide { padding-top: clamp(36px, 5vw, 64px); }
+.guide > * { max-width: 780px; }
+.crumb { margin-bottom: 26px; color: var(--text-3); font-size: 14px; }
+.guide h1 { font-size: clamp(42px, 6.4vw, 72px); line-height: 1; letter-spacing: -.04em; }
+.guide .lead { margin-top: 22px; }
+.guide section { margin-top: 60px; }
+.guide h2 { margin-bottom: 16px; font-size: 29px; letter-spacing: -.022em; }
+.guide section > p + p, .guide :is(ol, dl, .scroll) + p { margin-top: 14px; }
+.guide ol { display: grid; gap: 14px; counter-reset: step; }
+.guide ol li { position: relative; padding-left: 46px; counter-increment: step; }
+.guide ol li::before { content: counter(step); position: absolute; left: 0; top: -1px; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--green); color: var(--green); font: 600 13px var(--mono), monospace; }
+.guide dl { display: grid; gap: 18px; }
+.guide dl div { padding-top: 16px; border-top: 1px solid var(--line-soft); }
+.guide dt { font-size: 17px; font-weight: 600; }
+.guide dd { margin: 2px 0 0; }
+.guide .scroll { overflow-x: auto; border: 1px solid var(--line-soft); background: var(--panel); }
+.guide table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 15px; line-height: 1.45; }
+.guide :is(th, td) { padding: 12px 16px; text-align: left; vertical-align: top; }
+.guide tr + tr, .guide tbody { border-top: 1px solid var(--line-soft); }
+.guide thead th { color: var(--text); font: 600 16px var(--head), sans-serif; }
+.guide thead th:first-of-type { color: var(--green); }
+.guide tbody th { width: 34%; color: var(--text-3); font-weight: 400; }
+.guide td { color: var(--text); }
+.asked > div { padding: 18px 0; border-top: 1px solid var(--line-soft); }
+.asked h3 { margin-bottom: 5px; }
+.others ul { display: flex; flex-wrap: wrap; gap: 10px; }
+.others a { display: block; padding: 9px 14px; border: 1px solid var(--line); color: var(--text); font-size: 15px; text-decoration: none; }
+.others a:hover { background: var(--raised); }
+@media (max-width: 640px) {
+  .guide table { min-width: 0; font-size: 13.5px; }
+  .guide :is(th, td) { padding: 10px; overflow-wrap: break-word; }
+  .guide thead th { font-size: 14px; }
+  .guide tbody th { width: 36%; }
+}

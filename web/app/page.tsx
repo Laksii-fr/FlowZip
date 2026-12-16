@@ -3,8 +3,11 @@ import { APPS } from "./apps";
 import { Desk } from "./Desk";
 import { DownloadButton, DownloadNote } from "./DownloadButton";
 import { Icon, Mark } from "./icons";
+import { GUIDES } from "./guides";
 import { Race } from "./Race";
 import { latestRelease, REPO } from "./release";
+import { Foot } from "./Shell";
+import { Data, questions, SITE, software } from "./site";
 import { Swarm } from "./Swarm";
 import { FIRST_OPEN } from "./systems";
 
@@ -64,6 +67,7 @@ export default async function Page() {
       </header>
 
       <main id="top">
+        <Data of={{ "@graph": [software(version), { "@type": "WebSite", "@id": `${SITE}/#site`, url: SITE, name: "FlowZip", inLanguage: "en" }, questions(QUESTIONS)] }} />
         <section className="hero">
           <div className="wrap">
             <h1>The first app for a new PC.</h1>
@@ -114,6 +118,14 @@ export default async function Page() {
           <dl className="abilities">{ALSO.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
         </section>
 
+        <section className="wrap section">
+          <div className="say">
+            <h2>Looking for something?</h2>
+            <p>Short guides for what people come here with, and honest comparisons with the programs they know.</p>
+          </div>
+          <ul className="guides">{GUIDES.map((g) => <li key={g.slug}><Link href={`/${g.slug}`}><h3>{g.name}</h3><p>{g.lead}</p></Link></li>)}</ul>
+        </section>
+
         <section className="wrap section questions" id="questions">
           <h2>Questions</h2>
           <div>{QUESTIONS.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div>
@@ -147,19 +159,7 @@ export default async function Page() {
         </section>
       </main>
 
-      <footer>
-        <div className="wrap">
-          <a className="brand" href="#top"><Mark />FlowZip</a>
-          <p>Free software under the GNU GPL 3, without any warranty. Product names and logos belong to their owners, who don’t make or endorse FlowZip.</p>
-          <nav aria-label="More">
-            <a href={`${REPO}/releases`}>Releases</a>
-            <a href={`${REPO}/issues`}>Report a problem</a>
-            <a href={`${REPO}/blob/master/extension/README.md`}>Browser extension</a>
-            <Link href="/privacy">Privacy</Link>
-            <a href={`${REPO}/blob/master/ATTRIBUTION.md`}>Credits</a>
-          </nav>
-        </div>
-      </footer>
+      <Foot />
       <DownloadNote />
     </>
   );
