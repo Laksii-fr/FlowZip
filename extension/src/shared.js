@@ -19,6 +19,13 @@ const DEFAULTS = {
 const settings = () => ext.storage.local.get(DEFAULTS);
 const may = (what) => ext.permissions.contains(what).catch(() => false);
 
+/** The browser's name, as `extension.rs` in the app has it. */
+const BROWSER = (() => {
+  const agent = navigator.userAgent;
+  if (navigator.brave) return "brave";
+  return [["Edg/", "edge"], ["OPR/", "opera"], ["Vivaldi/", "vivaldi"], ["Firefox/", "firefox"]].find(([s]) => agent.includes(s))?.[1] ?? "chrome";
+})();
+
 /** Ask FlowZip. Never fails: `why` says what went wrong, "missing" when it isn't installed. */
 async function flowzip(message) {
   try {

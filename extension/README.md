@@ -30,10 +30,12 @@ Only download videos that are yours or that you are allowed to save.
 
 It isn't in the browsers' stores yet. Until it is:
 
-**Chrome, Edge, Brave and others:** download `flowzip-extension-unpacked` from the
-[latest release](https://github.com/Laksii-fr/FlowZip/releases/latest) and unzip it. Open
-`chrome://extensions` (`edge://extensions` in Edge), turn on **Developer mode**, choose **Load
-unpacked** and pick the folder. Keep the folder where it is.
+**Chrome, Edge, Brave, Opera and Vivaldi:** in FlowZip, open **Settings → Browsers** and press **Add to
+Chrome**, or your browser's. The extension comes with the app, in a folder that FlowZip keeps up to
+date; it shows the three steps that only you can do. By hand, for other Chromium browsers: the folder
+is in `flowzip-extension-unpacked` from the
+[latest release](https://github.com/Laksii-fr/FlowZip/releases/latest). Open the browser's extensions
+page, turn on **Developer mode**, choose **Load unpacked** and pick it.
 
 **Firefox** only keeps extensions signed by Mozilla. To try it until you close Firefox, open
 `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick

@@ -53,7 +53,7 @@ function row(i) {
 
 /** What FlowZip is doing. "asleep": it is installed and doesn't run. */
 async function refresh() {
-  const got = await flowzip({ list: true });
+  const got = await flowzip({ list: true, browser: BROWSER });
   const there = got.ok || got.why === "asleep";
   $("state").textContent = got.ok ? "Connected" : there ? "Ready" : "App not found";
   $("state").className = there ? "good" : "bad";

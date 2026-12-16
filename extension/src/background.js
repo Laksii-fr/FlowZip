@@ -89,7 +89,12 @@ if (ext.downloads?.onDeterminingFilename) {
 
 // ---- The right-click menu: in Safari, which has no downloads to listen to, the way in
 
+// FlowZip waits for this while it shows how to add the extension.
+const hello = () => flowzip({ hello: true, browser: BROWSER });
+ext.runtime.onStartup?.addListener(hello);
+
 ext.runtime.onInstalled.addListener(async () => {
+  hello();
   await ext.contextMenus.removeAll();
   ext.contextMenus.create({ id: "link", title: "Download with FlowZip", contexts: ["link"] });
   ext.contextMenus.create({ id: "media", title: "Download with FlowZip", contexts: ["image", "video", "audio"] });

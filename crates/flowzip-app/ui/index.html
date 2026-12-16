@@ -67,6 +67,7 @@
       <p>ZIPs are extracted while they download, so the archive never takes up space. RAR and 7z files are extracted right after.</p>
       <p>For torrents, paste a magnet link or drop a .torrent file here.</p>
       <p>Archives you already have open here too: <button class="link" id="open-file">open one</button>, or drop it on this window. Drop any other files to <button class="link" id="make-zip">make a ZIP</button> of them.</p>
+      <p>To send your browser's downloads here by themselves, <button class="link" id="welcome-extend">add FlowZip to it</button>.</p>
     </section>
     <p class="nothing" id="nothing" hidden>No downloads match. <button class="link" id="clear">Show all</button></p>
   </main>
@@ -170,6 +171,31 @@
       <p class="error" id="pack-error" role="alert" hidden></p>
     </div>
     <footer><p class="mono" id="pack-need"></p><button class="button blue" id="pack-start">Create ZIP</button></footer>
+  </form>
+</dialog>
+
+<dialog id="extend" class="sheet" aria-labelledby="extend-title">
+  <form method="dialog">
+    <header><h2 id="extend-title"></h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
+    <div class="scroll">
+      <p class="note" id="extend-why"></p>
+      <ol class="how">
+        <li>
+          <div><b id="extend-open-text"></b><p>Paste the copied address into its address bar, and press Enter.</p></div>
+          <button type="button" class="button blue" id="extend-open"></button>
+        </li>
+        <li>
+          <div><b>Turn on Developer mode</b><p id="extend-where"></p></div>
+          <span class="shown" aria-hidden="true">Developer mode<i></i></span>
+        </li>
+        <li>
+          <div><b>Click Load unpacked, and choose FlowZip's folder</b><p id="extend-paste"></p></div>
+          <button type="button" class="button" id="extend-copy">Copy location</button>
+        </li>
+      </ol>
+      <p class="note">Can't find it? <button type="button" class="link" id="extend-show">Show the folder</button> and drag it onto the extensions page.</p>
+    </div>
+    <footer><p id="extend-state" role="status"></p><button type="button" class="button" id="extend-done">Close</button></footer>
   </form>
 </dialog>
 
