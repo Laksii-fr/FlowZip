@@ -5,6 +5,7 @@ import { DownloadButton, DownloadNote } from "./DownloadButton";
 import { Icon, Mark } from "./icons";
 import { GUIDES } from "./guides";
 import { Race } from "./Race";
+import { Quotes } from "./Quotes";
 import { latestRelease, REPO } from "./release";
 import { Foot } from "./Shell";
 import { Data, questions, SITE, software } from "./site";
@@ -140,11 +141,7 @@ export default async function Page() {
                 <Write />
               </div>
             </div>
-            {said.length > 0 && (
-              <ul className="quotes">
-                {said.map((t) => <li key={t.id} className={presenting ? "sample" : undefined}><blockquote>{t.message}</blockquote><p><b>{t.name}</b>{t.about && <span>{t.about}</span>}</p></li>)}
-              </ul>
-            )}
+            {said.length > 0 && <Quotes said={said} sample={presenting} />}
           </section>
         )}
 
