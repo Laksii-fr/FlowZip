@@ -210,6 +210,8 @@ details p { padding: 0 40px 22px 0; max-width: 68ch; }
 .quotes p { margin-top: 16px; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
 .quotes b { display: block; color: var(--text); font-weight: 600; }
 .quotes span { color: var(--text-3); }
+.quotes .sample b { display: inline-block; margin-bottom: 4px; padding: 1px 7px; border: 1px solid var(--line); color: var(--text-2); font: 600 12px var(--mono), monospace; }
+.quotes .sample span { display: block; }
 .write { width: min(560px, calc(100vw - 32px)); margin: auto; padding: 0; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
 .write::backdrop { background: #000000b3; }
 .write :is(form, .thanks) { display: grid; gap: 18px; padding: 26px; }
