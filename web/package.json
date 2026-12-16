@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "present": "PRESENT=1 next build && PRESENT=1 next start -p 3111"
   },
   "dependencies": {
     "next": "16.5.2",

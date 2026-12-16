@@ -1,5 +1,9 @@
 import "server-only";
 import postgres from "postgres";
+import { SAMPLES } from "./samples";
+
+/** For a presentation on one's own computer, never where the website really is. */
+export const presenting = process.env.PRESENT === "1" && !process.env.VERCEL;
 
 /** Any Postgres. Without one the website has no such section. */
 const { DATABASE_URL } = process.env;
@@ -29,10 +33,11 @@ const table = (db: postgres.Sql) =>
 
 /** Those to show, the newest first. None: there is nowhere to keep them, or it can't be asked. */
 export async function testimonials(): Promise<Testimonial[] | null> {
+  if (presenting) return SAMPLES.map(([about, message], id) => ({ id, name: "Sample", about, message }));
   if (!sql) return null;
   try {
     await table(sql);
-    return await sql<Testimonial[]>`select id, name, about, message from testimonials where approved order by created_at desc limit 12`;
+    return await sql<Testimonial[]>`select id, name, about, message from testimonials where approved order by created_at desc, id limit 60`;
   } catch (e) {
     console.error("No testimonials to show:", e);
     return null;

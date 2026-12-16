@@ -9,7 +9,7 @@ import { latestRelease, REPO } from "./release";
 import { Foot } from "./Shell";
 import { Data, questions, SITE, software } from "./site";
 import { Swarm } from "./Swarm";
-import { testimonials } from "./testimonials";
+import { presenting, testimonials } from "./testimonials";
 import { Write } from "./Write";
 import { FIRST_OPEN } from "./systems";
 
@@ -136,13 +136,13 @@ export default async function Page() {
             <div className="say">
               <h2>What people say</h2>
               <div>
-                <p>{said.length ? "From people who use FlowZip, in their own words." : "Nobody has written anything yet. If you use FlowZip, yours can be the first."}</p>
+                <p>{presenting ? "Sample testimonials for a presentation. They were not written by users." : said.length ? "What people told us about FlowZip, in their own words." : "Nobody has written anything yet. If you use FlowZip, yours can be the first."}</p>
                 <Write />
               </div>
             </div>
             {said.length > 0 && (
               <ul className="quotes">
-                {said.map((t) => <li key={t.id}><blockquote>{t.message}</blockquote><p><b>{t.name}</b>{t.about && <span>{t.about}</span>}</p></li>)}
+                {said.map((t) => <li key={t.id} className={presenting ? "sample" : undefined}><blockquote>{t.message}</blockquote><p><b>{t.name}</b>{t.about && <span>{t.about}</span>}</p></li>)}
               </ul>
             )}
           </section>
