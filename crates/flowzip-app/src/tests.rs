@@ -44,6 +44,7 @@ fn order(s: &LabServer, path: &str, name: &str, kind: Kind) -> Order {
         folder: None,
         picked: None,
         offer: None,
+        torrent: None,
     }
 }
 
@@ -323,4 +324,218 @@ async fn the_browsers_sign_in_goes_with_its_download() {
     // The cookie is nowhere on the disk.
     let kept = std::fs::read_to_string(tmp.path().join("data/downloads.json")).unwrap();
     assert!(!kept.contains("session=1") && kept.contains("mine.bin"));
+}
+
+/// Someone who has a torrent: its session, its .torrent file and what is in it.
+struct Seeder {
+    session: mdm_torrent::Torrents,
+    torrent: Vec<u8>,
+    at: std::net::SocketAddr,
+    files: Vec<(&'static str, Vec<u8>)>,
+}
+
+async fn seeder(dir: &Path, name: &str, files: Vec<(&'static str, Vec<u8>)>) -> Seeder {
+    use mdm_torrent::{Config, Phase, Torrents, librqbit};
+    let data = dir.join(name);
+    for (file, bytes) in &files {
+        let path = data.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+    let spawner = librqbit::spawn_utils::BlockingSpawner::new(2);
+    let options = librqbit::CreateTorrentOptions {
+        name: Some(name),
+        trackers: vec![],
+        piece_length: Some(64 << 10),
+    };
+    let made = librqbit::create_torrent(&data, options, &spawner)
+        .await
+        .unwrap();
+    let torrent = made.as_bytes().unwrap().to_vec();
+    let session = Torrents::start(Config {
+        offline: true,
+        dht: false,
+        lsd: false,
+        upnp: false,
+        require_authorization: false,
+        ..Config::new(dir.join("seeder"))
+    })
+    .await
+    .unwrap();
+    let hash = session
+        .add(&torrent, &data, None, vec![], false)
+        .await
+        .unwrap();
+    while session.stats(&hash).unwrap().phase != Phase::Finished {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let port = session.listen_addr().unwrap().port();
+    Seeder {
+        session,
+        torrent,
+        at: ([127, 0, 0, 1], port).into(),
+        files,
+    }
+}
+
+/// [`open`], with torrents from `at` alone.
+fn open_lab(dir: &Path, at: std::net::SocketAddr) -> Arc<Manager> {
+    let rt = tokio::runtime::Handle::current();
+    let mut m = Manager::open(&dir.join("data"), dir.join("saved"), rt).unwrap();
+    let mut swarm = crate::torrents::Swarm::new(&dir.join("data"));
+    swarm.lab = Some(vec![at]);
+    m.swarm = Arc::new(swarm);
+    Arc::new(m)
+}
+
+fn bytes(seed: u64, len: usize) -> Vec<u8> {
+    let mut all = vec![0; len];
+    mdm_labserver::content::fill(seed, 0, &mut all);
+    all
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_torrent_is_looked_into_downloaded_and_shared() {
+    let tmp = tempfile::tempdir().unwrap();
+    let files = vec![
+        ("readme.txt", b"hello".to_vec()),
+        ("film/part one.mkv", bytes(1, 3 << 20)),
+        ("film/extra.bin", bytes(2, 1 << 20)),
+    ];
+    let seeder = seeder(tmp.path(), "Two Films", files).await;
+    let m = open_lab(tmp.path(), seeder.at);
+    let saved = tmp.path().join("saved");
+    // Somebody's files of that name are there already.
+    std::fs::create_dir_all(saved.join("Video/Two Films")).unwrap();
+    std::fs::write(saved.join("Video/Two Films/readme.txt"), "mine").unwrap();
+
+    // From its magnet link: the file list comes from the others.
+    let magnet = mdm_torrent::magnet_link(&seeder.torrent).unwrap();
+    let look = m.look(&magnet).await.unwrap();
+    assert_eq!(
+        (look.name.as_str(), look.category.as_str()),
+        ("Two Films", "video")
+    );
+    assert_eq!(look.files.as_ref().unwrap().len(), 3);
+    let mut settings = m.settings();
+    settings.share_ratio = -1.0;
+    m.set(settings).unwrap();
+    let id = m.add(m.usual(&look)).unwrap();
+    assert!(m.add(m.usual(&look)).is_err(), "twice");
+
+    // All there, it goes on giving until it is told to stop, and counts as finished then.
+    let now = until(&m, |i| i[0]["sharing"] == true).await;
+    let ours = saved.join("Video/Two Films (1)");
+    assert_eq!(now[0]["path"], ours.to_str().unwrap());
+    assert_eq!(now[0]["downloaded"], now[0]["size"]);
+    assert!(!m.tick().running, "sharing keeps nothing waiting");
+    for (name, want) in &seeder.files {
+        assert!(std::fs::read(ours.join(name)).unwrap() == *want, "{name}");
+    }
+    assert_eq!(
+        std::fs::read(saved.join("Video/Two Films/readme.txt")).unwrap(),
+        b"mine"
+    );
+    m.pause(id);
+    let now = until(&m, |i| i[0]["status"] == "done").await;
+    assert_eq!(now[0]["sharing"], false);
+    m.remove(id, false).await.unwrap();
+    assert!(ours.join("readme.txt").exists());
+    assert!(
+        !tmp.path()
+            .join("data/torrents")
+            .join(format!("{}.torrent", look.torrent.unwrap()))
+            .exists()
+    );
+    seeder.session.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn some_of_a_torrent_paused_and_gone_on_with_after_a_restart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let files = vec![("a.bin", bytes(1, 6 << 20)), ("b.bin", bytes(2, 6 << 20))];
+    let seeder = seeder(tmp.path(), "pair", files).await;
+    seeder.session.set_upload_limit(Some(2 << 20));
+    let file = tmp.path().join("pair.torrent");
+    std::fs::write(&file, &seeder.torrent).unwrap();
+    let m = open_lab(tmp.path(), seeder.at);
+    let look = m.look(file.to_str().unwrap()).await.unwrap();
+    let mut order = m.usual(&look);
+    order.picked = Some(vec!["b.bin".into()]);
+    order.size = Some(6 << 20);
+    let id = m.add(order).unwrap();
+    until(&m, |i| i[0]["downloaded"].as_u64().unwrap() > 1 << 20).await;
+    m.pause(id);
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    let now = until(&m, |i| i[0]["status"] == "paused").await;
+    let got = now[0]["downloaded"].as_u64().unwrap();
+    assert!(got < 6 << 20, "all there already");
+    // Another run: paused it stays, then it goes on with what is there.
+    let old = m.clone();
+    tokio::task::spawn_blocking(move || old.close())
+        .await
+        .unwrap();
+    drop(m);
+    let m = open_lab(tmp.path(), seeder.at);
+    m.tick();
+    assert_eq!(items(&m)[0]["status"], "paused");
+    seeder.session.set_upload_limit(None);
+    m.resume(id);
+    let now = until(&m, |i| i[0]["status"] == "done").await;
+    assert_eq!(now[0]["size"], 6 << 20);
+    let dir = std::path::PathBuf::from(now[0]["path"].as_str().unwrap());
+    assert!(std::fs::read(dir.join("b.bin")).unwrap() == seeder.files[1].1);
+    // Sharing is off as it comes: the session has nothing of it any more.
+    assert!(!m.swarm.outdated(&m.settings()));
+
+    // An unfinished one leaves nothing when it is taken off the list.
+    m.remove(id, false).await.unwrap();
+    seeder.session.set_upload_limit(Some(512 << 10));
+    let look = m.look(file.to_str().unwrap()).await.unwrap();
+    let id = m.add(m.usual(&look)).unwrap();
+    let now = until(&m, |i| i[0]["downloaded"].as_u64().unwrap() > 100_000).await;
+    let dir = std::path::PathBuf::from(now[0]["path"].as_str().unwrap());
+    assert!(dir.exists());
+    m.remove(id, false).await.unwrap();
+    assert!(!dir.exists());
+    seeder.session.stop().await;
+}
+
+/// Over the internet, from its own torrent: run by hand, as it needs others who share it.
+///   cargo test -p flowzip-app -- --ignored --nocapture a_real_torrent
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore]
+async fn a_real_torrent() {
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    // The router is left alone.
+    let mut settings = m.settings();
+    settings.torrent_listen = false;
+    m.set(settings).unwrap();
+    let url = std::env::var("FLOWZIP_TORRENT").expect("a .torrent's address or a magnet link");
+    let began = Instant::now();
+    let look = m.look(&url).await.unwrap();
+    println!(
+        "{} {:?} after {:.1?}",
+        look.name,
+        look.size,
+        began.elapsed()
+    );
+    m.add(m.usual(&look)).unwrap();
+    let mut most = 0;
+    while began.elapsed() < Duration::from_secs(60) {
+        m.tick();
+        let i = &items(&m)[0];
+        most = most.max(i["downloaded"].as_u64().unwrap());
+        println!(
+            "{} {} B, {} B/s, {} peers {}",
+            i["status"], i["downloaded"], i["speed"], i["connections"], i["error"]
+        );
+        if most > 30 << 20 || i["status"] == "done" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+    m.remove(1, false).await.unwrap();
+    assert!(most > 1 << 20);
 }

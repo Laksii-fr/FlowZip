@@ -110,6 +110,14 @@ pub struct Settings {
     pub confirm_remove: bool,
     /// Show what the browser hands over before it is downloaded: where to, which files.
     pub ask_browser: bool,
+    // Torrents
+    /// Go on giving a torrent to others until this many times its size went out; below 0: until
+    /// told to stop. 0: no longer than it takes to download.
+    pub share_ratio: f64,
+    /// KB/s given to others, for all torrents together; 0: no limit.
+    pub upload_limit: u64,
+    /// Let others connect first, asking the router to let them through.
+    pub torrent_listen: bool,
     // Network
     pub connections: u32,
     pub sites: Vec<SiteRule>,
@@ -153,6 +161,9 @@ impl Default for Settings {
             ignore_mtime: false,
             confirm_remove: true,
             ask_browser: true,
+            share_ratio: 0.0,
+            upload_limit: 0,
+            torrent_listen: true,
             connections: 8,
             sites: Vec::new(),
             limit: 0,
@@ -217,6 +228,9 @@ impl Settings {
         self.connections = self.connections.clamp(1, 32);
         self.at_once = self.at_once.clamp(1, 20);
         self.retries = self.retries.min(50);
+        if !self.share_ratio.is_finite() {
+            self.share_ratio = 0.0;
+        }
         for rule in &mut self.sites {
             rule.site = site_of(&rule.site)?;
             rule.connections = rule.connections.clamp(1, 32);

@@ -7,10 +7,11 @@ mod mark;
 mod settings;
 #[cfg(test)]
 mod tests;
+mod torrents;
 
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use browser::{Ask, Inbox};
@@ -158,6 +159,51 @@ fn extension_page() -> Said<()> {
     tauri_plugin_opener::open_url(PAGE, None::<&str>).map_err(said)
 }
 
+/// A .torrent file of the user's choice.
+#[tauri::command]
+async fn choose_torrent(app: AppHandle) -> Option<PathBuf> {
+    let files = app.dialog().file().add_filter("Torrents", &["torrent"]);
+    files.blocking_pick_file()?.into_path().ok()
+}
+
+/// Where Windows has the user choose what opens magnet links.
+#[tauri::command]
+fn default_apps() -> Said<()> {
+    tauri_plugin_opener::open_url("ms-settings:defaultapps", None::<&str>).map_err(said)
+}
+
+/// Magnet links and .torrent files the system had FlowZip open, until the window is there to show
+/// them. None is downloaded before the user says so.
+#[derive(Default)]
+struct Opened(Mutex<Vec<String>>);
+
+/// Keep those of `args` that are torrents, as the window wants them: a magnet link or a path.
+fn opened(app: &AppHandle, args: impl IntoIterator<Item = String>, cwd: &Path) {
+    let found = args.into_iter().filter_map(|arg| torrent_in(&arg, cwd));
+    let state = app.state::<Opened>();
+    state
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .extend(found);
+}
+
+fn torrent_in(arg: &str, cwd: &Path) -> Option<String> {
+    let magnet = arg
+        .get(..8)
+        .is_some_and(|a| a.eq_ignore_ascii_case("magnet:?"));
+    if magnet {
+        return Some(arg.to_owned());
+    }
+    let url = arg.starts_with("file:").then(|| arg.parse::<url::Url>());
+    let path = match url {
+        Some(url) => url.ok()?.to_file_path().ok()?,
+        None => cwd.join(arg),
+    };
+    let named = path.extension()?.eq_ignore_ascii_case("torrent");
+    (named && path.is_file()).then(|| path.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 async fn choose_folder(app: AppHandle) -> Option<PathBuf> {
     app.dialog().file().blocking_pick_folder()?.into_path().ok()
@@ -194,11 +240,14 @@ fn main() {
     let real = std::env::var_os("FLOWZIP_DATA").is_none();
     let mut builder = tauri::Builder::default();
     if real {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            opened(app, args.into_iter().skip(1), Path::new(&cwd));
             show_window(app);
         }));
     }
     let app = builder
+        // Before the setup: a Mac may say what to open first.
+        .manage(Opened::default())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
@@ -222,6 +271,8 @@ fn main() {
             }
             app.manage(manager.clone());
             app.manage(Ready::default());
+            let here = std::env::current_dir().unwrap_or_default();
+            opened(app.handle(), std::env::args().skip(1), &here);
             let open = MenuItem::with_id(app, "open", "Open FlowZip", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let mut tray = TrayIconBuilder::with_id(TRAY)
@@ -247,6 +298,12 @@ fn main() {
                             let (app, manager) = (app.clone(), manager.clone());
                             let work = hand_over(app, manager, inbox.clone(), id, ask);
                             tauri::async_runtime::spawn(work);
+                        }
+                        let state = app.state::<Opened>();
+                        let torrents =
+                            std::mem::take(&mut *state.0.lock().unwrap_or_else(|e| e.into_inner()));
+                        for torrent in torrents {
+                            let _ = app.emit("torrent", torrent);
                         }
                     }
                     let tick = manager.tick();
@@ -276,7 +333,9 @@ fn main() {
             defaults,
             extension_page,
             open,
-            choose_folder
+            choose_folder,
+            choose_torrent,
+            default_apps
         ])
         .build(tauri::generate_context!())
         .expect("FlowZip can't start");
@@ -293,7 +352,37 @@ fn main() {
         }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => show_window(app),
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => {
+            opened(app, urls.into_iter().map(String::from), Path::new("/"));
+            // Not there yet while FlowZip starts.
+            show_window(app);
+        }
         RunEvent::Exit => app.state::<Arc<Manager>>().close(),
         _ => {}
     });
+}
+
+#[cfg(test)]
+#[test]
+fn only_torrents_are_opened() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("a film.TORRENT");
+    std::fs::write(&file, "").unwrap();
+    let path = file.to_string_lossy().into_owned();
+    let url = url::Url::from_file_path(&file).unwrap().to_string();
+    let open = |arg: &str| torrent_in(arg, tmp.path());
+    assert_eq!(open("MAGNET:?xt=x").as_deref(), Some("MAGNET:?xt=x"));
+    for arg in [path.as_str(), url.as_str(), "a film.TORRENT"] {
+        assert_eq!(open(arg).as_deref(), Some(path.as_str()), "{arg}");
+    }
+    for arg in [
+        "--hidden",
+        "gone.torrent",
+        "https://a.test/b.torrent",
+        "é",
+        "",
+    ] {
+        assert_eq!(open(arg), None, "{arg}");
+    }
 }

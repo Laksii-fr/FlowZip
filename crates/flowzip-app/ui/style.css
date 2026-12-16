@@ -226,6 +226,8 @@ main { flex: 1; min-width: 0; padding: 20px 20px 32px 8px; overflow-y: auto; scr
 .note { color: var(--text-2); font-size: 13px; }
 .credit { margin-top: auto; padding-top: 16px; border-top: 1px dashed var(--line); font-size: 12.5px; color: var(--text-3); }
 .credit b { color: var(--text-2); font-weight: 500; }
+#open-torrent { align-self: flex-start; margin-top: -8px; font-size: 13px; }
+.field input:read-only { color: var(--text-2); background: none; }
 .looking { display: flex; align-items: center; gap: 5px; color: var(--text-2); }
 .looking span { margin-right: 6px; }
 .looking i { width: 8px; height: 8px; background: var(--blue); animation: blink 1s steps(2, jump-none) infinite; }

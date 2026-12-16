@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+- Torrents: paste a magnet link, or open or drop a .torrent file. Look inside first and take only
+  the files you want, pause, and go on after a restart.
+- FlowZip stops sharing a torrent once it is finished, unless you choose to share on in Settings.
+- Through a SOCKS5 proxy, everything about a torrent goes through it. With any other proxy torrents
+  don't start, rather than go around it.
+- macOS and Linux can open magnet links and .torrent files with FlowZip. On Windows, choose it for
+  them in Settings, under Torrents.
+
 ## 0.3.0
 
 - A [browser extension](https://github.com/Laksii-fr/FlowZip/blob/master/extension/README.md) for

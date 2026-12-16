@@ -12,6 +12,7 @@ version 3 or later. It was taken from MDM's commit
   connections at once, also from servers without range support (`src/remotezip.rs`,
   `src/remotezip/`); temporary files have another suffix.
 - `crates/extract`: MDM's archive writer, with functions to put folders and to clean up added.
+- `crates/torrent`: MDM's torrent engine. It introduces itself to others as FlowZip.
 - `crates/labserver`: MDM's test server, as it was.
 - MDM's interface and everything else not listed here was removed. `crates/flowzip` and
   `crates/flowzip-app` are new.
@@ -29,6 +30,7 @@ FlowZip is not made or endorsed by MDM's authors: please report its problems
 | [Lucide](https://lucide.dev) icons | Lucide Icons and Contributors | ISC |
 | [Tauri](https://tauri.app) | The Tauri Programme within the Commons Conservancy | MIT or Apache-2.0 |
 
+| [librqbit](https://github.com/ikatson/rqbit), for torrents, with MDM's changes | Igor Katson and contributors | Apache-2.0 |
 | [HatchZip](https://github.com/xevrion/hatchzip)'s engine, for 7z | its authors | MIT or Apache-2.0 |
 | [rar-reader](https://github.com/centrevilletech/rar-reader), for RAR: a port of [libarchive](https://libarchive.org)'s readers | Josh Lambert; Tim Kientzle, Andres Mejia, Grzegorz Antoniak and libarchive's contributors | BSD 2-Clause, below |
 
@@ -66,6 +68,25 @@ FlowZip is not made or endorsed by MDM's authors: please report its problems
 > THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 > (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 > THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## Torrents (mdm-torrent)
+
+Torrents run on [librqbit](https://github.com/ikatson/rqbit) by Igor Katson and its
+contributors (Apache-2.0), built from MDM's copy of it,
+[anefzaoui/rqbit](https://github.com/anefzaoui/rqbit), which adds MDM's own changes and these
+fixes taken from upstream ahead of its next release, each under Apache-2.0 by its author:
+
+| Author | Change (ikatson/rqbit pull request) |
+|---|---|
+| Damián Búho | the peers-seen metric's name (#717) |
+| uzinag (qnfm) | torrent ids handed out one at a time, so torrents added together are all added (#711); UTF-8 name fields, `name.utf-8` and `path.utf-8` (#765) |
+| zerx-lab | the fake-peer test harness; a HAVE for every finished piece (#719); one tracker's failure kept to that tracker (#723); a dropped session not kept alive by a silent peer (#752); a pause late in the first check kept (#721); a start during that check keeps its peers (#746) |
+| Lucas Clemente Vella | local peer discovery with a torrent registered twice (#713) |
+| Poonnawit | HTTP trackers asked at their `interval` (#731) |
+| MemoDo-En | the UDP tracker socket falls back to IPv4 without IPv6 (#707) |
+| Jake Huneau | the piece map saved on pause (#754) |
+| Martin Bruse | a file's progress counted with its piece, past an empty file (#656) |
+| Adam Greenwell | a read-only file handle on a Windows sharing violation (#645) |
 
 ## Libraries
 

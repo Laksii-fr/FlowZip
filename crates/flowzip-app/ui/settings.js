@@ -39,6 +39,13 @@ const SECTIONS = [
     { key: "dns", is: "select", options: [["system", "The system's DNS"], ["cloudflare", "Cloudflare"], ["google", "Google"], ["quad9", "Quad9"], ["adguard", "AdGuard"], ["nextdns", "NextDNS"]], name: "DNS", hint: "Who looks up servers' addresses. The others are asked over an encrypted connection." },
     { key: "agent", is: "text", place: "Automatic", name: "User-Agent", hint: "How FlowZip introduces itself to servers. Leave it empty unless a site needs another." },
   ]],
+  ["Torrents", [
+    { key: "share_ratio", is: "select", numeric: true, options: [["0", "Stop when finished"], ["1", "As much as I downloaded"], ["2", "Twice as much"], ["-1", "Until I stop it"]], name: "Share finished torrents", hint: "Torrents work because people who have the files pass them on. While one downloads, its finished pieces are always shared." },
+    { key: "upload_limit", is: "number", min: 0, max: 100000000, unit: "KB/s", name: "Upload limit", hint: "For all torrents together. 0: no limit. Changes at once." },
+    { key: "torrent_listen", name: "Let others connect to me", hint: "Asks your router to open a port. Off: torrents still work, often slower." },
+    { is: "fact", name: "Others can see you", hint: "Everyone sharing a torrent can see your IP address. A SOCKS5 proxy under Network hides it; with any other kind of proxy, torrents won't start." },
+    { is: "default_apps", when: () => navigator.userAgent.includes("Windows"), name: "Open magnet links with FlowZip", hint: "Windows asks you to choose: find FlowZip in the list, and pick it for magnet links and .torrent files." },
+  ]],
   ["App", [
     { key: "notify", name: "Notify me when a download ends" },
     { key: "keep_awake", name: "Keep the computer awake while downloading" },
@@ -132,10 +139,12 @@ export function settingsPage({ root, nav, get, call, short }) {
     number: (r, s) => make("span", { className: "with-unit" }, number(s[r.key], r.min, r.max, r.name, keep(r.key, whole)), r.unit ? make("span", { className: "mono", textContent: r.unit }) : null),
     text: (r, s) => make("input", { type: "text", className: "mono", value: s[r.key], placeholder: r.place, spellcheck: false, "aria-label": r.name, onchange: keep(r.key, (el) => el.value) }),
     select: (r, s) => {
-      const select = make("select", { "aria-label": r.name, onchange: keep(r.key, (el) => el.value) }, ...r.options.map(([value, text]) => make("option", { value, textContent: text })));
+      const select = make("select", { "aria-label": r.name, onchange: keep(r.key, (el) => (r.numeric ? Number(el.value) : el.value)) }, ...r.options.map(([value, text]) => make("option", { value, textContent: text })));
       select.value = s[r.key];
       return make("label", { className: "select" }, select, icon("chevron-down"));
     },
+    fact: () => "",
+    default_apps: () => make("button", { className: "button", textContent: "Choose in Windows", onclick: () => call("default_apps") }),
     browsers: () => make("button", { className: "button", textContent: "How to get it", onclick: () => call("extension_page") }),
     reset: () => asking
       ? make("span", { className: "pair" },

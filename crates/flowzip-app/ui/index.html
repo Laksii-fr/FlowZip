@@ -64,7 +64,7 @@
     <div id="downloads" class="downloads"></div>
     <section class="welcome" id="welcome" hidden>
       <h1>Skip the <em>zip.</em></h1>
-      <p>Paste a link to a ZIP and FlowZip extracts it while it downloads. The archive never takes up space on your disk, and the files are ready the moment it finishes. RAR and 7z files are extracted as soon as they are there.</p>
+      <p>Paste a link to a ZIP and FlowZip extracts it while it downloads. The archive never takes up space on your disk, and the files are ready the moment it finishes. RAR and 7z files are extracted as soon as they are there. Torrents work too: paste a magnet link or drop a .torrent file here.</p>
       <button class="button blue large" id="welcome-add"><svg class="icon"><use href="icons.svg#plus"/></svg>Add a link</button>
       <p class="mono hint">or paste one anywhere in this window</p>
     </section>
@@ -77,12 +77,13 @@
     <header><h2 id="add-title">Add a link</h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
     <div class="scroll">
       <label class="field">Address
-        <input id="url" class="mono" type="text" inputmode="url" placeholder="https://" autocomplete="off" spellcheck="false" required>
+        <input id="url" class="mono" type="text" inputmode="url" placeholder="https:// or magnet:" autocomplete="off" spellcheck="false" required>
       </label>
+      <button type="button" class="link" id="open-torrent">Open a .torrent file</button>
       <p class="error" id="add-error" role="alert" hidden></p>
       <div class="looking" id="looking" hidden aria-live="polite"><span>Checking the link</span><i></i><i></i><i></i></div>
       <div id="found" hidden>
-        <p class="note again" id="again" hidden>This link is already in your list. Adding it again downloads a second copy.</p>
+        <p class="note again" id="again" hidden></p>
         <label class="field">Save as
           <span class="named"><input id="found-name" type="text" autocomplete="off" spellcheck="false" required><span class="mono" id="found-size"></span></span>
         </label>
@@ -103,7 +104,7 @@
         <div id="inside">
           <div class="inside-head">
             <label class="check"><input type="checkbox" id="pick-all"><span id="picked"></span></label>
-            <input id="pick-search" type="search" placeholder="Find a file" aria-label="Find a file in the ZIP" autocomplete="off" spellcheck="false">
+            <input id="pick-search" type="search" placeholder="Find a file" aria-label="Find a file" autocomplete="off" spellcheck="false">
           </div>
           <ul id="files" class="files"></ul>
           <p class="note" id="more" hidden></p>
