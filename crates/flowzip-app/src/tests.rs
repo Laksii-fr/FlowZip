@@ -432,7 +432,7 @@ async fn a_torrent_is_looked_into_downloaded_and_shared() {
 
     // All there, it goes on giving until it is told to stop, and counts as finished then.
     let now = until(&m, |i| i[0]["sharing"] == true).await;
-    let ours = saved.join("Video/Two Films (1)");
+    let ours = saved.join("Video").join("Two Films (1)");
     assert_eq!(now[0]["path"], ours.to_str().unwrap());
     assert_eq!(now[0]["downloaded"], now[0]["size"]);
     assert!(!m.tick().running, "sharing keeps nothing waiting");

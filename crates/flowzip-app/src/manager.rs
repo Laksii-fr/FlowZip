@@ -1182,7 +1182,9 @@ impl Inner {
                 speed: job.map_or(0, |j| j.speed as u64),
                 up: torrent.as_ref().map_or(0, |t| t.up),
                 uploaded: torrent.as_ref().map_or(0, |t| t.uploaded),
-                sharing: torrent.as_ref().is_some_and(|t| t.sharing),
+                // Not before its numbers are in the item too ([`Inner::update`]).
+                sharing: torrent.as_ref().is_some_and(|t| t.sharing)
+                    && item.size.is_some_and(|size| item.downloaded >= size),
                 connections: torrent.as_ref().map(|t| t.peers).unwrap_or_else(|| {
                     job.map_or(0, |j| {
                         use mdm_engine::download::ConnStatus::Receiving;
