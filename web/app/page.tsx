@@ -136,7 +136,7 @@ export default async function Page() {
             <div className="say">
               <h2>What people say</h2>
               <div>
-                <p>{said.length ? "From people who use FlowZip. Each one is read before it appears." : "Nobody has written anything yet. If you use FlowZip, yours can be the first."}</p>
+                <p>{said.length ? "From people who use FlowZip, in their own words." : "Nobody has written anything yet. If you use FlowZip, yours can be the first."}</p>
                 <Write />
               </div>
             </div>

@@ -1,4 +1,5 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { keep } from "./testimonials";
 
 export type Sent = { done?: boolean; problem?: string; name?: string; about?: string; message?: string };
@@ -15,7 +16,9 @@ export async function send(_: Sent, form: FormData): Promise<Sent> {
     : null;
   if (problem) return { ...said, problem };
   switch (await keep({ ...said, about: said.about || null })) {
-    case "kept": return { done: true };
+    case "kept":
+      revalidatePath("/");
+      return { done: true };
     case "too many": return { ...said, problem: "Many people are writing just now. Please try again in an hour." };
     default: return { ...said, problem: "It couldn’t be sent. Please try again later." };
   }
