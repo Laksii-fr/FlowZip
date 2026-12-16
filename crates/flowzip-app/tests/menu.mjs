@@ -1,12 +1,12 @@
 // Windows' real right-click menu, with the real app, as File Explorer uses both. The app runs with
-// its usual data, so only where nobody has any: cargo build -p flowzip-app && node crates/flowzip-app/tests/menu.mjs
+// its usual data, so only where nobody has any: node crates/flowzip-app/tests/menu.mjs
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 if (process.platform !== "win32" || !process.env.CI) throw new Error("only for Windows on CI");
-const program = resolve(import.meta.dirname, "../../../target/debug/flowzip-app.exe");
+const root = resolve(import.meta.dirname, "../../.."), program = join(root, "target/debug/flowzip-app.exe");
 const dir = join(mkdtempSync(join(tmpdir(), "flowzip-menu-")), "my files");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (what, test, ms = 60_000) => { const end = Date.now() + ms; for (;;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error(`not in time: ${what}`); await wait(200); } };
@@ -20,7 +20,12 @@ mkdirSync(join(dir, "in"), { recursive: true });
 for (const name of ["one.txt", "two.txt", "in/three.txt"]) writeFileSync(join(dir, name), name);
 execFileSync("tar", ["-a", "-cf", "some & all.zip", "one.txt", "in"], { cwd: dir });
 
-const app = spawn(program, { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333" }, stdio: "inherit" });
+// The window is looked into through a port, which only its own settings open: WebView2 takes no word for
+// it from the environment of a program that runs as administrator, as all do here.
+const { app: { windows: [window] } } = JSON.parse(readFileSync(join(root, "crates/flowzip-app/tauri.conf.json"), "utf8"));
+window.additionalBrowserArgs = "--remote-debugging-port=9333 --remote-allow-origins=*";
+execFileSync("cargo", ["build", "--locked", "-p", "flowzip-app"], { cwd: root, stdio: "inherit", env: { ...process.env, TAURI_CONFIG: JSON.stringify({ app: { windows: [window] } }) } });
+const app = spawn(program, { stdio: "inherit" });
 try {
   const page = await until("the window", async () => {
     if (app.exitCode !== null) throw new Error(`the app ended with ${app.exitCode}`);
@@ -56,6 +61,12 @@ try {
   is("switched off, it is gone", [verbs("some & all.zip"), verbs("in")], [[], []]);
   await set(true);
   is("and back again", verbs("in"), [zip]);
+} catch (e) {
+  const ps = (script) => execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" });
+  console.log(`the app: ${app.exitCode ?? "runs"}`);
+  console.log(ps("Get-CimInstance Win32_Process -Filter \"Name = 'msedgewebview2.exe' OR Name = 'flowzip-app.exe'\" | % { $_.CommandLine.Substring(0, [Math]::Min(400, $_.CommandLine.Length)) }"));
+  console.log(ps(`Get-ChildItem -Recurse -Name '${dir}'; reg query 'HKCU\\Software\\Classes\\*\\shell' /s; (New-Object -ComObject Shell.Application).NameSpace('${dir}').ParseName('some & all.zip').Verbs() | % { $_.Name }`));
+  throw e;
 } finally {
   app.kill();
 }
