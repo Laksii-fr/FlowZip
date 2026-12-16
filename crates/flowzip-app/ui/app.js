@@ -688,9 +688,56 @@ $("pack-form").onsubmit = async (e) => {
   fillPack();
 };
 
+// ---- Adding the extension to a browser, which only the user can do
+
+/** Show how to add it to `browser`, and say so once it works; `then` is called when closed. */
+async function extend(browser, then) {
+  const mac = navigator.userAgent.includes("Mac");
+  const folder = await call("place_extension");
+  if (!folder) return;
+  if (browser.store) return call("open_browser", { id: browser.id });
+  const since = Math.floor(Date.now() / 1000);
+  const copy = (text) => navigator.clipboard.writeText(text).then(() => true, () => false);
+  $("extend-title").textContent = `Add to ${browser.name}`;
+  $("extend-why").textContent = `${browser.name} lets nobody but you add an extension. This takes about half a minute, once.`;
+  $("extend-open-text").textContent = `Open ${browser.page}`;
+  $("extend-open").textContent = `Copy and open ${browser.name}`;
+  $("extend-where").textContent = { edge: "The switch on the left side of that page.", opera: "The switch in the upper right of that page." }[browser.id] ?? "The switch in the upper right of that page.";
+  $("extend-paste").textContent = mac ? "In the window that opens, press ⇧⌘G, paste the location, and press Enter twice." : "Paste the location into the Folder box, and press Select folder.";
+  $("extend-copy").textContent = "Copy location";
+  $("extend-state").textContent = `Waiting for ${browser.name}…`;
+  $("extend-state").className = "";
+  $("extend-done").className = "button";
+  $("extend-done").textContent = "Close";
+  $("extend-open").onclick = async () => { if (!(await copy(browser.page))) toast(`Type ${browser.page} into its address bar.`); call("open_browser", { id: browser.id }); };
+  $("extend-copy").onclick = async () => {
+    const copied = await copy(folder);
+    $("extend-copy").textContent = copied ? "Copied" : "Copy location";
+    // To be typed, or the folder dragged.
+    if (!copied) $("extend-paste").textContent = `The folder is ${folder}`;
+  };
+  $("extend-show").onclick = () => call("show_extension");
+  $("extend-done").onclick = () => $("extend").close();
+  $("extend").onclose = then;
+  $("extend").showModal();
+  $("extend-open").focus();
+  while ($("extend").open) {
+    await new Promise((r) => setTimeout(r, 700));
+    const now = (await call("browsers"))?.find((b) => b.id === browser.id);
+    if (now?.seen >= since && $("extend").open) {
+      $("extend-state").textContent = `Connected. ${browser.name}'s downloads now go to FlowZip.`;
+      $("extend-state").className = "good";
+      $("extend-done").className = "button blue";
+      $("extend-done").textContent = "Done";
+      $("extend-done").focus();
+      return;
+    }
+  }
+}
+
 // ---- Settings
 
-const page = settingsPage({ root: $("settings-page"), nav: $("sections"), get: () => view.settings, call, short });
+const page = settingsPage({ root: $("settings-page"), nav: $("sections"), get: () => view.settings, call, short, extend });
 const hub = appsPage({ $, call, bytes, count });
 /** One of the three pages: "home", "settings" or "apps". */
 function show(which) {
@@ -702,6 +749,7 @@ const showSettings = (on) => show(on ? "settings" : "home");
 $("open-apps").onclick = () => show($("apps").hidden ? "apps" : "home");
 $("close-apps").onclick = () => show("home");
 event.listen("apps", hub.refresh);
+$("welcome-extend").onclick = () => { showSettings(true); page.show("Browsers"); };
 $("open-settings").onclick = () => showSettings($("settings").hidden);
 $("close-settings").onclick = () => showSettings(false);
 

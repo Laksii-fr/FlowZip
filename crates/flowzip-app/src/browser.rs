@@ -62,6 +62,8 @@ pub enum Request {
 #[serde(default)]
 struct Message {
     hello: bool,
+    /// Which browser says it.
+    browser: Option<String>,
     open: bool,
     download: Option<Ask>,
     show: Option<String>,
@@ -275,6 +277,9 @@ pub fn serve() -> io::Result<()> {
 
 fn reply(m: Message) -> Value {
     let (open, hello) = (m.open, m.hello);
+    if let (Some(browser), Some(data)) = (&m.browser, data_dir()) {
+        crate::extension::saw(&data, browser);
+    }
     if let Some(request) = m.request() {
         let wakes = !matches!(
             request,

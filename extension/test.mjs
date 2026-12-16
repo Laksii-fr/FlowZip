@@ -118,6 +118,8 @@ try {
   const download = (url) => cdp("Target.createTarget", { url });
   const theirs = () => readdirSync(browserDownloads).filter((f) => !/\.(crdownload|tmp)$/.test(f) && !f.startsWith("."));
 
+  // Chromium's own builds call themselves Chrome.
+  ok(`it says which browser it is in (${await until("its first word", () => existsSync(join(data, "browsers")) && readdirSync(join(data, "browsers")).find((f) => f.endsWith(".seen")))})`);
   is("it reaches the app's program", (await run(back, "flowzip({ hello: true })")).ok, true);
 
   await download(`${zips}/zip/files.zip`);

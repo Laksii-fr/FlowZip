@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod browser;
+mod extension;
 mod hub;
 mod manager;
 mod mark;
@@ -243,6 +244,37 @@ fn app_page(hub: Apps, id: String) -> Said<()> {
     tauri_plugin_opener::open_url(page, None::<&str>).map_err(said)
 }
 
+/// Where this run keeps its data, and whether that is the real one's ([`main`]).
+struct Data(PathBuf, bool);
+
+/// The browsers the extension can go into.
+#[tauri::command]
+async fn browsers(data: State<'_, Data>) -> Said<Vec<extension::Found>> {
+    Ok(extension::browsers(&data.0))
+}
+
+/// Have everything ready for the extension to be loaded: its folder, and the browsers, one of
+/// which may be new, knowing of FlowZip. Where the folder is.
+#[tauri::command]
+async fn place_extension(data: State<'_, Data>) -> Said<PathBuf> {
+    if data.1 {
+        browser::register(&data.0).map_err(said)?;
+    }
+    extension::place(&data.0).map_err(said)
+}
+
+#[tauri::command]
+async fn open_browser(id: String) -> Said<()> {
+    extension::open(&id).map_err(said)
+}
+
+/// Show the extension's folder, to be dragged from.
+#[tauri::command]
+fn show_extension(data: State<Data>) -> Said<()> {
+    let folder = extension::place(&data.0).map_err(said)?;
+    tauri_plugin_opener::reveal_item_in_dir(folder).map_err(said)
+}
+
 /// How to get the browser's extension.
 #[tauri::command]
 fn extension_page() -> Said<()> {
@@ -401,6 +433,8 @@ fn main() {
                 eprintln!("Not every browser knows of FlowZip: {e}");
             }
             app.manage(manager.clone());
+            extension::refresh(&data);
+            app.manage(Data(data.clone(), real));
             app.manage(Ready::default());
             let told = app.handle().clone();
             app.manage(Arc::new(Hub::new(move || {
@@ -477,6 +511,10 @@ fn main() {
             set,
             defaults,
             extension_page,
+            browsers,
+            place_extension,
+            open_browser,
+            show_extension,
             open,
             choose_folder,
             choose_file,

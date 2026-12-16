@@ -29,9 +29,9 @@ const SECTIONS = [
     { key: "ignore_mtime", name: "Resume even if the server's file date changed", hint: "For servers that report a new date each time. Only use it if resuming keeps starting over." },
   ]],
   ["Browsers", [
+    { is: "browsers", name: "The browser extension", hint: "Sends your browser's downloads, torrents and page links here, and shows how they are getting on." },
     { key: "ask_browser", name: "Ask me about downloads from the browser", hint: "Shows each one first, so you can choose its folder and the files to extract. Off: they start at once, where their category goes." },
     { is: "fact", name: "Videos on web pages", hint: "Paste the address of a page with a video, such as YouTube's. Only download videos that are yours or that you are allowed to save. Protected ones, such as Netflix's, can't be downloaded." },
-    { is: "browsers", name: "The browser extension", hint: "It sends your browser's downloads here. Once it is installed, its button says whether it is connected." },
   ]],
   ["Network", [
     { key: "connections", is: "number", min: 1, max: 32, name: "Connections for each download", hint: "More can be faster. Some servers allow only a few." },
@@ -81,7 +81,7 @@ export function folderOf(settings, id) {
 }
 
 /** The page in `root`, its sections listed in `nav`. `get` gives the settings as they are. */
-export function settingsPage({ root, nav, get, call, short }) {
+export function settingsPage({ root, nav, get, call, short, extend }) {
   // `proxy_wanted`: a proxy of one's own is chosen, its address still to be typed.
   let section = 0, editing = null, asking = false, proxy_wanted = false;
 
@@ -147,7 +147,6 @@ export function settingsPage({ root, nav, get, call, short }) {
     },
     fact: () => "",
     default_apps: () => make("button", { className: "button", textContent: "Choose in Windows", onclick: () => call("default_apps") }),
-    browsers: () => make("button", { className: "button", textContent: "How to get it", onclick: () => call("extension_page") }),
     reset: () => asking
       ? make("span", { className: "pair" },
           make("button", { className: "button red", textContent: "Restore", onclick: async () => { const d = await call("defaults"); asking = false; if (d && (await save((s) => Object.assign(s, d)))) draw(); } }),
@@ -159,6 +158,7 @@ export function settingsPage({ root, nav, get, call, short }) {
     if (r.when && !r.when(s)) return null;
     const text = make("span", { className: "text" }, make("b", { textContent: r.name }), r.hint ? make("small", { textContent: r.hint }) : null);
     if (r.is === "categories") return make("div", { className: "row tall" }, text, categories(s));
+    if (r.is === "browsers") return make("div", { className: "row tall" }, text, browsers());
     if (r.is === "sites") return make("div", { className: "row tall" }, text, sites(s));
     if (r.is) return make("div", { className: "row" }, text, CONTROLS[r.is](r, s));
     return make("label", { className: "row" }, text, make("input", { type: "checkbox", className: "toggle-box", checked: s[r.key], onchange: keep(r.key, (el) => el.checked) }));
@@ -210,6 +210,24 @@ export function settingsPage({ root, nav, get, call, short }) {
     return make("li", { className: "open" }, head, edit);
   }
 
+  // ---- Browsers
+
+  function browsers() {
+    const list = make("ul", { className: "sites browsers" }, make("li", {}, make("span", { textContent: "Looking for your browsers…" })));
+    call("browsers").then((all) => {
+      if (!all) return;
+      list.replaceChildren(...all.map((b) => {
+        const name = make("b", { textContent: b.name });
+        // Firefox keeps none that wasn't signed by its makers.
+        if (!b.page && !b.store) return make("li", {}, name, make("span", { className: "quiet", textContent: "Coming to its store" }), make("button", { className: "link", type: "button", textContent: "Try it now", onclick: () => call("extension_page") }));
+        return make("li", {}, name, make("span", { className: b.seen ? "good" : "quiet", textContent: b.seen ? "Connected" : "" }),
+          make("button", { className: b.seen ? "link" : "button", type: "button", textContent: b.seen ? "Add again" : `Add to ${b.name}`, onclick: () => extend(b, draw) }));
+      }));
+      if (!all.length) list.replaceChildren(make("li", {}, make("span", { textContent: "No browser that the extension works in was found." })));
+    });
+    return make("div", { className: "own" }, list, navigator.userAgent.includes("Mac") ? make("small", { textContent: "Safari's comes with FlowZip: turn it on in Safari's settings, under Extensions." }) : null);
+  }
+
   // ---- Sites
 
   function sites(s) {
@@ -239,5 +257,5 @@ export function settingsPage({ root, nav, get, call, short }) {
       name === "App" ? make("p", { className: "credit", textContent: "FlowZip is free software under the GNU GPL 3, without any warranty." }) : ""));
     root.scrollTop = top;
   }
-  return { open: () => { editing = null; asking = proxy_wanted = false; say(""); draw(); } };
+  return { show: (name) => { section = SECTIONS.findIndex((s) => s[0] === name); draw(); }, open: () => { editing = null; asking = proxy_wanted = false; say(""); draw(); } };
 }

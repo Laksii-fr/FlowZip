@@ -7,6 +7,8 @@
 - The browser extension is new: your downloads in its button, every link of a page to choose from,
   magnet links and .torrent files, a button on videos, and rules for what stays with the browser. It
   needs this version of the app.
+- Settings, under Browsers, has "Add to Chrome" and the same for Edge, Brave, Opera and Vivaldi: the
+  extension comes with the app, which shows the three steps left to you and says when it works.
 - Create ZIP: choose files and folders, or drop them on the window, and FlowZip makes a ZIP of them.
   Your files stay as they are.
 - A password encrypts the files with AES-256. FlowZip keeps it nowhere, and never makes the ZIP
