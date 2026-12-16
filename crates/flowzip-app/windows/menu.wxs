@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What FlowZip added to the right-click menu (src/menu.rs) goes with it. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="TARGETDIR">
+      <Component Id="RightClickMenu" Guid="C7604BB0-66C7-4460-A369-03CD6A01EAAC">
+        <RegistryValue Root="HKCU" Key="Software\FlowZip" Name="Menu" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveRegistryKey Root="HKCU" Key="Software\Classes\*\shell\FlowZip.1" Action="removeOnUninstall" />
+        <RemoveRegistryKey Root="HKCU" Key="Software\Classes\*\shell\FlowZip.2" Action="removeOnUninstall" />
+        <RemoveRegistryKey Root="HKCU" Key="Software\Classes\*\shell\FlowZip.3" Action="removeOnUninstall" />
+        <RemoveRegistryKey Root="HKCU" Key="Software\Classes\AllFilesystemObjects\shell\FlowZip.Zip" Action="removeOnUninstall" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

@@ -814,6 +814,7 @@ const offer = (one) => { offers.push(one); nextOffer(); };
 event.listen("offer", (e) => offer(e.payload));
 event.listen("open", (e) => offer(e.payload));
 event.listen("said", (e) => toast(e.payload));
+event.listen("zip", (e) => { show("home"); openPack(e.payload); });
 event.listen("tauri://drag-drop", (e) => {
   const { paths } = e.payload;
   // Archives are opened. Anything else is for a ZIP, and all of it while one is being put together.

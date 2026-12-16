@@ -66,7 +66,7 @@ pub fn is_archive(name: &str) -> bool {
 }
 
 /// The volume to start from, when `archive` is another one of its set.
-fn first_volume(archive: &Path) -> PathBuf {
+pub fn first_volume(archive: &Path) -> PathBuf {
     let name = archive.file_name().unwrap_or_default().to_string_lossy();
     let lower = name.to_lowercase();
     let old = lower
@@ -194,6 +194,8 @@ pub struct How {
     pub password: Option<String>,
     /// Only these of its files, as [`list`] names them. For those that stay.
     pub picked: Option<Vec<String>>,
+    /// At the end, put what came out beside its folder, which goes. Nothing there is replaced.
+    pub spill: bool,
 }
 
 impl How {
@@ -235,7 +237,13 @@ impl Unpacking {
         let shared = Arc::new(Shared::default());
         let s = shared.clone();
         std::thread::spawn(move || {
-            let run = std::panic::AssertUnwindSafe(|| unpack(&archive, &dir, &how, &on_file, &s));
+            let run = std::panic::AssertUnwindSafe(|| {
+                let left_out = unpack(&archive, &dir, &how, &on_file, &s)?;
+                if how.spill {
+                    spill(&dir)?;
+                }
+                Ok(left_out)
+            });
             let out = std::panic::catch_unwind(run)
                 .unwrap_or_else(|_| Err(anyhow!("the archive couldn't be read")));
             let end = match out {
@@ -296,6 +304,48 @@ fn unpack(
         std::fs::remove_file(archive).context("the archive can't be deleted")?;
     }
     Ok(left_out)
+}
+
+/// Move what is in `dir` to where that is itself, under another name where its own is taken.
+fn spill(dir: &Path) -> anyhow::Result<()> {
+    // Two that end together don't see each other's names.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let to = dir.parent().context("there is nothing around it")?;
+    let free = |name: &Path, whole: bool| {
+        let (stem, ext) = match name.extension() {
+            Some(ext) if !whole => (name.file_stem(), format!(".{}", ext.to_string_lossy())),
+            _ => (name.file_name(), String::new()),
+        };
+        let stem = stem.unwrap_or_default().to_string_lossy();
+        std::iter::once(to.join(name))
+            .chain((1..).map(|n| to.join(format!("{stem} ({n}){ext}"))))
+            .find(|p| p.symlink_metadata().is_err())
+            .expect("a free name")
+    };
+    // Windows' virus scanner may be reading what is new.
+    let put = |from: &Path, to: &Path| {
+        let mut tries = 0;
+        loop {
+            match std::fs::rename(from, to) {
+                Err(e) if e.kind() == io::ErrorKind::PermissionDenied && tries < 20 => {
+                    tries += 1;
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                out => return out.with_context(|| format!("{}", to.display())),
+            }
+        }
+    };
+    // Out of the way first: what is in it may have its name.
+    let name = dir.file_name().unwrap_or_default().to_string_lossy();
+    let aside = free(Path::new(&format!("{name} (extracting)")), true);
+    put(dir, &aside)?;
+    for e in std::fs::read_dir(&aside)? {
+        let e = e?;
+        let folder = e.file_type()?.is_dir();
+        put(&e.path(), &free(Path::new(&e.file_name()), folder))?;
+    }
+    Ok(std::fs::remove_dir(&aside)?)
 }
 
 fn is_rar(archive: &Path) -> anyhow::Result<bool> {

@@ -5,6 +5,9 @@
 - Opens a file inside an archive without extracting the rest: the button beside it, or a double click.
   It is there to be read; extract it to change it. An archive in an archive opens in FlowZip, and
   programs have to be extracted before they can run.
+- Windows: FlowZip is in File Explorer's right-click menu, to extract archives, beside them or into a
+  folder, and to create a ZIP of files and folders. On Windows 11 it is under "Show more options".
+  Files already there are never replaced. Settings, under Archives, turns it off.
 - Updates: FlowZip looks for a new version twice a day, says what is new in it, and installs it and
   restarts when you press the button. It installs only what is signed with its own key. Settings,
   under App, has a way to look at once, and to stop it from looking.

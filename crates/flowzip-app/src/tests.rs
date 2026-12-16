@@ -46,6 +46,7 @@ fn order(s: &LabServer, path: &str, name: &str, kind: Kind) -> Order {
         offer: None,
         torrent: None,
         local: false,
+        here: false,
         password: None,
         quality: None,
     }
@@ -635,6 +636,49 @@ async fn a_file_is_opened_from_inside_an_archive() {
     assert!(peek(None).is_err() && peek(Some("wrong")).is_err());
     let inner = peek(Some("right")).unwrap().unwrap();
     assert!(flowzip::unpack::list(&inner, None).unwrap().files.is_some());
+}
+
+/// Beside the archive, where there are files of the same names.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn files_extracted_here_replace_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let dir = tmp.path().join("my files");
+    std::fs::create_dir_all(dir.join("docs")).unwrap();
+    std::fs::write(dir.join("a.txt"), "mine").unwrap();
+    std::fs::write(dir.join("docs/mine.txt"), "mine").unwrap();
+    let archive = dir.join("Trip.7z");
+    let mut w = sevenz_rust2::ArchiveWriter::create(&archive).unwrap();
+    // One has the name of the folder they are extracted into.
+    for name in ["a.txt", "b.txt", "docs/new.txt", "Trip/c.txt"] {
+        let entry = sevenz_rust2::ArchiveEntry::new_file(name);
+        w.push_archive_entry(entry, Some(name.as_bytes())).unwrap();
+    }
+    w.finish().unwrap();
+    assert!(m.extract(&archive, true).await.unwrap());
+    let now = until(&m, |i| i[0]["status"] == "done").await;
+    assert_eq!(now[0]["own"], false);
+    assert_eq!(now[0]["path"], dir.to_str().unwrap());
+    let read = |p: &str| std::fs::read_to_string(dir.join(p)).unwrap_or_default();
+    for (path, text) in [
+        ("a.txt", "mine"),
+        ("docs/mine.txt", "mine"),
+        ("a (1).txt", "a.txt"),
+        ("b.txt", "b.txt"),
+        ("docs (1)/new.txt", "docs/new.txt"),
+        ("Trip/c.txt", "Trip/c.txt"),
+    ] {
+        assert_eq!(read(path), text, "{path}");
+    }
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 7);
+    // What is around them isn't its own to delete.
+    m.remove(1, true).await.unwrap();
+    assert!(archive.exists() && dir.join("a.txt").exists());
+    // Into a folder.
+    assert!(m.extract(&archive, false).await.unwrap());
+    until(&m, |i| i[0]["status"] == "done").await;
+    assert!(dir.join("Trip (1)/Trip/c.txt").exists());
+    assert!(m.extract(&dir.join("a.txt"), true).await.is_err());
 }
 
 #[test]
