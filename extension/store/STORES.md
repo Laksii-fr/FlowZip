@@ -27,14 +27,26 @@ version there leaves it out, so that nothing stands in the way of the rest. The 
 videos: from a pasted link, and from the extension in Firefox, in Safari or loaded unpacked. To put it
 into a later version, build that folder with `video=True` in `build.py`.
 
-**In this order:**
+### Firefox: can go in now
 
-1. Make the account, and upload the package as a *draft*. Don't publish yet.
-2. Copy the ID the store shows for it into `CHROMIUM_IDS` in `crates/flowzip-app/src/browser.rs`.
-3. Release that version of the app.
-4. Publish the draft.
+Its ID is in the package, and every FlowZip since 0.5.0 knows it.
 
-Firefox needs none of this: its ID is in the package.
+1. Sign in at <https://addons.mozilla.org/developers/> and choose **Submit a New Add-on**, then **On this site**.
+2. Upload `flowzip-firefox-….zip`. For Firefox only, not for Android: there is no FlowZip app there.
+3. "Do you use a minifier or other tools that change the code?" **No**: it is as it was written.
+4. Fill in what is below; "For the reviewer" goes into the notes for the reviewer. License: GPL 3.0 or later.
+
+### Edge and Opera: upload first, publish after the next FlowZip
+
+1. Edge: register at <https://partner.microsoft.com/dashboard/microsoftedge>, then **Create new extension**.
+   Opera: sign in at <https://addons.opera.com/developer/>, then add an extension.
+2. Upload `flowzip-chromium-….zip`, and fill in what is below. Leave it there: don't submit it yet.
+3. Copy the ID the store gives it, 32 letters (Edge shows it as *CRX ID*, not the *Store ID* or the
+   *Product ID*), into `CHROMIUM_IDS` in `crates/flowzip-app/src/browser.rs`.
+4. Release that version of the app, then submit the extension.
+
+An extension that comes out before that tells its users that FlowZip isn't there. If a store shows no
+ID before it is published, it has to be hidden there (Edge: *Visibility*) until step 4 is done.
 
 ## What to fill in
 
@@ -64,12 +76,12 @@ Firefox needs none of this: its ID is in the package.
 
 For Firefox, add: "• A button on videos, to get the ones you are allowed to save".
 
-**Category:** Tools (Chrome), Download Management (Firefox). **Language:** English.
+**Category:** Tools (Chrome), Download Management (Firefox); Productivity or the nearest there is (Edge, Opera). **Language:** English.
 
 **Website:** `https://www.flowzip.site`. **Privacy policy:** `https://www.flowzip.site/privacy`
 
-**Pictures:** `screenshot-1.png` to `screenshot-3.png` (1280 × 800), `tile-440x280.png`, and
-`../src/icons/128.png`.
+**Pictures:** `screenshot-1.png` to `screenshot-3.png` (1280 × 800), `tile-440x280.png`, and as the logo
+`logo-300.png` (Edge) or `../src/icons/128.png`.
 
 **Single purpose (Chrome):** Hands downloads from the browser to the FlowZip app on the same computer.
 
