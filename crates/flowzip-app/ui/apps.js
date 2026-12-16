@@ -107,7 +107,15 @@ export function appsPage({ $, call, bytes, count }) {
     const said = note();
     $("apps-note").hidden = !said;
     if (said) $("apps-note").replaceChildren(said[0], " ", said[1]);
-    $("apps-rows").replaceChildren(...shown.map((a) => { const li = row(a); li.dataset.id = a.id; return li; }));
+    // All of them: each category under its name.
+    $("apps-rows").replaceChildren(...CATEGORIES.flatMap(([id, name, sign, colour]) => {
+      const its = shown.filter((a) => a.category === id);
+      if (!its.length) return [];
+      const i = icon(sign);
+      i.style.color = `var(--${colour})`;
+      const rows = its.map((a) => { const li = row(a); li.dataset.id = a.id; return li; });
+      return category === "all" ? [make("li", { className: "group" }, make("h2", {}, i, name)), ...rows] : rows;
+    }));
     $("apps-none").hidden = shown.length > 0;
     $("apps-none").textContent = !view.looked || looking ? "Looking at what is installed…" : tab === "updates" ? "Everything is up to date." : tab === "installed" && !search ? "None of these apps is installed." : "No apps match.";
     $("apps-again").disabled = looking;

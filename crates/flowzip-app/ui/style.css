@@ -145,7 +145,10 @@ main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; }
 .button[aria-pressed=true] { background: var(--blue); border-color: var(--blue); color: var(--on); }
 #apps .side { width: 172px; }
 #apps .side .link { margin: 5px 0 9px 7px; }
-#apps-rows .item:first-child { border-top: 0; }
+#apps-rows .item:first-child, .group + .item { border-top: 0; }
+.group { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--line-soft); background: var(--ground); }
+.item + .group { margin-top: 14px; }
+.group h2 { display: flex; align-items: center; gap: 8px; padding: 9px 12px 7px; font: 600 13px var(--head); }
 #apps-list { border-top: 1px solid var(--line-soft); }
 .app { grid-template-columns: 22px 34px minmax(0, 1fr) auto; padding-left: 0; }
 .app .pick { display: grid; place-items: center; align-self: stretch; width: 37px; }
