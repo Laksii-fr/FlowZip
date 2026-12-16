@@ -204,14 +204,19 @@ details p { padding: 0 40px 22px 0; max-width: 68ch; }
 .guides p { font-size: 14.5px; line-height: 1.5; }
 
 .say .button { margin-top: 18px; }
-.quotes { columns: 3; column-gap: 20px; }
-.quotes li { display: inline-block; width: 100%; margin-bottom: 20px; padding: 22px 22px 20px; border: 1px solid var(--line-soft); background: var(--panel); }
+.quotes { --shown: 3; position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 20px * (var(--shown) - 1)) / var(--shown)); gap: 20px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.quotes::-webkit-scrollbar { display: none; }
+.quotes li { display: flex; flex-direction: column; scroll-snap-align: start; padding: 22px 22px 20px; border: 1px solid var(--line-soft); background: var(--panel); }
 .quotes blockquote { margin: 0; color: var(--text); font-size: 16px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
-.quotes p { margin-top: 16px; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.quotes p { margin-top: auto; padding-top: 16px; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
 .quotes b { display: block; color: var(--text); font-weight: 600; }
 .quotes span { color: var(--text-3); }
 .quotes .sample b { display: inline-block; margin-bottom: 4px; padding: 1px 7px; border: 1px solid var(--line); color: var(--text-2); font: 600 12px var(--mono), monospace; }
 .quotes .sample span { display: block; }
+.turn { display: flex; align-items: center; gap: 10px; margin-top: 20px; }
+.turn p { margin-right: auto; color: var(--text-3); font-size: 14px; font-variant-numeric: tabular-nums; }
+.turn .button { width: 44px; height: 44px; padding: 0; }
+.turn .button:disabled { opacity: .35; cursor: default; background: none; border-color: var(--line); }
 .write { width: min(560px, calc(100vw - 32px)); margin: auto; padding: 0; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
 .write::backdrop { background: #000000b3; }
 .write :is(form, .thanks) { display: grid; gap: 18px; padding: 26px; }
@@ -249,7 +254,7 @@ details p { padding: 0 40px 22px 0; max-width: 68ch; }
   .systems article > p { grid-column: 2; }
   .systems .more { grid-template-columns: 160px minmax(0, 1fr); gap: 28px; }
   .abilities, .guides, .foot .wrap { grid-template-columns: 1fr 1fr; }
-  .quotes { columns: 2; }
+  .quotes { --shown: 2; }
 }
 @media (max-width: 800px) {
   .hero .wrap, .say, .pick, .questions { grid-template-columns: minmax(0, 1fr); }
@@ -299,6 +304,7 @@ details p { padding: 0 40px 22px 0; max-width: 68ch; }
   .systems .button span { margin-left: auto; }
   .note { right: 18px; bottom: 18px; }
   .guides, .foot .wrap, .write .two { grid-template-columns: minmax(0, 1fr); }
-  .quotes { columns: 1; }
+  .quotes { --shown: 1; }
 }
+@media (prefers-reduced-motion: no-preference) { .quotes { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
