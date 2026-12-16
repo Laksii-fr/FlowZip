@@ -163,6 +163,11 @@ opt-level = "s"
 
 # Hashing is unusably slow unoptimised (a 3 MiB SHA-256 took seconds in debug tests): build
 # the checksum crates optimised in dev too.
+# Test builds only say where something went wrong, by file and line: what a debugger needs besides
+# takes many times the room. No leftovers of earlier builds are kept for the next one either.
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
 [profile.dev.package.sha2]
 opt-level = 3
 [profile.dev.package.sha1]
