@@ -209,7 +209,11 @@ fn main() {
                 Some(dir) => dir.into(),
                 None => app.path().app_data_dir()?,
             };
-            let folder = app.path().download_dir()?;
+            // Not every Linux says where downloads go (xdg-user-dirs).
+            let paths = app.path();
+            let folder = paths
+                .download_dir()
+                .or_else(|_| paths.home_dir().map(|home| home.join("Downloads")))?;
             let rt = tauri::async_runtime::handle().inner().clone();
             let manager = Arc::new(Manager::open(&data, folder, rt)?);
             let inbox = Inbox::new(&data)?;
