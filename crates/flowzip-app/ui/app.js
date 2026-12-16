@@ -36,11 +36,14 @@ const categoryOf = (item) => {
   return all.find((c) => c.id === item.category) ?? all.at(-1);
 };
 
+/** All of it is here, though a torrent may still be given to others. */
+const finished = (i) => i.status === "done" || i.sharing;
+
 const STATUSES = [
   ["all", "All", () => true],
-  ["active", "Downloading", (i) => i.status === "active" || i.status === "queued"],
+  ["active", "Downloading", (i) => (i.status === "active" && !i.sharing) || i.status === "queued"],
   ["paused", "Paused", (i) => i.status === "paused"],
-  ["done", "Finished", (i) => i.status === "done"],
+  ["done", "Finished", finished],
   ["failed", "Failed", (i) => i.status === "failed"],
 ];
 
@@ -69,13 +72,15 @@ function ago(time) {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   return new Date(time * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
-const from = (url) => { const u = new URL(url); return decodeURI(u.host + u.pathname).replace(/\/$/, ""); };
+const from = (url) => {
+  if (/^magnet:/i.test(url)) return "torrent";
+   const u = new URL(url); return decodeURI(u.host + u.pathname).replace(/\/$/, ""); };
 
 function stateOf(item) {
   const extract = item.kind === "extract" && !(item.archive && !item.unpack);
   switch (item.status) {
     case "queued": return item.tries ? "Retrying soon" : "Waiting";
-    case "active": return extract ? "Extracting" : "Downloading";
+    case "active": return item.sharing ? "Sharing" : extract ? "Extracting" : "Downloading";
     case "paused": return "Paused";
     case "failed": return "Failed";
     default: return extract ? "Extracted" : "Saved";
@@ -85,10 +90,11 @@ function stateOf(item) {
 function numbersOf(item) {
   const files = item.kind === "extract" && item.files ? count(item.files, "file") : null;
   if (item.status === "done") return [files, bytes(item.size ?? item.downloaded)];
+  if (item.sharing) return [bytes(item.size), `${bytes(item.uploaded)} shared`, item.up > 0 && `${speed(item.up)} up`];
   if (item.status === "queued" && !item.downloaded) return [bytes(item.size)];
   const done = item.size ? `${bytes(item.downloaded)} of ${bytes(item.size)}` : bytes(item.downloaded || null);
   const running = item.status === "active" && item.speed > 0;
-  return [done, running && speed(item.speed), running && item.size && left((item.size - item.downloaded) / item.speed), files];
+  return [done, running && speed(item.speed), running && item.size && left((item.size - item.downloaded) / item.speed), item.up > 0 && `${speed(item.up)} up`, files];
 }
 
 // ---- The downloads
@@ -106,7 +112,7 @@ function makeCard(id) {
   q(".remove").onclick = () => {
     const { item } = card;
     if (!view.settings.confirm_remove) return call("remove", { id, files: false });
-    const partial = item.status !== "done" && !item.unpack && (item.kind === "file" || !!item.archive);
+    const partial = !finished(item) && !item.unpack && (item.kind !== "extract" || !!item.archive);
     q(".ask p").textContent = partial ? "Stop and remove this download? The part already downloaded is deleted." : "Remove this download?";
     q(".ask .trash").hidden = partial || !item.own || (item.kind === "extract" && !item.files && !item.unpack);
     ask(true);
@@ -135,16 +141,16 @@ function fillCard(card, item) {
   set(q(".problem"), item.error ? item.error[0].toUpperCase() + item.error.slice(1) + "." : skipped ? `${count(skipped, "file")} couldn't be extracted: ${item.skipped.slice(0, 2).join("; ")}${skipped > 2 ? "…" : ""}` : "");
   set(q(".category"), category.name);
   set(q(".state"), stateOf(item));
-  set(q("time"), item.status === "active" && item.connections ? count(item.connections, "connection") : ago(item.finished ?? item.added));
-  const toggle = { active: ["pause", "Pause"], queued: ["pause", "Pause"], paused: ["play", "Resume"], failed: ["rotate-cw", "Try again"] }[item.status];
+  set(q("time"), item.status === "active" && item.connections ? count(item.connections, item.kind === "torrent" ? "peer" : "connection") : ago(item.finished ?? item.added));
+  const toggle = item.sharing ? ["pause", "Stop sharing"] : { active: ["pause", "Pause"], queued: ["pause", "Pause"], paused: ["play", "Resume"], failed: ["rotate-cw", "Try again"] }[item.status];
   q(".toggle").hidden = !toggle;
   if (toggle && q(".toggle").title !== toggle[1]) {
     q(".toggle use").setAttribute("href", `icons.svg#${toggle[0]}`);
     q(".toggle").title = toggle[1];
     q(".toggle").setAttribute("aria-label", toggle[1]);
   }
-  q(".open").hidden = item.status !== "done";
-  q(".reveal").hidden = item.status !== "done" && !(item.kind === "extract" && item.files);
+  q(".open").hidden = !finished(item);
+  q(".reveal").hidden = !finished(item) && !(item.kind === "extract" && item.files);
   const percent = item.size ? Math.floor((100 * item.downloaded) / item.size) : 0;
   q(".map").setAttribute("aria-valuenow", percent);
   q(".map").setAttribute("aria-label", `${name}: ${percent}%`);
@@ -313,6 +319,7 @@ async function lookAt() {
   forget();
   const mine = looks;
   $("looking").hidden = false;
+  $("looking").firstChild.textContent = /^magnet:/i.test(url) ? "Asking the people who share it for its file list" : "Checking the link";
   try {
     const look = await call("look", { url }, true);
     if (mine === looks) found_is(look);
@@ -334,6 +341,11 @@ function found_is(look) {
   const extract = look.zip ? view.settings.extract : look.later && view.settings.unpack;
   for (const r of document.getElementsByName("kind")) r.checked = r.value === (extract ? "extract" : "file");
   $("found-name").value = look.name;
+  // Its files were named by whoever made it.
+  $("found-name").readOnly = !!look.torrent;
+  $("again").textContent = look.torrent
+    ? "This torrent is already in your list. Remove it there first to download it again."
+    : "This link is already in your list. Adding it again downloads a second copy.";
   $("again").hidden = !look.again;
   $("add-category").replaceChildren(...view.settings.categories.map((c) => new Option(c.name, c.id)));
   $("add-category").value = look.category;
@@ -341,7 +353,9 @@ function found_is(look) {
   fillFound();
 }
 
-const kind = () => document.querySelector("[name=kind]:checked")?.value;
+const kind = () => found?.torrent ? "torrent" : document.querySelector("[name=kind]:checked")?.value;
+/** Whether files can be left out. */
+const picking = () => !!found?.files && kind() !== "file";
 const good = () => found.files.filter((f) => !f[2]);
 const picked = () => good().filter((f) => !left_out.has(f[0]));
 const total = (files) => files.reduce((n, f) => n + f[1], 0);
@@ -356,7 +370,7 @@ function fillFound() {
   option("kind-file", `Save the ${type}`, "The archive as it is, to open later.");
   $("note").textContent = found.note ?? "";
   $("note").hidden = !found.note;
-  $("inside").hidden = kind() !== "extract" || !found.files;
+  $("inside").hidden = !picking();
   document.querySelector("#add-folder span").textContent = short(folder ?? folderOf(view.settings, $("add-category").value));
   if (!$("inside").hidden) fillFiles();
   fillStart();
@@ -407,17 +421,18 @@ function fillPicked() {
 
 function fillStart() {
   const extract = found && kind() === "extract";
-  const need = !found ? null : extract && found.zip ? found.files && total(picked()) : found.size;
-  const none = extract && found.files && !picked().length;
+  const need = !found ? null : picking() ? total(picked()) : extract && found.zip ? null : found.size;
+  const none = picking() && !picked().length;
   const tight = need != null && !folder && view.free != null && need > view.free;
   $("start").textContent = !found ? "Check link" : extract ? "Download and extract" : "Download";
-  $("start").disabled = !!none;
+  $("start").disabled = none || !!(found?.torrent && found.again);
   $("need").textContent = none ? "Choose at least one file" : need == null ? "" : `${extract && found.later ? "Needs more than" : "Needs"} ${bytes(need)}${folder || view.free == null ? "" : `, ${bytes(view.free)} free`}`;
   $("need").style.color = tight ? "var(--rose)" : "";
 }
 
 $("open-add").onclick = $("welcome-add").onclick = () => openAdd();
-$("url").oninput = () => { forget(); clearTimeout(typing); typing = setTimeout(() => /^https?:\/\/\S+\.\S+/i.test($("url").value.trim()) && lookAt(), 600); };
+$("url").oninput = () => { forget(); clearTimeout(typing); typing = setTimeout(() => /^(https?:\/\/\S+\.\S+|magnet:\?\S+)/i.test($("url").value.trim()) && lookAt(), 600); };
+$("open-torrent").onclick = async () => { const path = await call("choose_torrent"); if (path) openAdd(path); };
 $("kinds").onchange = $("add-category").onchange = fillFound;
 $("pick-search").oninput = fillFiles;
 $("pick-search").onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
@@ -426,15 +441,16 @@ $("add-folder").onclick = async () => { folder = (await call("choose_folder")) ?
 $("add-form").onsubmit = async (e) => {
   e.preventDefault();
   if (!found) return lookAt();
-  const extract = kind() === "extract", some = extract && found.files && left_out.size > 0;
+  const extract = kind() === "extract", some = picking() && left_out.size > 0;
   const order = {
     url: found.url,
     name: $("found-name").value,
     category: $("add-category").value,
-    size: extract && found.zip ? (found.files ? total(picked()) : null) : found.size,
+    size: picking() ? total(picked()) : extract && found.zip ? null : found.size,
     kind: kind(),
     folder,
     offer: found.offer,
+    torrent: found.torrent,
     picked: some ? picked().map((f) => f[0]) : null,
   };
   $("start").disabled = true;
@@ -471,17 +487,24 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("paste", (e) => {
   const text = e.clipboardData.getData("text").trim();
-  if (!busy(e) && /^https?:\/\/\S+$/i.test(text)) openAdd(text);
+  if (!busy(e) && /^(https?:\/\/|magnet:\?)\S+$/i.test(text)) openAdd(text);
 });
 addEventListener("contextmenu", (e) => { if (!e.target.closest("input, .problem, .error")) e.preventDefault(); });
 if (navigator.userAgent.includes("Mac")) document.documentElement.classList.add("mac");
 
 event.listen("view", (e) => { view = e.payload; render(); });
-// From the browser's extension.
+// From the browser's extension; and torrents opened or dropped here, each a magnet link or a path.
 const offers = [];
-event.listen("offer", (e) => { offers.push(e.payload); nextOffer(); });
+const offer = (one) => { offers.push(one); nextOffer(); };
+event.listen("offer", (e) => offer(e.payload));
+event.listen("torrent", (e) => offer(e.payload));
+event.listen("tauri://drag-drop", (e) => e.payload.paths.filter((p) => /\.torrent$/i.test(p)).forEach(offer));
 function nextOffer() {
-  if (!$("add").open && offers.length) { const look = offers.shift(); openAdd(look.url, look); $("start").focus(); }
+  if ($("add").open || !offers.length) return;
+  const next = offers.shift();
+  if (typeof next === "string") return openAdd(next);
+  openAdd(next.url, next);
+  $("start").focus();
 }
 $("add").addEventListener("close", () => setTimeout(nextOffer));
 view = (await call("view")) ?? view;

@@ -10,10 +10,10 @@ const category = (u) => ({ mp4: 'video', zip: 'archive', rar: 'archive', '7z': '
 const item = (id, url, kind, status, size, downloaded, more) => ({ id, url, name: url.split("/").pop(), kind, status,
   path: "/Users/me/Downloads/" + url.split("/").pop().replace(kind == "extract" ? ".zip" : "", ""), size, downloaded,
   files: 0, skipped: [], error: null, added: now - 400 * (12 - id), finished: status == "done" ? now - 4000 * (9 - id) : null,
-  speed: 0, connections: 0, own: true, tries: 0, archive: null, unpack: false, category: category(url), parts: [[0, downloaded / size]], ...more });
+  speed: 0, up: 0, uploaded: 0, sharing: false, connections: 0, own: true, tries: 0, archive: null, unpack: false, category: category(url), parts: [[0, downloaded / size]], ...more });
 const view = { free: 214 * GB, settings: { folder: "/Users/me/Downloads", by_category: true, remember_folder: false, extract: true, unpack: true, keep_archive: false, own_folder: true, skip_junk: false, at_once: 3, start_now: true,
     continue_on_open: true, retries: 3, server_time: false, ignore_mtime: false, confirm_remove: true, ask_browser: true, connections: 8, sites: [{ site: "slow.example.com", connections: 2 }], limit: 0, agent: "", dns: "system",
-    proxy: "none", proxy_url: "", notify: true, keep_awake: true, keep_running: false, open_at_login: false, quit_when_done: false, bits: false,
+    proxy: "none", proxy_url: "", notify: true, keep_awake: true, share_ratio: 0, upload_limit: 0, torrent_listen: true, keep_running: false, open_at_login: false, quit_when_done: false, bits: false,
     categories: [["archive", "Archives", "tan", "zip rar 7z tar gz tgz xz bz2 zst iso"], ["video", "Video", "rose", "mp4 mkv webm mov avi m4v wmv mpg"], ["music", "Music", "green", "mp3 flac wav m4a aac ogg opus wma"],
       ["image", "Images", "purple", "jpg jpeg png gif webp svg bmp tif tiff heic avif psd"], ["document", "Documents", "blue", "pdf doc docx xls xlsx ppt pptx txt md csv epub odt rtf json"],
       ["program", "Programs", "teal", "exe msi dmg pkg deb rpm appimage apk jar bat sh"], ["other", "Other", "sand", ""]].map(([id, name, colour, types]) => ({ id, name, colour, types, sites: "", folder: id == "video" ? "/Volumes/Films/New" : null })) },
@@ -25,12 +25,16 @@ const view = { free: 214 * GB, settings: { folder: "/Users/me/Downloads", by_cat
   item(5, "https://files.example.io/expired/annual-report.pdf", "file", "failed", 12 * MB, 2 * MB, { error: "the link has expired: get a fresh one and add it again" }),
   item(6, "https://downloads.example.dev/toolkit/setup-x64.exe", "file", "active", 640 * MB, 330 * MB, { speed: 21 * MB, connections: 6, parts: [[0, .2], [.25, .37], [.5, .6], [.75, .85]] }),
   item(7, "https://datasets.example.org/vision/street-scenes-2026-full-resolution.zip", "extract", "active", 18.4 * GB, 7.1 * GB, { speed: 84 * MB, connections: 8, files: 4182 }),
-  item(8, "https://mirror.example.org/wallpapers/aerial.png", "file", "queued", 24 * MB, 0)] };
+  item(8, "https://mirror.example.org/wallpapers/aerial.png", "file", "queued", 24 * MB, 0),
+  item(9, "magnet:?xt=urn:btih:aa", "torrent", "active", 3.6 * GB, 1.2 * GB, { name: "Open Film Archive", category: "video", speed: 6 * MB, up: 300 * 1024, connections: 24, parts: [[.02, .2], [.4, .49], [.8, .87]] }),
+  item(10, "magnet:?xt=urn:btih:bb", "torrent", "active", 620 * MB, 620 * MB, { name: "linux-live.iso", category: "archive", sharing: true, up: 900 * 1024, uploaded: 210 * MB, connections: 7 })] };
 const names = ["README.md", "LICENSE.txt", ...[..."abcdefghijkl"].flatMap((c) => [1, 2, 3].map((n) => `scenes/${c}/frame-000${n}.png`)), "video/flythrough.mp4", "private/keys.bin"];
 const heard = {}, listen = (e) => heard.view?.(e);
-const calls = { extension_page: () => null, view: () => view, choose_folder: () => "/Volumes/Work/assets", defaults: () => ({ ...view.settings, sites: [] }), set: ({ settings }) => { if (settings.proxy == 'manual' && !settings.proxy_url.includes('://') && settings.proxy_url) throw "The proxy's address should look like http://host:8080 or socks5://host:1080"; view.settings = settings; listen({ payload: view }); },
+const calls = { extension_page: () => null, view: () => view, choose_torrent: () => "/Users/me/Downloads/field.torrent", default_apps: () => null, choose_folder: () => "/Volumes/Work/assets", defaults: () => ({ ...view.settings, sites: [] }), set: ({ settings }) => { if (settings.proxy == 'manual' && !settings.proxy_url.includes('://') && settings.proxy_url) throw "The proxy's address should look like http://host:8080 or socks5://host:1080"; view.settings = settings; listen({ payload: view }); },
   look: async ({ url }) => { await new Promise((r) => setTimeout(r, 900));
     if (url.includes("missing")) throw "server answered 404 Not Found";
+    if (/^magnet:|torrent$/.test(url)) return { url: "magnet:?xt=urn:btih:cc", torrent: "cc", name: "Field Recordings", size: 702 * MB, zip: false, later: false, category: "music", again: url.includes("bb"), unsafe_names: 0, note: null,
+      files: [["cover.jpg", 2 * MB, null], ...[1, 2, 3, 4, 5, 6, 7].map((n) => [`disc/0${n} forest.flac`, 100 * MB, null])] };
     const later = /\\.(rar|7z)$/.test(url), zip = url.endsWith(".zip"), plain = url.includes("plain");
     return { url, name: url.split("/").pop(), size: 1.3 * GB, zip, later, category: category(url), again: view.items.some((i) => i.url == url), unsafe_names: zip && !plain ? 1 : 0, note: plain ? "This server can't show what is inside first. The whole ZIP can still be extracted as it downloads, but not resumed after a pause." : null,
       files: zip && !plain ? names.map((n, i) => [n, n.endsWith("mp4") ? 1.1 * GB : 4000 * (i + 1) ** 2, n.includes("keys") ? "the file is encrypted in the ZIP" : null]) : null }; },

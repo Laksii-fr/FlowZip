@@ -14,12 +14,14 @@ use mdm_engine::download::{FileHook, Snapshot, State, download_retry_wait};
 use mdm_engine::limiter::Limiter;
 use mdm_engine::remotezip::{self, Problem};
 use mdm_engine::{Destination, Download, Error, Options, Request, disk, naming, state};
+use mdm_torrent::Source;
 use reqwest::header::{COOKIE, HeaderMap, HeaderValue, REFERER};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::browser::Ask;
 use crate::settings::{Settings, is_junk};
+use crate::torrents::{self, Swarm, Transfer};
 
 /// How often a running download's numbers are written down.
 const SAVE_EVERY: Duration = Duration::from_secs(5);
@@ -31,6 +33,7 @@ pub enum Kind {
     File,
     /// An archive whose files are saved instead of it.
     Extract,
+    Torrent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,6 +83,9 @@ pub struct Item {
     /// `archive` is there, whole.
     #[serde(default)]
     pub unpack: bool,
+    /// A torrent's name among all torrents, and the folder its files are laid out in.
+    #[serde(default)]
+    pub torrent: Option<(String, PathBuf)>,
 }
 
 fn yes() -> bool {
@@ -104,6 +110,11 @@ pub struct Row<'a> {
     connections: usize,
     /// What is there of it: ranges from 0 to 1.
     parts: Vec<(f64, f64)>,
+    /// A torrent's: bytes a second given to others, how many so far, and whether that is all it
+    /// does.
+    up: u64,
+    uploaded: u64,
+    sharing: bool,
 }
 
 #[derive(Serialize)]
@@ -123,6 +134,7 @@ pub struct Look {
     pub zip: bool,
     /// An archive that can be extracted once it is downloaded.
     pub later: bool,
+    pub torrent: Option<String>,
     /// The ZIP's files (name, size, why it can't be extracted), when they can be listed.
     pub files: Option<Vec<(String, u64, Option<String>)>>,
     pub unsafe_names: usize,
@@ -148,6 +160,9 @@ pub struct Order {
     pub picked: Option<Vec<String>>,
     #[serde(default)]
     pub offer: Option<u64>,
+    /// The torrent [`Look::torrent`] said.
+    #[serde(default)]
+    pub torrent: Option<String>,
 }
 
 /// What happened since the last [`Manager::tick`].
@@ -166,6 +181,7 @@ enum Work {
     File(Download),
     Extract(Extraction),
     Unpack(Unpacking, Url),
+    Torrent(Transfer, Url),
 }
 
 impl Work {
@@ -174,6 +190,7 @@ impl Work {
             Work::File(d) => d.snapshot(),
             Work::Extract(x) => x.fetch.snapshot(),
             Work::Unpack(u, url) => unpacking(u, url),
+            Work::Torrent(t, url) => transferring(t, url),
         }
     }
 
@@ -182,8 +199,28 @@ impl Work {
             Work::File(d) => d.cancel(),
             Work::Extract(x) => x.fetch.cancel(),
             Work::Unpack(u, _) => u.stop(),
+            Work::Torrent(t, _) => t.stop(),
         }
     }
+
+    /// A torrent that is all here, and only given to others.
+    fn sharing(&self) -> bool {
+        matches!(self, Work::Torrent(t, _) if t.now().sharing)
+    }
+}
+
+/// A torrent shown as a download is.
+fn transferring(t: &Transfer, url: &Url) -> Snapshot {
+    use torrents::End;
+    let now = t.now();
+    let (state, error) = match now.end {
+        None if now.total.is_none() => (State::Probing, None),
+        None => (State::Downloading, None),
+        Some(End::Done) => (State::Done, None),
+        Some(End::Stopped) => (State::Cancelled, None),
+        Some(End::Failed(why)) => (State::Failed, Some(why)),
+    };
+    plain(url, state, error, now.done, now.total)
 }
 
 /// An extraction shown as a download is.
@@ -195,6 +232,16 @@ fn unpacking(u: &Unpacking, url: &Url) -> Snapshot {
         Some(End::Stopped) => (State::Cancelled, None),
         Some(End::Failed(why)) => (State::Failed, Some(why)),
     };
+    plain(url, state, error, downloaded, size)
+}
+
+fn plain(
+    url: &Url,
+    state: State,
+    error: Option<String>,
+    downloaded: u64,
+    size: Option<u64>,
+) -> Snapshot {
     Snapshot {
         state,
         url: url.clone(),
@@ -234,6 +281,8 @@ struct Inner {
     /// What the browser asks with, by offer and then by item. Never written down: cookies are
     /// the browser's to keep, so a download goes on without them after a restart.
     offers: HashMap<u64, Ask>,
+    /// What was looked at and may be ordered, by its name ([`Look::torrent`]).
+    torrents: HashMap<String, mdm_torrent::Meta>,
     asks: HashMap<u64, Ask>,
     saved_at: Option<Instant>,
     /// Shown or kept differently since the last [`Manager::tick`].
@@ -246,6 +295,7 @@ pub struct Manager {
     /// The file the list is kept in.
     file: PathBuf,
     limiter: Arc<Limiter>,
+    pub swarm: Arc<Swarm>,
     rt: tokio::runtime::Handle,
 }
 
@@ -288,6 +338,7 @@ impl Manager {
                 ..Inner::default()
             }),
             file,
+            swarm: Arc::new(Swarm::new(data)),
             rt,
         })
     }
@@ -310,7 +361,8 @@ impl Manager {
     pub fn tick(&self) -> Tick {
         let mut inner = self.lock();
         let ended = inner.update();
-        let running = inner.jobs.len();
+        // One that is only shared takes nobody's turn.
+        let running = inner.jobs.values().filter(|j| !j.work.sharing()).count();
         let next: Vec<u64> = inner
             .items
             .iter()
@@ -324,17 +376,21 @@ impl Manager {
         }
         let structural =
             std::mem::take(&mut inner.changed) || !ended.is_empty() || !next.is_empty();
-        let due = running > 0 && inner.saved_at.is_none_or(|t| t.elapsed() > SAVE_EVERY);
+        let shown = !inner.jobs.is_empty();
+        let due = shown && inner.saved_at.is_none_or(|t| t.elapsed() > SAVE_EVERY);
         if structural || due {
             inner.free = disk::volume_of(&inner.settings.folder).map(|v| v.free);
             self.save(&mut inner);
         }
         let mut left = inner.items.iter();
-        let left = left.any(|i| matches!(i.status, Status::Active | Status::Queued));
+        let left = left.any(|i| {
+            let shared = inner.jobs.get(&i.id).is_some_and(|j| j.work.sharing());
+            matches!(i.status, Status::Active | Status::Queued) && !shared
+        });
         let ended: Vec<_> = ended.into_iter().flatten().collect();
         Tick {
-            changed: structural || running > 0,
-            running: !inner.jobs.is_empty(),
+            changed: structural || shown,
+            running: running > 0,
             all_done: !ended.is_empty() && !left,
             ended,
         }
@@ -385,6 +441,13 @@ impl Manager {
                 ),
                 item.url.clone(),
             )),
+            (Kind::Torrent, _) => {
+                let (hash, folder) = item.torrent.clone().unwrap_or_default();
+                let (swarm, picked) = (self.swarm.clone(), item.picked.clone());
+                let settings = inner.settings.clone();
+                let transfer = Transfer::start(swarm, hash, folder, picked, settings);
+                Ok(Work::Torrent(transfer, item.url.clone()))
+            }
             (Kind::File, _) | (_, Some(_)) => {
                 let to = item.archive.as_ref().unwrap_or(&item.path);
                 let req = Request {
@@ -434,6 +497,9 @@ impl Manager {
 
     /// What is at `url`.
     pub async fn look(&self, url: &str) -> anyhow::Result<Look> {
+        if let Some(file) = Self::torrent_file(url) {
+            return self.look_at_file(file).await;
+        }
         self.look_as(url, None).await
     }
 
@@ -441,7 +507,9 @@ impl Manager {
     /// isn't the same file here, so that the browser keeps it.
     pub async fn offer(&self, ask: Ask) -> anyhow::Result<Look> {
         let mut look = self.look_as(&ask.url, Some(&ask)).await?;
-        if let (Some(theirs), Some(ours)) = (ask.size, look.size)
+        // Of a torrent the browser only has the .torrent file.
+        if look.torrent.is_none()
+            && let (Some(theirs), Some(ours)) = (ask.size, look.size)
             && theirs != ours
         {
             bail!("the server sends FlowZip another file than the browser");
@@ -458,10 +526,12 @@ impl Manager {
         let settings = self.settings();
         let extract = look.zip && settings.extract || look.later && settings.unpack;
         Order {
+            torrent: look.torrent.clone(),
             url: look.url.clone(),
             name: look.name.clone(),
             size: look.size.filter(|_| !(extract && look.zip)),
             kind: match extract {
+                _ if look.torrent.is_some() => Kind::Torrent,
                 true => Kind::Extract,
                 false => Kind::File,
             },
@@ -472,7 +542,62 @@ impl Manager {
         }
     }
 
+    /// What the .torrent file at `path` holds.
+    pub async fn look_at_file(&self, path: &Path) -> anyhow::Result<Look> {
+        let bytes = mdm_torrent::read_file(path).with_context(|| format!("{}", path.display()))?;
+        self.look_at_torrent(&Source::File(bytes)).await
+    }
+
+    /// Whether `said` is the path of a .torrent file, and no address.
+    fn torrent_file(said: &str) -> Option<&Path> {
+        let path = Path::new(said.trim());
+        let named = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("torrent"));
+        (named && path.is_absolute()).then_some(path)
+    }
+
+    async fn look_at_torrent(&self, source: &Source) -> anyhow::Result<Look> {
+        let settings = self.settings();
+        let meta = self.swarm.look(source, &settings).await?;
+        let link = mdm_torrent::magnet_link(&meta.torrent).context("the torrent is damaged")?;
+        let url: Url = link.parse()?;
+        let files: Vec<_> = meta.files.iter().filter(|f| !f.padding).collect();
+        let largest = files
+            .iter()
+            .max_by_key(|f| f.size)
+            .map(|f| f.path.as_path());
+        let largest = torrents::name_of(largest.unwrap_or(Path::new("")));
+        let mut inner = self.lock();
+        let hash = meta.info_hash.clone();
+        let its = |i: &Item| i.torrent.as_ref().is_some_and(|(h, _)| *h == hash);
+        let look = Look {
+            name: meta.name.clone(),
+            size: Some(meta.total()),
+            zip: false,
+            later: false,
+            torrent: Some(hash.clone()),
+            files: Some(
+                files
+                    .iter()
+                    .map(|f| (torrents::name_of(&f.path), f.size, None))
+                    .collect(),
+            ),
+            unsafe_names: 0,
+            note: None,
+            category: settings.category(&largest, &url).to_owned(),
+            again: inner.items.iter().any(its),
+            offer: None,
+            url,
+        };
+        inner.torrents.insert(hash, meta);
+        Ok(look)
+    }
+
     async fn look_as(&self, url: &str, ask: Option<&Ask>) -> anyhow::Result<Look> {
+        if let Some(magnet) = Source::magnet(url) {
+            return self.look_at_torrent(&magnet).await;
+        }
         let url = address(url)?;
         let settings = self.settings();
         let mut opts = self.options(&settings, &url);
@@ -486,7 +611,32 @@ impl Manager {
                 "That link opens a web page, not a file. Copy the address of the download itself."
             );
         }
+        if info.file_name.to_lowercase().ends_with(".torrent") {
+            let client = mdm_engine::download::http_client(&opts, &url)?;
+            let answer = client
+                .get(url)
+                .headers(headers)
+                .send()
+                .await?
+                .error_for_status()?;
+            if answer
+                .content_length()
+                .is_some_and(|n| n > mdm_torrent::MAX_TORRENT_FILE)
+            {
+                bail!("That .torrent file is too large to be one.");
+            }
+            let mut answer = answer;
+            let mut bytes = Vec::new();
+            while let Some(part) = answer.chunk().await? {
+                bytes.extend_from_slice(&part);
+                if bytes.len() as u64 > mdm_torrent::MAX_TORRENT_FILE {
+                    bail!("That .torrent file is too large to be one.");
+                }
+            }
+            return self.look_at_torrent(&Source::File(bytes)).await;
+        }
         let mut look = Look {
+            torrent: None,
             zip: info.file_name.to_lowercase().ends_with(".zip"),
             later: can_unpack(&info.file_name),
             category: settings.category(&info.file_name, &url).to_owned(),
@@ -567,7 +717,23 @@ impl Manager {
         };
         let later = order.kind == Kind::Extract && can_unpack(&name);
         let archive = later.then(|| free(&name));
+        let mut torrent = None;
         let path = match order.kind {
+            Kind::Torrent => {
+                let hash = order.torrent.context("which torrent isn't said")?;
+                let has = |i: &Item| i.torrent.as_ref().is_some_and(|(h, _)| *h == hash);
+                if inner.items.iter().any(has) {
+                    bail!("This torrent is in your list already.");
+                }
+                let meta = inner
+                    .torrents
+                    .get(&hash)
+                    .context("look at the torrent again")?;
+                self.swarm.keep(meta)?;
+                let (inside, path) = torrents::place(meta, &folder, free);
+                torrent = Some((hash, inside));
+                path
+            }
             Kind::File => free(&name),
             Kind::Extract if !own && !later => folder.clone(),
             Kind::Extract => {
@@ -593,7 +759,8 @@ impl Manager {
                 false => Status::Paused,
             },
             category: order.category,
-            own: own || later || order.kind == Kind::File,
+            own: own || later || order.kind != Kind::Extract,
+            torrent,
             archive,
             unpack: false,
             tries: 0,
@@ -651,14 +818,25 @@ impl Manager {
             inner.asks.remove(&id);
             (inner.items.remove(at), inner.jobs.remove(&id))
         };
+        let sharing = job.as_ref().is_some_and(|j| j.work.sharing());
         if let Some(job) = job {
             job.work.cancel();
             while !ended(job.work.snapshot().state) {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
         }
+        if let Some((hash, _)) = &item.torrent {
+            let unfinished = item.status != Status::Done && !sharing;
+            self.swarm.forget(hash, unfinished).await;
+            if unfinished {
+                // Whatever folders it was given are empty now.
+                let _ = std::fs::remove_dir(&item.path);
+                return Ok(());
+            }
+        }
         tokio::task::spawn_blocking(move || {
             let file = match item.kind {
+                Kind::Torrent => None,
                 Kind::File => Some(&item.path),
                 Kind::Extract => item.archive.as_ref(),
             };
@@ -686,6 +864,9 @@ impl Manager {
     /// the speed limit.
     pub fn set(&self, settings: Settings) -> anyhow::Result<()> {
         let settings = settings.checked()?;
+        let again = self.swarm.outdated(&settings);
+        let (swarm, new) = (self.swarm.clone(), settings.clone());
+        self.rt.spawn(async move { swarm.set(&new).await });
         self.limiter.set(rate(settings.limit));
         let mut inner = self.lock();
         // Those of a category that is gone.
@@ -694,6 +875,16 @@ impl Manager {
             if !settings.categories.iter().any(|c| c.id == i.category) {
                 let category = settings.category(&i.name, &i.url).to_owned();
                 inner.items[at].category = category;
+            }
+        }
+        if again {
+            // Torrents go on in a session of the new kind.
+            let Inner { items, jobs, .. } = &mut *inner;
+            for i in items.iter_mut().filter(|i| i.kind == Kind::Torrent) {
+                if let Some(job) = jobs.get(&i.id).filter(|j| !j.work.sharing()) {
+                    job.work.cancel();
+                    i.status = Status::Queued;
+                }
             }
         }
         inner.settings = settings;
@@ -719,6 +910,12 @@ impl Manager {
         {
             std::thread::sleep(Duration::from_millis(20));
         }
+        // What was shared is to be shared on.
+        let stop = async { tokio::time::timeout(Duration::from_secs(3), self.swarm.stop()).await };
+        // On a thread of its own: this one may be the runtime's.
+        std::thread::scope(|s| {
+            s.spawn(|| self.rt.block_on(stop));
+        });
         self.save(&mut inner);
     }
 }
@@ -745,6 +942,9 @@ impl Inner {
             if let Work::Unpack(u, _) = &job.work {
                 item.files = u.files();
             }
+            if let Work::Torrent(t, _) = &job.work {
+                job.speed = t.now().down as f64;
+            }
             if let Work::Extract(x) = &job.work {
                 let (here, here_bytes) = x.here();
                 item.files = here + x.fetch.done_count() as u64;
@@ -760,7 +960,7 @@ impl Inner {
             }
             let (bytes, at) = job.seen;
             let passed = at.elapsed().as_secs_f64();
-            if passed >= 0.5 {
+            if passed >= 0.5 && !matches!(job.work, Work::Torrent(..)) {
                 let now = item.downloaded.saturating_sub(bytes) as f64 / passed;
                 job.speed = if job.speed == 0.0 {
                     now
@@ -790,6 +990,7 @@ impl Inner {
                     item.finished = Some(now());
                     item.downloaded = item.size.unwrap_or(item.downloaded);
                     match &job.work {
+                        Work::Torrent(..) => {}
                         Work::File(_) => item.path = snap.file.clone().unwrap_or(item.path.clone()),
                         Work::Unpack(u, _) => {
                             if let Some(End::Done(left_out)) = u.end() {
@@ -842,7 +1043,15 @@ impl Inner {
         let items = self.items.iter().map(|item| {
             let job = self.jobs.get(&item.id);
             let share = |n: u64| n as f64 / item.size.unwrap_or(0).max(1) as f64;
+            let torrent = job.and_then(|j| match &j.work {
+                Work::Torrent(t, _) => Some(t.now()),
+                _ => None,
+            });
             let parts = match job {
+                _ if torrent.as_ref().is_some_and(|t| !t.parts.is_empty()) => torrent
+                    .as_ref()
+                    .map(|t| t.parts.clone())
+                    .unwrap_or_default(),
                 Some(j) if matches!(j.work, Work::File(_)) && j.snap.segments.len() > 1 => {
                     let there = j.snap.segments.iter().filter(|s| s.cursor > s.start);
                     there.map(|s| (share(s.start), share(s.cursor))).collect()
@@ -853,10 +1062,15 @@ impl Inner {
             Row {
                 item,
                 speed: job.map_or(0, |j| j.speed as u64),
-                connections: job.map_or(0, |j| {
-                    use mdm_engine::download::ConnStatus::Receiving;
-                    let open = j.snap.connections.iter();
-                    open.filter(|c| matches!(c.status, Receiving)).count()
+                up: torrent.as_ref().map_or(0, |t| t.up),
+                uploaded: torrent.as_ref().map_or(0, |t| t.uploaded),
+                sharing: torrent.as_ref().is_some_and(|t| t.sharing),
+                connections: torrent.as_ref().map(|t| t.peers).unwrap_or_else(|| {
+                    job.map_or(0, |j| {
+                        use mdm_engine::download::ConnStatus::Receiving;
+                        let open = j.snap.connections.iter();
+                        open.filter(|c| matches!(c.status, Receiving)).count()
+                    })
                 }),
                 parts,
             }
