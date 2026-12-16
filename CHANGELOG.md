@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- Opens a file inside an archive without extracting the rest: the button beside it, or a double click.
+  It is there to be read; extract it to change it. An archive in an archive opens in FlowZip, and
+  programs have to be extracted before they can run.
+- Updates: FlowZip looks for a new version twice a day, says what is new in it, and installs it and
+  restarts when you press the button. It installs only what is signed with its own key. Settings,
+  under App, has a way to look at once, and to stop it from looking.
+
 ## 0.5.0
 
 - Videos from web pages: paste a page's address, such as YouTube's, and choose the quality, or only the

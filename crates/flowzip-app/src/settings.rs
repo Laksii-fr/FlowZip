@@ -139,6 +139,8 @@ pub struct Settings {
     pub quit_when_done: bool,
     /// Speeds in Mbit/s.
     pub bits: bool,
+    /// Look for new versions of FlowZip now and then.
+    pub updates: bool,
 }
 
 impl Default for Settings {
@@ -177,6 +179,7 @@ impl Default for Settings {
             open_at_login: false,
             quit_when_done: false,
             bits: false,
+            updates: true,
         }
     }
 }

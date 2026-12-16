@@ -14,7 +14,7 @@ ZIP needs disk space for its files only, and they are ready the moment the downl
 - **Installs your apps:** choose as many as you like and press Install all. winget (Windows), Homebrew
   (macOS) or Flatpak (Linux) gets them from their official sources and checks them.
 - **Opens archives** you have already, by double-click: ZIP, RAR, 7z, tar and more, with passwords for
-  ZIP and 7z.
+  ZIP and 7z. A file in one opens without extracting the rest.
 - **Makes ZIPs** of your files and folders, with AES-256 where you set a password.
 - **From your browser:** [an extension](extension/README.md) for Chrome, Edge, Firefox, Safari and more.
 - **Fast:** several connections for each download, also for one large file in a ZIP.

@@ -26,6 +26,13 @@
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self'"
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/Laksii-fr/FlowZip/releases/latest/download/latest.json"],
+      "pubkey": "",
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

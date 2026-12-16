@@ -2,6 +2,7 @@
 // done here is asked of it (`call`), which answers with a new view.
 import { appsPage } from "./apps.js";
 import { folderOf, icon, settingsPage } from "./settings.js";
+import { updates } from "./updates.js";
 
 const { core, event } = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
@@ -478,6 +479,28 @@ function fillFound() {
   fillStart();
 }
 
+/** Open one file of an archive, the rest of which stays there. An archive in it is shown here. */
+async function peek(name, row) {
+  const mine = looks, into = folder ?? beside($("url").value);
+  for (const r of $("files").querySelectorAll(".opening")) r.classList.remove("opening");
+  row.classList.add("opening");
+  $("unlock-error").hidden = true;
+  try {
+    const inner = await call("peek", { url: found.url, name, password: found.password ?? null }, true);
+    if (!inner || mine !== looks) return;
+    openAdd(inner);
+    // Not beside it, where FlowZip keeps it only for now.
+    folder = into;
+  } catch (e) {
+    if (mine !== looks) return;
+    $("unlock-error").textContent = `${name.split("/").pop()}: ${e}`;
+    $("unlock-error").hidden = false;
+    $("unlock-error").scrollIntoView({ block: "nearest" });
+  } finally {
+    row.classList.remove("opening");
+  }
+}
+
 /** The folder the file `path` is in. */
 const beside = (path) => path.replace(/[\\/][^\\/]*$/, "") || "/";
 
@@ -521,6 +544,14 @@ function fillFiles() {
     right.textContent = why ? "can't extract" : bytes(size);
     label.append(box, path, right);
     li.append(label);
+    if (found.local && !why && !found.locked) {
+      const open = document.createElement("button");
+      Object.assign(open, { type: "button", className: "act", title: "Open without extracting", onclick: () => peek(name, li) });
+      open.setAttribute("aria-label", `Open ${name} without extracting it`);
+      open.append(icon("external"));
+      label.ondblclick = () => peek(name, li);
+      li.append(open);
+    }
     return li;
   }));
   const hidden = files.length - FILES_SHOWN;
@@ -737,7 +768,8 @@ async function extend(browser, then) {
 
 // ---- Settings
 
-const page = settingsPage({ root: $("settings-page"), nav: $("sections"), get: () => view.settings, call, short, extend });
+const news = updates({ $, call, event, items: () => view.items, settings: () => view.settings });
+const page = settingsPage({ root: $("settings-page"), nav: $("sections"), get: () => view.settings, call, short, extend, news });
 const hub = appsPage({ $, call, bytes, count });
 /** One of the three pages: "home", "settings" or "apps". */
 function show(which) {
@@ -796,6 +828,7 @@ function nextOffer() {
   $("start").focus();
 }
 for (const id of ["add", "pack"]) $(id).addEventListener("close", () => setTimeout(nextOffer));
+$("add").addEventListener("close", () => call("stop_peek"));
 view = (await call("view")) ?? view;
 render();
 // "5 min ago" moves on.

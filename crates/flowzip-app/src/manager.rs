@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::browser::Ask;
+use crate::peek::Peeks;
 use crate::settings::{Settings, is_junk};
 use crate::torrents::{self, Swarm, Transfer};
 use crate::videos::{self, Quality, Videos};
@@ -392,6 +393,7 @@ pub struct Manager {
     limiter: Arc<Limiter>,
     pub swarm: Arc<Swarm>,
     pub videos: Arc<Videos>,
+    pub peeks: Peeks,
     rt: tokio::runtime::Handle,
 }
 
@@ -436,6 +438,7 @@ impl Manager {
             file,
             swarm: Arc::new(Swarm::new(data)),
             videos: Arc::new(Videos::new(data)),
+            peeks: Peeks::new(data),
             rt,
         };
         manager.videos.follow(&manager.net());
@@ -1343,6 +1346,7 @@ impl Manager {
         std::thread::scope(|s| {
             s.spawn(|| self.rt.block_on(stop));
         });
+        self.peeks.clear();
         self.save(&mut inner);
     }
 }

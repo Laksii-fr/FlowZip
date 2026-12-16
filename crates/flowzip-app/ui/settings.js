@@ -54,6 +54,8 @@ const SECTIONS = [
     { key: "keep_running", name: "Keep running when I close the window", hint: "Downloads go on. Open FlowZip again from its icon in the menu bar or the notification area." },
     { key: "open_at_login", name: "Open FlowZip when I log in" },
     { key: "quit_when_done", name: "Quit when every download has finished", hint: "Stays open if one of them failed." },
+    { is: "updates", name: "Updates" },
+    { key: "updates", name: "Look for updates by itself", hint: "Twice a day. Nothing is installed until you say so." },
     { key: "bits", name: "Show speeds in Mbit/s", hint: "As internet providers do." },
     { is: "reset", name: "Restore the default settings", hint: "Your downloads and the main folder stay. Your own categories are removed." },
   ]],
@@ -81,7 +83,7 @@ export function folderOf(settings, id) {
 }
 
 /** The page in `root`, its sections listed in `nav`. `get` gives the settings as they are. */
-export function settingsPage({ root, nav, get, call, short, extend }) {
+export function settingsPage({ root, nav, get, call, short, extend, news }) {
   // `proxy_wanted`: a proxy of one's own is chosen, its address still to be typed.
   let section = 0, editing = null, asking = false, proxy_wanted = false;
 
@@ -159,6 +161,7 @@ export function settingsPage({ root, nav, get, call, short, extend }) {
     const text = make("span", { className: "text" }, make("b", { textContent: r.name }), r.hint ? make("small", { textContent: r.hint }) : null);
     if (r.is === "categories") return make("div", { className: "row tall" }, text, categories(s));
     if (r.is === "browsers") return make("div", { className: "row tall" }, text, browsers());
+    if (r.is === "updates") return news.row();
     if (r.is === "sites") return make("div", { className: "row tall" }, text, sites(s));
     if (r.is) return make("div", { className: "row" }, text, CONTROLS[r.is](r, s));
     return make("label", { className: "row" }, text, make("input", { type: "checkbox", className: "toggle-box", checked: s[r.key], onchange: keep(r.key, (el) => el.checked) }));
