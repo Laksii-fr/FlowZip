@@ -1,1 +1,1 @@
-FlowZip: skip the zip. Extract ZIPs while they download.
+FlowZip: the first app for a new PC. Installs programs, downloads files, opens archives and handles torrents.

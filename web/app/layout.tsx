@@ -7,9 +7,9 @@ const body = localFont({ src: "./fonts/inter-latin-wght-normal.woff2", variable:
 const mono = localFont({ src: "./fonts/jetbrains-mono-latin-wght-normal.woff2", variable: "--mono", weight: "100 800" });
 
 const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-const title = "FlowZip: extract ZIPs while they download";
+const title = "FlowZip: the first app for a new PC";
 const description =
-  "A free download manager for Windows, Mac and Linux that extracts ZIPs while they download. The archive never takes up space on your disk.";
+  "One free app for Windows, Mac and Linux that installs your programs, downloads your files, opens ZIP, RAR and 7z archives, and handles torrents.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(host ? `https://${host}` : "http://localhost:3000"),
