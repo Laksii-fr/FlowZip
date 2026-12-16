@@ -8,6 +8,7 @@ use std::io::{BufRead as _, BufReader, Read as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, bail};
 use serde::{Deserialize, Serialize};
@@ -375,6 +376,9 @@ impl Tool {
     }
 }
 
+/// How long what was installed or removed may take to show.
+const SETTLES: Duration = Duration::from_secs(30);
+
 /// winget never asks, and takes its source's terms as read.
 const QUIET: [&str; 2] = ["--accept-source-agreements", "--disable-interactivity"];
 
@@ -667,6 +671,17 @@ impl Hub {
         (self.changed)();
     }
 
+    /// Whether the package manager says what `task` should have come to.
+    fn shows(&self, task: &Task) -> bool {
+        let inner = self.lock();
+        let facts = inner.facts.get(&task.id);
+        facts.is_none_or(|f| match task.act {
+            Act::Install => f.installed,
+            Act::Update => !f.update,
+            Act::Uninstall => !f.installed,
+        })
+    }
+
     fn work(&self) {
         loop {
             let next = {
@@ -691,6 +706,12 @@ impl Hub {
             let out = tool.act(task.act, package);
             // Even after a failure: some of it may be done.
             let _ = self.look();
+            // Some of Windows' uninstallers say they are done and go on by themselves.
+            let until = Instant::now() + SETTLES;
+            while out.is_ok() && !self.shows(&task) && Instant::now() < until {
+                std::thread::sleep(Duration::from_secs(1));
+                let _ = self.look();
+            }
             let mut inner = self.lock();
             if let Some(t) = inner.tasks.iter_mut().find(|t| t.id == task.id) {
                 t.stage = match out {

@@ -1,5 +1,3 @@
-use std::time::{Duration, Instant};
-
 use super::*;
 
 #[test]
@@ -115,7 +113,7 @@ info)
   [ -f running ] && echo two at once >> log
   touch running; sleep 0.05; rm running
   [ "$last" = slack ] && { echo "==> Downloading"; echo "Error: Download failed" >&2; exit 1; }
-  case "$1" in uninstall) rm "has-$last";; *) printf 2 > "has-$last";; esac;;
+  case "$1" in uninstall) (sleep 0.6; rm "has-$last") >/dev/null 2>&1 & ;; *) printf 2 > "has-$last";; esac;;
 esac
 "#;
     std::fs::write(&program, script).unwrap();
