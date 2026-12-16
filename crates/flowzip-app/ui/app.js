@@ -6,7 +6,7 @@ const { core, event } = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
 
 let view = { items: [], settings: {}, free: null };
-let shown = { status: "all", category: "all", search: "", sort: "added" };
+let shown = { status: "all", category: "all", search: "", sort: "added", folded: false };
 try { Object.assign(shown, JSON.parse(localStorage.shown ?? "{}"), { search: "" }); } catch { /* as new */ }
 
 /** Ask the Rust side; what went wrong is said in the window, unless `quiet`. */
@@ -218,7 +218,7 @@ function render() {
   const search = shown.search.toLowerCase();
   const status = STATUSES.find((s) => s[0] === shown.status) ?? STATUSES[0];
   const matches = items
-    .filter((i) => status[2](i) && (shown.category === "all" || categoryOf(i).id === shown.category))
+    .filter((i) => status[2](i) && (shown.category === "all" || categoryOf(i).id === shown.category || !settings.categories.some((c) => c.id === shown.category)))
     .filter((i) => !search || `${i.name} ${i.url}`.toLowerCase().includes(search))
     .sort(SORTS[shown.sort] ?? SORTS.added);
   // What still needs time comes first.
@@ -233,13 +233,8 @@ function render() {
   for (const i of matches) fillCard(cards.get(i.id), i);
 
   tabs(STATUSES.map(([id, name, is]) => ({ id, name, n: items.filter(is).length })).filter((t) => t.n || t.id === "all" || t.id === shown.status));
-  const kinds = settings.categories.filter((c) => c.id === shown.category || items.some((i) => categoryOf(i) === c));
-  const made = JSON.stringify(kinds.map((c) => [c.id, c.name]));
-  if ($("category").made !== made) {
-    $("category").made = made;
-    $("category").replaceChildren(new Option("All types", "all"), ...kinds.map((c) => new Option(c.name, c.id)));
-  }
-  $("category").value = shown.category;
+  types([{ id: "all", name: "All types", colour: "text-2", n: items.length },
+    ...settings.categories.map((c) => ({ ...c, n: items.filter((i) => categoryOf(i) === c).length }))]);
   $("sort").value = shown.sort;
   const total = items.reduce((n, i) => n + i.speed, 0);
   set($("speed"), total ? `↓ ${speed(total)}` : "");
@@ -283,6 +278,40 @@ function tabs(entries) {
   });
 }
 
+const ICONS = ["archive", "video", "music", "image", "document", "program", "other"];
+
+/** The sidebar: what kinds of downloads there are, or only their icons while it is folded. */
+function types(entries) {
+  const list = $("categories"), made = JSON.stringify(entries.map((e) => [e.id, e.name, e.colour]));
+  if (list.made !== made) {
+    list.made = made;
+    list.replaceChildren(...entries.map((e) => {
+      const li = document.createElement("li"), b = document.createElement("button"), name = document.createElement("span"), n = document.createElement("span");
+      name.textContent = e.name;
+      n.className = "mono";
+      const sign = icon(e.id === "all" ? "layers" : ICONS.includes(e.id) ? e.id : "folder");
+      sign.style.color = `var(--${e.colour})`;
+      b.append(sign, name, n);
+      b.onclick = () => change({ category: e.id });
+      li.append(b);
+      return li;
+    }));
+  }
+  // One that was deleted.
+  const chosen = entries.some((e) => e.id === shown.category) ? shown.category : "all";
+  entries.forEach((e, n) => {
+    const b = list.children[n].firstChild;
+    b.setAttribute("aria-pressed", chosen === e.id);
+    b.setAttribute("aria-label", `${e.name}, ${count(e.n, "download")}`);
+    b.title = shown.folded ? `${e.name} (${e.n})` : "";
+    b.classList.toggle("none", !e.n);
+    set(b.lastChild, e.n ? String(e.n) : "");
+  });
+  $("types").classList.toggle("folded", shown.folded);
+  $("fold").setAttribute("aria-expanded", !shown.folded);
+  $("fold").title = `${shown.folded ? "Show" : "Fold"} the sidebar (${navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl+"}B)`;
+}
+
 function change(to) {
   Object.assign(shown, to);
   localStorage.shown = JSON.stringify(shown);
@@ -292,7 +321,7 @@ function change(to) {
 $("search").onfocus = () => $("settings").hidden || showSettings(false);
 $("search").oninput = (e) => change({ search: e.target.value });
 $("sort").onchange = (e) => change({ sort: e.target.value });
-$("category").onchange = (e) => change({ category: e.target.value });
+$("fold").onclick = () => change({ folded: !shown.folded });
 $("clear").onclick = () => { $("search").value = ""; change({ status: "all", category: "all", search: "" }); };
 $("all").onclick = () => {
   const running = view.items.filter(STATUSES[1][2]);
@@ -499,6 +528,7 @@ const busy = (e) => document.querySelector("dialog[open]") || e.target.closest?.
 addEventListener("keydown", (e) => {
   if (e.key === "/" && !busy(e)) { e.preventDefault(); showSettings(false); $("search").select(); }
   if ((e.metaKey || e.ctrlKey) && e.key === ",") { e.preventDefault(); showSettings(true); }
+  if ((e.metaKey || e.ctrlKey) && e.key === "b" && $("settings").hidden) { e.preventDefault(); $("fold").click(); }
   if (e.key === "Escape" && !$("settings").hidden && !busy(e)) showSettings(false);
   if ((e.metaKey || e.ctrlKey) && e.key === "n" && !document.querySelector("dialog[open]")) { e.preventDefault(); openAdd(); }
 });

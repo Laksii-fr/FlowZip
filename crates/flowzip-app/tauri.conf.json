@@ -11,9 +11,9 @@
     "windows": [
       {
         "title": "FlowZip",
-        "width": 860,
+        "width": 900,
         "height": 580,
-        "minWidth": 640,
+        "minWidth": 680,
         "minHeight": 400,
         "theme": "Dark",
         "backgroundColor": "#0f0f11",

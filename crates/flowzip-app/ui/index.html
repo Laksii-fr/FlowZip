@@ -25,11 +25,15 @@
   <main id="settings-page"></main>
 </div>
 
-<div class="body column" id="home">
+<div class="body" id="home">
+  <nav class="side types" id="types" aria-label="Types">
+    <button class="fold" id="fold"><svg class="icon"><use href="icons.svg#panel-left"/></svg><span>Types</span></button>
+    <ul id="categories"></ul>
+  </nav>
+  <div class="body column">
   <div class="bar" id="bar">
     <ul class="tabs" id="statuses" aria-label="Status"></ul>
     <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="search" type="search" placeholder="Search" aria-label="Search downloads" title="Press / to search" autocomplete="off" spellcheck="false"></label>
-    <label class="select"><select id="category" aria-label="Category"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></label>
     <label class="select"><select id="sort" aria-label="Sort by">
       <option value="added">Newest</option><option value="name">Name</option><option value="size">Largest</option>
     </select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></label>
@@ -48,6 +52,7 @@
     <span class="mono" id="speed"></span>
     <span class="disk"><span class="mono" id="disk-folder"></span><span id="disk-free"></span></span>
   </footer>
+  </div>
 </div>
 
 <dialog id="add" class="sheet" aria-labelledby="add-title">
