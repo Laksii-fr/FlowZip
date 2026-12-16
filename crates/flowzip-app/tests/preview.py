@@ -37,11 +37,16 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function work() { let a; while ((a = APPS.find((a) => a.task?.stage == "waiting"))) { a.task.stage = "running"; heard.apps(); await wait(window.pace ?? 1200);
   if (a.id == "postman") { a.task.stage = "failed"; a.task.why = "Download failed: the server didn't answer"; } else { a.task.stage = "done"; a.facts.installed = a.task.act != "uninstall"; a.facts.has = a.facts.installed ? a.facts.version : null; a.facts.update = false; } heard.apps(); } }
 let looked = false;
+const tools = { ready: false, getting: null, problem: null };
 const calls = { apps: () => ({ tool: location.search == "?notool" ? null : "brew", looked, apps: APPS }), apps_look: async () => { await wait(300); looked = true; }, app_page: () => null,
   app_more: async ({ id }) => { const a = APPS.find((a) => a.id == id); await wait(50); a.facts.size = (60 + a.name.length * 17) * MB; heard.apps(); },
   apps_run: ({ act, ids }) => { for (const a of APPS) if (ids.includes(a.id)) a.task = { id: a.id, act, stage: "waiting", why: null }; heard.apps(); work(); }, apps_stop: () => { for (const a of APPS) if (a.task?.stage == "waiting") a.task = null; heard.apps(); },
   extension_page: () => null, view: () => view, choose_file: () => window.file ?? "/Users/me/Desktop/Holiday Photos.zip", default_apps: () => null, choose_folder: () => "/Volumes/Work/assets", defaults: () => ({ ...view.settings, sites: [] }), set: ({ settings }) => { if (settings.proxy == 'manual' && !settings.proxy_url.includes('://') && settings.proxy_url) throw "The proxy's address should look like http://host:8080 or socks5://host:1080"; view.settings = settings; listen({ payload: view }); },
+  video_tools: () => { if (tools.getting != null && (tools.getting += .12) >= 1) Object.assign(tools, { ready: true, getting: null }); return { ...tools }; }, get_video_tools: async () => { tools.getting = 0; },
   look: async ({ url, password }) => {
+    if (url.includes("youtube")) { await wait(400); if (!tools.ready) throw "video-tools";
+      return { url, name: "Big Buck Bunny", size: 292 * MB, zip: false, later: false, category: "video", again: false, unsafe_names: 0, note: null, files: null,
+        video: [["1080p, plays everywhere", "mp4", 292], ["2160p (AV1)", "mp4", 732], ["1440p (AV1)", "mp4", 357], ["720p (AV1)", "mp4", 100], ["Sound only (M4A)", "m4a", 31], ["Sound only, as MP3", "mp3", 15]].map(([label, ext, mb]) => ({ label, ext, selector: label, size: mb * MB })) }; }
     if (url.startsWith("/") && !url.endsWith("torrent")) {
       const locked = url.includes("secret") && !password;
       if (password == "wrong") throw "That password is wrong";

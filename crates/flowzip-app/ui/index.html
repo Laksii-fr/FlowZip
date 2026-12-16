@@ -87,6 +87,12 @@
       </label>
       <button type="button" class="link" id="open-torrent">Open an archive or torrent file</button>
       <p class="error" id="add-error" role="alert" hidden></p>
+      <div class="fetch" id="fetch-tools" hidden>
+        <p><b>This is a web page.</b> FlowZip can look for a video on it, with three free tools: yt-dlp, ffmpeg and Node.js. They are fetched once, take up to 300 MB, and are checked before they run.</p>
+        <div class="meter" id="tools-meter" role="progressbar" aria-label="Getting the tools" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+        <p class="error" id="tools-error" role="alert" hidden></p>
+        <button type="button" class="button blue" id="get-tools">Get the tools</button>
+      </div>
       <div class="looking" id="looking" hidden aria-live="polite"><span>Checking the link</span><i></i><i></i><i></i></div>
       <div id="found" hidden>
         <p class="note again" id="again" hidden></p>
@@ -107,6 +113,9 @@
           <label><input type="radio" name="kind" value="file"><span id="kind-file"></span></label>
           <p class="note" id="kind-hint"></p>
         </fieldset>
+        <label class="field" id="quality-field" hidden>Quality
+          <span class="select"><select id="quality"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+        </label>
         <p class="note" id="note" hidden></p>
         <div class="unlock" id="unlock" hidden>
           <label class="field">This archive has a password

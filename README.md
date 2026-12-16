@@ -10,6 +10,7 @@ ZIP needs disk space for its files only, and they are ready the moment the downl
   meanwhile; otherwise these need room for the archive and its files until they are done.
 - **Torrents:** magnet links and .torrent files, all of one or only some files. Everyone sharing a
   torrent can see your IP address, unless you set a SOCKS5 proxy.
+- **Videos:** paste the address of a page with a video, and choose its quality or only the sound.
 - **Installs your apps:** choose as many as you like and press Install all. winget (Windows), Homebrew
   (macOS) or Flatpak (Linux) gets them from their official sources and checks them.
 - **Opens archives** you have already, by double-click: ZIP, RAR, 7z, tar and more, with passwords for
@@ -39,6 +40,7 @@ Installers: `npx @tauri-apps/cli@2 build` in `crates/flowzip-app`.
 | `crates/flowzip-app` | The app: its window (`ui/`, plain HTML, CSS and JavaScript) and the download list |
 | `crates/flowzip` | Extraction as a library, and the command line |
 | `crates/engine`, `crates/extract` | MDM's download engine and archive writer, extended here |
+| `crates/tools`, `crates/ipc` | MDM's tools for videos: yt-dlp, ffmpeg and Node.js, fetched and checked |
 | `crates/torrent` | MDM's torrent engine, on [librqbit](https://github.com/ikatson/rqbit) |
 | `extension` | The browser extension, for every browser |
 | `web` | The website, in Next.js: `npm install`, then `npm run dev`. On Vercel, its Root Directory is `web` |

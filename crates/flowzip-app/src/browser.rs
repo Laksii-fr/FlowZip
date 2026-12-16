@@ -41,12 +41,77 @@ pub struct Ask {
     pub size: Option<u64>,
 }
 
+/// What the extension asks of the running app.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Request {
+    /// Take a download over.
+    Download(Ask),
+    /// Show an address in the window, to choose how it is to be had: a page's video, a magnet
+    /// link.
+    Show(String),
+    /// Download all of these.
+    Links(Vec<String>),
+    /// Say what there is.
+    List,
+    Pause(u64),
+    Resume(u64),
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct Message {
     hello: bool,
     open: bool,
     download: Option<Ask>,
+    show: Option<String>,
+    links: Option<Vec<String>>,
+    list: bool,
+    pause: Option<u64>,
+    resume: Option<u64>,
+}
+
+/// How many links are taken at once.
+const MOST_LINKS: usize = 500;
+
+/// Whether `url` is one a page may have FlowZip look at: never a file of this computer's.
+fn fine(url: &str) -> bool {
+    let url = url.trim_start().to_ascii_lowercase();
+    ["http://", "https://", "magnet:?"]
+        .iter()
+        .any(|s| url.starts_with(s))
+}
+
+impl Request {
+    /// As it may be done, or not at all: it comes from a page, in the end.
+    fn checked(self) -> Option<Request> {
+        match self {
+            Request::Show(url) => fine(&url).then_some(Request::Show(url)),
+            Request::Links(mut links) => {
+                links.retain(|l| fine(l));
+                links.truncate(MOST_LINKS);
+                Some(Request::Links(links))
+            }
+            other => Some(other),
+        }
+    }
+}
+
+impl Message {
+    fn request(self) -> Option<Request> {
+        if let Some(ask) = self.download {
+            return Some(Request::Download(ask));
+        }
+        if let Some(request) = self.show.map(Request::Show) {
+            return request.checked();
+        }
+        if let Some(request) = self.links.map(Request::Links) {
+            return request.checked();
+        }
+        let pause = self.pause.map(Request::Pause);
+        let resume = self.resume.map(Request::Resume);
+        pause.or(resume).or(self.list.then_some(Request::List))
+    }
 }
 
 /// The folder requests are left in.
@@ -79,7 +144,7 @@ impl Inbox {
     }
 
     /// The requests there, each with the name its answer goes by.
-    pub fn take(&self) -> Vec<(String, Ask)> {
+    pub fn take(&self) -> Vec<(String, Request)> {
         let Ok(dir) = std::fs::read_dir(&self.0) else {
             return Vec::new();
         };
@@ -101,7 +166,8 @@ impl Inbox {
             };
             let ask = std::fs::read(&path)
                 .ok()
-                .and_then(|b| serde_json::from_slice(&b).ok());
+                .and_then(|b| serde_json::from_slice::<Request>(&b).ok())
+                .and_then(Request::checked);
             // Whoever removes it has it: the browser's side takes back what isn't answered.
             if std::fs::remove_file(&path).is_ok()
                 && !old
@@ -119,9 +185,9 @@ impl Inbox {
         }
     }
 
-    /// Hand `ask` to the app, started with `start` when it doesn't take it, and wait for its
-    /// answer.
-    fn hand_over(&self, ask: &Ask, start: impl FnOnce()) -> io::Result<Value> {
+    /// Hand `ask` to the app and wait for its answer. The app is started with `start` when it
+    /// doesn't take it; without one, it is taken not to be running.
+    fn hand_over(&self, ask: &Request, start: Option<impl FnOnce()>) -> io::Result<Value> {
         let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
         let id = format!(
             "{}-{}",
@@ -130,13 +196,17 @@ impl Inbox {
         );
         let request = self.leave(&format!("{id}.ask"), ask)?;
         let answer = self.0.join(format!("{id}.answer"));
-        let (began, mut start) = (Instant::now(), Some(start));
+        let (began, mut start) = (Instant::now(), start);
+        let wakes = start.is_some();
         loop {
             if let Ok(bytes) = std::fs::read(&answer) {
                 let _ = std::fs::remove_file(&answer);
                 return Ok(serde_json::from_slice(&bytes)?);
             }
             if began.elapsed() > ASLEEP && request.exists() {
+                if !wakes && std::fs::remove_file(&request).is_ok() {
+                    return Ok(json!({ "ok": false, "why": "asleep" }));
+                }
                 start.take().into_iter().for_each(|start| start());
             }
             if began.elapsed() > PATIENCE {
@@ -204,17 +274,22 @@ pub fn serve() -> io::Result<()> {
 }
 
 fn reply(m: Message) -> Value {
-    if let Some(ask) = m.download {
+    let (open, hello) = (m.open, m.hello);
+    if let Some(request) = m.request() {
+        let wakes = !matches!(
+            request,
+            Request::List | Request::Pause(_) | Request::Resume(_)
+        );
         let inbox = data_dir().ok_or(io::ErrorKind::NotFound.into());
         return inbox
             .and_then(|data| Inbox::new(&data))
-            .and_then(|inbox| inbox.hand_over(&ask, start_app))
+            .and_then(|inbox| inbox.hand_over(&request, wakes.then_some(start_app)))
             .unwrap_or_else(|e| json!({ "ok": false, "why": e.to_string() }));
     }
-    if m.open {
+    if open {
         start_app();
     }
-    json!({ "ok": m.open || m.hello, "version": env!("CARGO_PKG_VERSION") })
+    json!({ "ok": open || hello, "version": env!("CARGO_PKG_VERSION") })
 }
 
 /// This program as it is started again: an AppImage runs from a folder that goes away.
@@ -475,19 +550,16 @@ mod tests {
             loop {
                 if let Some((id, got)) = app.take().pop() {
                     assert!(app.take().is_empty());
-                    app.answer(
-                        &id,
-                        &json!({ "ok": true, "url": got.url, "c": got.cookies }),
-                    );
+                    app.answer(&id, &serde_json::to_value(&got).unwrap());
                     return;
                 }
                 std::thread::sleep(Duration::from_millis(5));
             }
         });
-        let answer = inbox.hand_over(&ask("https://a.test/b.zip"), || panic!("it runs"));
+        let request = Request::Download(ask("https://a.test/b.zip"));
+        let answer = inbox.hand_over(&request, Some(|| panic!("it runs")));
         running.join().unwrap();
-        let want = json!({ "ok": true, "url": "https://a.test/b.zip", "c": "a=b" });
-        assert_eq!(answer.unwrap(), want);
+        assert_eq!(answer.unwrap(), serde_json::to_value(&request).unwrap());
         assert_eq!(
             std::fs::read_dir(tmp.path().join("inbox")).unwrap().count(),
             0
@@ -499,11 +571,35 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let inbox = Inbox::new(tmp.path()).unwrap();
         let app = inbox.clone();
-        let answer = inbox.hand_over(&ask("https://a.test/"), move || {
+        let start = move || {
             let (id, _) = app.take().pop().unwrap();
             app.answer(&id, &json!({ "ok": true }));
-        });
+        };
+        let answer = inbox.hand_over(&Request::Show("https://a.test/".into()), Some(start));
         assert_eq!(answer.unwrap(), json!({ "ok": true }));
+        // To say what there is, it isn't.
+        let answer = inbox.hand_over(&Request::List, None::<fn()>).unwrap();
+        assert_eq!(answer["why"], "asleep");
+        assert!(inbox.take().is_empty());
+    }
+
+    #[test]
+    fn a_page_gets_at_no_file_of_the_computers() {
+        let asked = |text: &str| {
+            let m: Message = serde_json::from_str(text).unwrap();
+            m.request()
+        };
+        for text in [
+            r#"{"show":"/Users/me/secret.zip"}"#,
+            r#"{"show":"file:///etc/passwd"}"#,
+            r#"{"hello":true}"#,
+        ] {
+            assert_eq!(asked(text), None, "{text}");
+        }
+        let links = r#"{"links":["https://a.test/1","C:\\a.zip","MAGNET:?xt=x","javascript:1"]}"#;
+        let want = ["https://a.test/1", "MAGNET:?xt=x"].map(String::from);
+        assert_eq!(asked(links), Some(Request::Links(want.to_vec())));
+        assert_eq!(asked(r#"{"pause":3}"#), Some(Request::Pause(3)));
     }
 
     #[cfg(unix)]

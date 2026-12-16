@@ -23,9 +23,9 @@ const MORE = [
 const ALSO = [
   ["Opens most archives", "ZIP, RAR, 7z, tar, gz, xz, bz2 and zst, also in several parts. Passwords work for ZIP and 7z."],
   ["Makes ZIPs too", "Choose or drop files and folders, and set a password if you want one."],
-  ["Works from your browser", "An extension for Chrome, Edge, Firefox, Safari and more sends your downloads to FlowZip."],
+  ["Works from your browser", "An extension for Chrome, Edge, Firefox, Safari and more sends downloads to FlowZip, and lists every file on a page."],
+  ["Gets videos from pages", "Paste a page’s address and choose the quality, or only the sound. For videos you are allowed to save."],
   ["Keeps your apps current", "FlowZip shows which programs have an update, and installs those too."],
-  ["Puts things in their place", "Videos go to Video, songs to Music. Make categories for other file types and sites."],
   ["Never goes around your proxy", "Everyone sharing a torrent can see your IP address. With a SOCKS5 proxy set, all of it goes through there."],
 ];
 
@@ -38,6 +38,7 @@ const QUESTIONS = [
   ["What about RAR and 7z downloads?", "They are extracted as soon as they are downloaded, and then deleted. Until then, your disk needs room for the archive and its files."],
   ["Does it work with my browser?", "FlowZip has an extension for Chrome, Edge, Brave, Opera, Vivaldi, Firefox and Safari. In Safari you right-click a link instead. It isn’t in the browsers’ stores yet, so for now you install it by hand. With “Use my sign-ins” on, it also works on sites you are signed in to."],
   ["Is there a command line version?", "Yes, for downloading and extracting ZIPs. It is under All downloads."],
+  ["Which videos can it download?", "Those on YouTube and many other sites, when they are yours or you are allowed to save them: the sites’ own terms may say more. Protected ones, such as Netflix’s, can’t be downloaded."],
   ["What does it cost?", "Nothing. FlowZip is free and open source, under the GNU GPL 3. There are no ads and no account."],
 ];
 

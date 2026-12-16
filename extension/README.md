@@ -1,8 +1,8 @@
 # The browser extension
 
-It hands your browser's downloads to the FlowZip app, which extracts ZIPs while they download. It
-needs [FlowZip](https://github.com/Laksii-fr/FlowZip/releases/latest) 0.3 or newer: install it and
-open it once, so that your browsers know about it.
+It hands downloads, torrents and the links of a page to the FlowZip app, and shows how they are
+getting on. It needs [FlowZip](https://www.flowzip.site) 0.5 or newer: install it and open it once, so
+that your browsers know about it.
 
 | Browser | What works |
 |---|---|
@@ -12,6 +12,19 @@ open it once, so that your browsers know about it.
 
 A download stays the browser's until FlowZip has confirmed that it can get it. If it can't, or isn't
 there, the browser simply goes on. Downloads in private windows always stay with the browser.
+
+## What it does
+
+- **Downloads** go to FlowZip by themselves. Rules leave some to the browser: only archives and
+  torrents, no small files, or never from certain sites.
+- **Its button** takes a pasted link, and shows your downloads to pause and resume.
+- **All links on this page** lists them by kind, to download many at once. Also in the right-click menu.
+- **Work on web pages**, off until you allow it: magnet links you click go to FlowZip, and videos have
+  a button to get them. The package for Chrome's store has no video button yet
+  ([why](store/STORES.md)).
+- **Use my sign-ins**, off until you allow it: for files on sites you are signed in to.
+
+Only download videos that are yours or that you are allowed to save.
 
 ## Install it
 

@@ -47,6 +47,7 @@ fn order(s: &LabServer, path: &str, name: &str, kind: Kind) -> Order {
         torrent: None,
         local: false,
         password: None,
+        quality: None,
     }
 }
 
@@ -673,4 +674,54 @@ async fn a_zip_is_never_made_without_the_password_it_was_to_have() {
     let now = until(&m, |i| i[0]["status"] == "failed").await;
     assert!(now[0]["error"].as_str().unwrap().contains("password"));
     assert!(!tmp.path().join("secret.zip").exists());
+}
+
+/// Over the internet, with the real tools, fetched into FLOWZIP_TOOLS (kept for the next time):
+///   FLOWZIP_VIDEO=<a page> FLOWZIP_TOOLS=<a folder> cargo test -p flowzip-app -- --ignored --nocapture a_real_video
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore]
+async fn a_real_video() {
+    let dir = std::path::PathBuf::from(std::env::var("FLOWZIP_TOOLS").expect("a folder"));
+    let page = std::env::var("FLOWZIP_VIDEO").expect("a page with a video");
+    let m = open(&dir);
+    let began = Instant::now();
+    if !m.videos.tools().ready {
+        let why = m.look(&page, None).await.unwrap_err().to_string();
+        assert_eq!(why, crate::videos::NO_TOOLS);
+        m.get_tools().await.unwrap();
+        assert!(m.videos.tools().ready);
+        println!("tools after {:.1?}", began.elapsed());
+    }
+    let began = Instant::now();
+    let look = m.look(&page, None).await.unwrap();
+    println!("{} after {:.1?}", look.name, began.elapsed());
+    let qualities = look.video.clone().unwrap();
+    for q in &qualities {
+        println!("  {:32} .{:4} {:?} {}", q.label, q.ext, q.size, q.selector);
+    }
+    // The smallest picture.
+    let small = qualities
+        .iter()
+        .filter(|q| q.ext == "mp4" && q.size.is_some());
+    let small = small.min_by_key(|q| q.size).unwrap_or(&qualities[0]);
+    let mut order = m.usual(&look);
+    order.quality = Some(small.clone());
+    order.size = small.size;
+    let id = m.add(order).unwrap();
+    let began = Instant::now();
+    loop {
+        m.tick();
+        let i = items(&m).into_iter().find(|i| i["id"] == id).unwrap();
+        println!(
+            "{} {} of {} {} {}",
+            i["status"], i["downloaded"], i["size"], i["doing"], i["error"]
+        );
+        if i["status"] == "done" || i["status"] == "failed" {
+            assert_eq!(i["status"], "done");
+            println!("{} after {:.1?}", i["path"], began.elapsed());
+            break;
+        }
+        assert!(began.elapsed() < Duration::from_secs(180));
+        tokio::time::sleep(Duration::from_millis(700)).await;
+    }
 }

@@ -30,6 +30,7 @@ const SECTIONS = [
   ]],
   ["Browsers", [
     { key: "ask_browser", name: "Ask me about downloads from the browser", hint: "Shows each one first, so you can choose its folder and the files to extract. Off: they start at once, where their category goes." },
+    { is: "fact", name: "Videos on web pages", hint: "Paste the address of a page with a video, such as YouTube's. Only download videos that are yours or that you are allowed to save. Protected ones, such as Netflix's, can't be downloaded." },
     { is: "browsers", name: "The browser extension", hint: "It sends your browser's downloads here. Once it is installed, its button says whether it is connected." },
   ]],
   ["Network", [

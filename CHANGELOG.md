@@ -2,6 +2,11 @@
 
 ## 0.5.0
 
+- Videos from web pages: paste a page's address, such as YouTube's, and choose the quality, or only the
+  sound. FlowZip fetches yt-dlp, ffmpeg and Node.js for it once, checks them, and keeps them up to date.
+- The browser extension is new: your downloads in its button, every link of a page to choose from,
+  magnet links and .torrent files, a button on videos, and rules for what stays with the browser. It
+  needs this version of the app.
 - Create ZIP: choose files and folders, or drop them on the window, and FlowZip makes a ZIP of them.
   Your files stay as they are.
 - A password encrypts the files with AES-256. FlowZip keeps it nowhere, and never makes the ZIP
