@@ -26,9 +26,12 @@ const MORE = [
 const ALSO = [
   ["Opens most archives", "ZIP, RAR, 7z, tar, gz, xz, bz2 and zst, also in several parts. Passwords work for ZIP and 7z."],
   ["Makes ZIPs too", "Choose or drop files and folders, and set a password if you want one."],
+  ["Opens one file of many", "Look at a file inside an archive without extracting the rest. Programs have to come out before they can run."],
+  ["In Windows’ right-click menu", "Extract an archive, or make a ZIP of what you selected. On Windows 11 it is under Show more options."],
   ["Works from your browser", "An extension for Chrome, Edge, Firefox, Safari and more sends downloads to FlowZip, and lists every file on a page."],
   ["Gets videos from pages", "Paste a page’s address and choose the quality, or only the sound. For videos you are allowed to save."],
   ["Keeps your apps current", "FlowZip shows which programs have an update, and installs those too."],
+  ["Keeps itself current too", "FlowZip says when there is a new version and what is in it. Nothing is installed until you press the button."],
   ["Never goes around your proxy", "Everyone sharing a torrent can see your IP address. With a SOCKS5 proxy set, all of it goes through there."],
 ];
 

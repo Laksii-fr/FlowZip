@@ -59,14 +59,14 @@ export const GUIDES: Guide[] = [
         ["Makes 7z files", "No", "Yes, its strong point"],
         ["App with windows on Mac and Linux", "Yes", "No, only a command line"],
         ["Downloads files, videos and torrents", "Yes", "No"],
-        ["Right-click menu in Windows", "Not yet", "Yes"],
+        ["Right-click menu in Windows", "Yes", "Yes"],
       ] } },
       { h: "Choose FlowZip if", list: [
         ["You use a Mac or Linux", "7-Zip’s own window is for Windows. FlowZip looks and works the same on all three."],
         ["Your archives come from the internet", "FlowZip downloads them and extracts them by itself. A ZIP is even extracted while it downloads, so it never takes up space of its own."],
         ["You want one app for the basics", "Downloads, torrents, archives and installing other programs are in one window."],
       ] },
-      { h: "Choose 7-Zip if", p: ["You make 7z files, want the smallest possible archives, or work from Explorer’s right-click menu. You can also have both: 7-Zip is on FlowZip’s own Apps page for Windows, and FlowZip uses it for RAR files with a password."] },
+      { h: "Choose 7-Zip if", p: ["You make 7z files, want the smallest possible archives, or open rarer kinds of them. You can also have both: 7-Zip is on FlowZip’s own Apps page for Windows, and FlowZip uses it for RAR files with a password."] },
     ],
     asked: [
       ["How do I open a 7z file on a Mac?", "Install FlowZip, then drop the file on its window or double-click it. You see what is inside, and extract all of it or only some files."],
@@ -82,7 +82,7 @@ export const GUIDES: Guide[] = [
     h1: "How to open a RAR file",
     lead: "A RAR file holds other files, packed together to save space. To use them you have to extract them first. Here is how, for free.",
     parts: [
-      { h: "The short way, on any computer", steps: ["Download FlowZip and open it.", "Drop the RAR file on its window.", "Look at what is inside, untick what you don’t need, and press Extract. The files go into a new folder beside the RAR."] },
+      { h: "The short way, on any computer", steps: ["Download FlowZip and open it.", "Drop the RAR file on its window. On Windows you can also right-click it and choose Extract here with FlowZip.", "Look at what is inside, untick what you don’t need, and press Extract. The files go into a new folder beside the RAR."] },
       { h: "Without installing anything", list: [
         ["Windows 11", "Recent versions open many RAR files in Explorer: double-click it, then choose Extract all. It doesn’t work for all of them, nor for those with a password."],
         ["Windows 10", "It can’t open RAR files by itself. You need an app."],
@@ -107,7 +107,7 @@ export const GUIDES: Guide[] = [
     h1: "How to make a ZIP file",
     lead: "A ZIP turns many files into one that is easier to send, and often smaller. Every computer can open it.",
     parts: [
-      { h: "With FlowZip", steps: ["Drop the files and folders on FlowZip’s window, or press Create ZIP and choose them.", "Give it a name, and a password if you want one.", "Press Create ZIP. Your own files stay as they are."] },
+      { h: "With FlowZip", steps: ["Drop the files and folders on FlowZip’s window, or press Create ZIP and choose them. On Windows you can also right-click them and choose Create ZIP with FlowZip.", "Give it a name, and a password if you want one.", "Press Create ZIP. Your own files stay as they are."] },
       { h: "Without installing anything", list: [
         ["Windows 11", "Select the files, right-click, and choose Compress to, then ZIP file."],
         ["Windows 10", "Select the files, right-click, and choose Send to, then Compressed (zipped) folder."],
