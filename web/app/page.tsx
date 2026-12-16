@@ -9,6 +9,8 @@ import { latestRelease, REPO } from "./release";
 import { Foot } from "./Shell";
 import { Data, questions, SITE, software } from "./site";
 import { Swarm } from "./Swarm";
+import { testimonials } from "./testimonials";
+import { Write } from "./Write";
 import { FIRST_OPEN } from "./systems";
 
 // The first file of each is the one for most people.
@@ -51,7 +53,7 @@ const QUESTIONS = [
 const size = (bytes?: number) => bytes && `${(bytes / 2 ** 20).toFixed(bytes < 10 * 2 ** 20 ? 1 : 0)} MB`;
 
 export default async function Page() {
-  const { version, files } = await latestRelease();
+  const [{ version, files }, said] = await Promise.all([latestRelease(), testimonials()]);
   return (
     <>
       <header className="top">
@@ -128,6 +130,23 @@ export default async function Page() {
           </div>
           <ul className="guides">{GUIDES.map((g) => <li key={g.slug}><Link href={`/${g.slug}`}><h3>{g.name}</h3><p>{g.lead}</p></Link></li>)}</ul>
         </section>
+
+        {said && (
+          <section className="wrap section" id="people">
+            <div className="say">
+              <h2>What people say</h2>
+              <div>
+                <p>{said.length ? "From people who use FlowZip. Each one is read before it appears." : "Nobody has written anything yet. If you use FlowZip, yours can be the first."}</p>
+                <Write />
+              </div>
+            </div>
+            {said.length > 0 && (
+              <ul className="quotes">
+                {said.map((t) => <li key={t.id}><blockquote>{t.message}</blockquote><p><b>{t.name}</b>{t.about && <span>{t.about}</span>}</p></li>)}
+              </ul>
+            )}
+          </section>
+        )}
 
         <section className="wrap section questions" id="questions">
           <h2>Questions</h2>

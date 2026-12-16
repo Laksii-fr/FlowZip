@@ -203,6 +203,27 @@ details p { padding: 0 40px 22px 0; max-width: 68ch; }
 .guides h3 { margin-bottom: 8px; font-size: 18px; }
 .guides p { font-size: 14.5px; line-height: 1.5; }
 
+.say .button { margin-top: 18px; }
+.quotes { columns: 3; column-gap: 20px; }
+.quotes li { display: inline-block; width: 100%; margin-bottom: 20px; padding: 22px 22px 20px; border: 1px solid var(--line-soft); background: var(--panel); }
+.quotes blockquote { margin: 0; color: var(--text); font-size: 16px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.quotes p { margin-top: 16px; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.quotes b { display: block; color: var(--text); font-weight: 600; }
+.quotes span { color: var(--text-3); }
+.write { width: min(560px, calc(100vw - 32px)); margin: auto; padding: 0; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.write::backdrop { background: #000000b3; }
+.write :is(form, .thanks) { display: grid; gap: 18px; padding: 26px; }
+.write h2 { font-size: 27px; }
+.write label { display: grid; gap: 7px; color: var(--text-2); font-size: 14px; }
+.write :is(input, textarea) { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 0; background: var(--ground); color: var(--text); font-family: inherit; font-size: 16px; line-height: 1.5; resize: vertical; }
+.write ::placeholder { color: var(--text-3); }
+.write .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.write p.small { margin: 0; color: var(--text-3); font-size: 13.5px; line-height: 1.5; }
+.write .trap { position: absolute; left: -9999px; }
+.write .problem { padding: 10px 12px; border: 1px solid #e8a0a8; color: #e8a0a8; font-size: 14.5px; }
+.write .do { display: flex; justify-content: flex-end; gap: 10px; }
+.write .thanks .button { justify-self: start; margin: 0; }
+
 .foot { margin-top: clamp(80px, 10vw, 136px); border-top: 1px solid var(--line-soft); color: var(--text-3); font-size: 14px; }
 .foot .wrap { display: grid; grid-template-columns: 2fr 1fr 1.5fr; gap: 36px var(--gap); padding: 44px 0 52px; }
 .foot h2 { margin-bottom: 10px; font-size: 15px; letter-spacing: 0; }
@@ -226,6 +247,7 @@ details p { padding: 0 40px 22px 0; max-width: 68ch; }
   .systems article > p { grid-column: 2; }
   .systems .more { grid-template-columns: 160px minmax(0, 1fr); gap: 28px; }
   .abilities, .guides, .foot .wrap { grid-template-columns: 1fr 1fr; }
+  .quotes { columns: 2; }
 }
 @media (max-width: 800px) {
   .hero .wrap, .say, .pick, .questions { grid-template-columns: minmax(0, 1fr); }
@@ -274,6 +296,7 @@ details p { padding: 0 40px 22px 0; max-width: 68ch; }
   .systems .button { width: 100%; height: 46px; justify-content: flex-start; }
   .systems .button span { margin-left: auto; }
   .note { right: 18px; bottom: 18px; }
-  .guides, .foot .wrap { grid-template-columns: minmax(0, 1fr); }
+  .guides, .foot .wrap, .write .two { grid-template-columns: minmax(0, 1fr); }
+  .quotes { columns: 1; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
