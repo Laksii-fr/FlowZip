@@ -1,20 +1,21 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { SITE } from "./site";
 
 const head = localFont({ src: "./fonts/space-grotesk-latin-wght-normal.woff2", variable: "--head", weight: "300 700" });
 const body = localFont({ src: "./fonts/inter-latin-wght-normal.woff2", variable: "--body", weight: "100 900" });
 const mono = localFont({ src: "./fonts/jetbrains-mono-latin-wght-normal.woff2", variable: "--mono", weight: "100 800" });
 
-const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-const title = "FlowZip: the first app for a new PC";
+const title = "FlowZip: free download manager, ZIP and RAR opener";
 const description =
-  "One free app for Windows, Mac and Linux that installs your programs, downloads your files, opens ZIP, RAR and 7z archives, and handles torrents.";
+  "Free and open source, for Windows, Mac and Linux: download files, videos and torrents, open ZIP, RAR and 7z, make ZIPs, and install all your apps at once.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(host ? `https://${host}` : "http://localhost:3000"),
-  title,
+  metadataBase: new URL(SITE),
+  title: { default: title, template: "%s | FlowZip" },
   description,
+  applicationName: "FlowZip",
   alternates: { canonical: "/" },
   openGraph: { title, description, url: "/", siteName: "FlowZip", type: "website" },
   twitter: { card: "summary_large_image" },

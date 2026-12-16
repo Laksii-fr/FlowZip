@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Mark } from "../icons";
 import { REPO } from "../release";
+import { Foot, Top } from "../Shell";
 import "./privacy.css";
 
 export const metadata: Metadata = {
-  title: "Privacy: FlowZip",
+  title: "Privacy",
   description: "What the FlowZip app and its browser extension do with your data: it stays on your computer.",
   alternates: { canonical: "/privacy" },
 };
@@ -13,7 +12,7 @@ export const metadata: Metadata = {
 export default function Privacy() {
   return (
     <>
-      <header className="top"><div className="wrap"><Link className="brand" href="/"><Mark />FlowZip</Link></div></header>
+      <Top />
       <main className="wrap prose">
         <h1>Privacy</h1>
         <p className="lead">FlowZip has no account, no ads and no tracking. What you download is between you and the server it comes from.</p>
@@ -44,7 +43,7 @@ export default function Privacy() {
         <p>All of FlowZip’s code is <a href={REPO}>public</a>. If something here is unclear, <a href={`${REPO}/issues`}>ask on GitHub</a>.</p>
         <p className="small">Last changed on 16 December 2026.</p>
       </main>
-      <footer><div className="wrap"><Link className="brand" href="/"><Mark />FlowZip</Link><p>Free software under the GNU GPL 3, without any warranty.</p></div></footer>
+      <Foot />
     </>
   );
 }
