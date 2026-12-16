@@ -10,7 +10,7 @@ const sql = DATABASE_URL ? postgres(DATABASE_URL, { ssl: local ? false : "requir
 export type Testimonial = { id: number; name: string; about: string | null; message: string };
 
 let there: Promise<unknown> | undefined;
-/** The table, made the first time. One shows once "approved" is ticked in the database. */
+/** The table, made the first time. Each one shows at once, until "approved" is unticked in the database. */
 const table = (db: postgres.Sql) =>
   (there ??= db.begin(async (db) => {
     await db`create table if not exists testimonials (
@@ -18,14 +18,16 @@ const table = (db: postgres.Sql) =>
       name text not null check (char_length(name) between 2 and 60),
       about text check (char_length(about) <= 80),
       message text not null check (char_length(message) between 20 and 600),
-      approved boolean not null default false,
+      approved boolean not null default true,
       created_at timestamptz not null default now()
     )`;
+    // They had to be approved at first.
+    await db`alter table testimonials alter approved set default true`;
     // Supabase gives everyone a way to its tables: with this and no policy, nobody but the owner has one.
     await db`alter table testimonials enable row level security`;
   }).catch((e) => { there = undefined; throw e; }));
 
-/** Those that were approved, the newest first. None: there is nowhere to keep them, or it can't be asked. */
+/** Those to show, the newest first. None: there is nowhere to keep them, or it can't be asked. */
 export async function testimonials(): Promise<Testimonial[] | null> {
   if (!sql) return null;
   try {
@@ -37,7 +39,7 @@ export async function testimonials(): Promise<Testimonial[] | null> {
   }
 }
 
-/** Keep one until it is approved. No more than twenty an hour, from everyone together: a flood ends here. */
+/** Keep one. No more than twenty an hour, from everyone together: a flood ends here. */
 export async function keep({ name, about, message }: Omit<Testimonial, "id">): Promise<"kept" | "too many" | "failed"> {
   if (!sql) return "failed";
   try {

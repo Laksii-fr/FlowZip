@@ -13,7 +13,7 @@ export function Write() {
         {sent.done ? (
           <div className="thanks">
             <h2 id="write-title">Thank you</h2>
-            <p>It is read before it appears here, which can take a few days.</p>
+            <p>It is on the page now.</p>
             <button className="button go" type="button" autoFocus onClick={() => dialog.current?.close()}>Close</button>
           </div>
         ) : (
@@ -28,7 +28,7 @@ export function Write() {
             </div>
             <label className="trap" aria-hidden="true">Website <input name="website" tabIndex={-1} autoComplete="off" /></label>
             {sent.problem && <p className="problem" role="alert">{sent.problem}</p>}
-            <p className="small">Your words, name and what you do will be public once they are approved. Nothing else is asked.</p>
+            <p className="small">Your words, name and what you do will be public at once. Nothing else is asked.</p>
             <div className="do">
               <button className="button" type="button" onClick={() => dialog.current?.close()}>Cancel</button>
               <button className="button go" disabled={sending}>{sending ? "Sending" : "Send"}</button>
