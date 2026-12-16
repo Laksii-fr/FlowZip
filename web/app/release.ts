@@ -8,16 +8,20 @@ const FILES = [
   "cli-windows-x64.zip", "cli-macos-universal.tar.gz", "cli-linux-x64.tar.gz", "cli-linux-arm64.tar.gz",
 ];
 
+/** Seconds. */
+const FRESH = 300;
+
 export type File = { url: string; size?: number };
 export type Release = { version: string | null; files: Record<string, File> };
 
 /** The latest release's files by the end of their names ("windows-x64-setup.exe"), asked of GitHub
- * once an hour. */
+ * every five minutes: the page and its download links each keep their own answer, and shouldn't
+ * disagree for long after a release. */
 export async function latestRelease(): Promise<Release> {
   try {
     const answer = await fetch("https://api.github.com/repos/Laksii-fr/FlowZip/releases/latest", {
-      headers: { Accept: "application/vnd.github+json" },
-      next: { revalidate: 3600 },
+      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+      next: { revalidate: FRESH },
     });
     if (!answer.ok) throw new Error(`GitHub answered ${answer.status}`);
     const { tag_name, assets } = (await answer.json()) as {
@@ -41,7 +45,7 @@ export async function latestRelease(): Promise<Release> {
  * version, and the files' names follow from it. Their sizes stay unknown. */
 async function releaseByName(): Promise<Release> {
   try {
-    const answer = await fetch(`${REPO}/releases/latest`, { redirect: "manual", next: { revalidate: 3600 } });
+    const answer = await fetch(`${REPO}/releases/latest`, { redirect: "manual", next: { revalidate: FRESH } });
     const version = answer.headers.get("location")?.match(/\/tag\/v([^/]+)$/)?.[1];
     if (!version) throw new Error(`GitHub answered ${answer.status}`);
     const url = (end: string) => {
