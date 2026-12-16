@@ -376,6 +376,55 @@ pub fn register(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Have Windows list FlowZip among what can open archives, .torrent files and magnet links, under
+/// "Open with" and in its settings. What opens them now stays until the user chooses another.
+#[cfg(windows)]
+fn offer_to_open(program: &Path) -> windows_registry::Result<()> {
+    let set = |key: &str, name: &str, value: &str| {
+        let key = windows_registry::CURRENT_USER.create(format!("Software\\{key}"))?;
+        key.set_string(name, value)
+    };
+    let command = format!("\"{}\" \"%1\"", program.display());
+    set("Classes\\FlowZip.Torrent", "", "Torrent")?;
+    set(
+        "Classes\\FlowZip.Torrent\\shell\\open\\command",
+        "",
+        &command,
+    )?;
+    let can = "FlowZip\\Capabilities";
+    set(can, "ApplicationName", "FlowZip")?;
+    set(
+        can,
+        "ApplicationDescription",
+        "Opens archives, and downloads files and torrents",
+    )?;
+    set(
+        &format!("{can}\\URLAssociations"),
+        "magnet",
+        "FlowZip.Torrent",
+    )?;
+    let files = format!("{can}\\FileAssociations");
+    set(&files, ".torrent", "FlowZip.Torrent")?;
+    let archive = "Classes\\FlowZip.Archive";
+    set(archive, "", "Archive")?;
+    set(&format!("{archive}\\shell\\open\\command"), "", &command)?;
+    let icon = format!("{},0", program.display());
+    set(&format!("{archive}\\DefaultIcon"), "", &icon)?;
+    for ext in flowzip::unpack::TYPES {
+        set(&files, &format!(".{ext}"), "FlowZip.Archive")?;
+        set(
+            &format!("Classes\\.{ext}\\OpenWithProgids"),
+            "FlowZip.Archive",
+            "",
+        )?;
+    }
+    set(
+        "RegisteredApplications",
+        "FlowZip",
+        &format!("Software\\{can}"),
+    )
+}
+
 /// As above: on Windows the manifests are in `data`, and the registry says so. Brave, Opera,
 /// Vivaldi and the others look where Chrome does.
 #[cfg(windows)]
@@ -383,6 +432,7 @@ pub fn register(data: &Path) -> io::Result<()> {
     let Some(program) = program() else {
         return Ok(());
     };
+    offer_to_open(&program).map_err(io::Error::other)?;
     for (family, name, browsers) in [
         (
             Family::Chromium,

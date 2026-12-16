@@ -11,6 +11,8 @@ const SECTIONS = [
     { is: "categories", name: "Categories", hint: "Which file types belong together, and where each kind is saved." },
   ]],
   ["Archives", [
+    { is: "default_apps", when: () => navigator.userAgent.includes("Windows"), name: "Open archives with FlowZip", hint: "Windows has you choose: press Set default, or pick FlowZip for .zip, .rar, .7z and the others. Torrents and magnet links are there too." },
+    { is: "fact", when: () => navigator.userAgent.includes("Mac"), name: "Open archives with FlowZip", hint: "In Finder, select a ZIP, press ⌘I, choose FlowZip under Open with, then press Change All. The same goes for .rar, .7z and the others." },
     { key: "extract", name: "Extract ZIPs while downloading", hint: "Chosen for you when you add a ZIP. You can change it each time." },
     { key: "own_folder", name: "Put each ZIP's files in a folder of its own", hint: "The folder is named after the ZIP. Off: the files go straight into the save folder." },
     { key: "unpack", name: "Extract RAR and 7z files after downloading", hint: "Also chosen for you, and yours to change each time. Each one gets a folder of its own." },
@@ -39,6 +41,12 @@ const SECTIONS = [
     { key: "dns", is: "select", options: [["system", "The system's DNS"], ["cloudflare", "Cloudflare"], ["google", "Google"], ["quad9", "Quad9"], ["adguard", "AdGuard"], ["nextdns", "NextDNS"]], name: "DNS", hint: "Who looks up servers' addresses. The others are asked over an encrypted connection." },
     { key: "agent", is: "text", place: "Automatic", name: "User-Agent", hint: "How FlowZip introduces itself to servers. Leave it empty unless a site needs another." },
   ]],
+  ["Torrents", [
+    { key: "share_ratio", is: "select", numeric: true, options: [["0", "Stop when finished"], ["1", "As much as I downloaded"], ["2", "Twice as much"], ["-1", "Until I stop it"]], name: "Share finished torrents", hint: "Torrents work because people who have the files pass them on. While one downloads, its finished pieces are always shared." },
+    { key: "upload_limit", is: "number", min: 0, max: 100000000, unit: "KB/s", name: "Upload limit", hint: "For all torrents together. 0: no limit. Changes at once." },
+    { key: "torrent_listen", name: "Let others connect to me", hint: "Asks your router to open a port. Off: torrents still work, often slower." },
+    { is: "fact", name: "Others can see you", hint: "Everyone sharing a torrent can see your IP address. A SOCKS5 proxy under Network hides it; with any other kind of proxy, torrents won't start." },
+  ]],
   ["App", [
     { key: "notify", name: "Notify me when a download ends" },
     { key: "keep_awake", name: "Keep the computer awake while downloading" },
@@ -50,7 +58,7 @@ const SECTIONS = [
   ]],
 ];
 
-const make = (tag, props = {}, ...children) => {
+export const make = (tag, props = {}, ...children) => {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) k.includes("-") ? el.setAttribute(k, v) : (el[k] = v);
   el.append(...children.filter((c) => c != null));
@@ -132,10 +140,12 @@ export function settingsPage({ root, nav, get, call, short }) {
     number: (r, s) => make("span", { className: "with-unit" }, number(s[r.key], r.min, r.max, r.name, keep(r.key, whole)), r.unit ? make("span", { className: "mono", textContent: r.unit }) : null),
     text: (r, s) => make("input", { type: "text", className: "mono", value: s[r.key], placeholder: r.place, spellcheck: false, "aria-label": r.name, onchange: keep(r.key, (el) => el.value) }),
     select: (r, s) => {
-      const select = make("select", { "aria-label": r.name, onchange: keep(r.key, (el) => el.value) }, ...r.options.map(([value, text]) => make("option", { value, textContent: text })));
+      const select = make("select", { "aria-label": r.name, onchange: keep(r.key, (el) => (r.numeric ? Number(el.value) : el.value)) }, ...r.options.map(([value, text]) => make("option", { value, textContent: text })));
       select.value = s[r.key];
       return make("label", { className: "select" }, select, icon("chevron-down"));
     },
+    fact: () => "",
+    default_apps: () => make("button", { className: "button", textContent: "Choose in Windows", onclick: () => call("default_apps") }),
     browsers: () => make("button", { className: "button", textContent: "How to get it", onclick: () => call("extension_page") }),
     reset: () => asking
       ? make("span", { className: "pair" },

@@ -1,9 +1,147 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "build": { "beforeBundleCommand": { "cwd": "../..", "script": "python3 extension/build.py safari" } },
+  "build": {
+    "beforeBundleCommand": {
+      "cwd": "../..",
+      "script": "python3 extension/build.py safari"
+    }
+  },
   "bundle": {
     "macOS": {
-      "files": { "PlugIns/FlowZip Extension.appex": "../../extension/dist/FlowZip Extension.appex" }
+      "files": {
+        "PlugIns/FlowZip Extension.appex": "../../extension/dist/FlowZip Extension.appex"
+      }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "torrent"
+        ],
+        "contentTypes": [
+          "org.bittorrent.torrent"
+        ],
+        "name": "Torrent",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "zip"
+        ],
+        "contentTypes": [
+          "public.zip-archive"
+        ],
+        "name": "Archive",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "rar"
+        ],
+        "contentTypes": [
+          "com.rarlab.rar-archive"
+        ],
+        "name": "Archive",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "7z"
+        ],
+        "contentTypes": [
+          "org.7-zip.7-zip-archive"
+        ],
+        "name": "Archive",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "tar"
+        ],
+        "contentTypes": [
+          "public.tar-archive"
+        ],
+        "name": "Archive",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "gz"
+        ],
+        "contentTypes": [
+          "org.gnu.gnu-zip-archive"
+        ],
+        "name": "Archive",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "tgz"
+        ],
+        "contentTypes": [
+          "org.gnu.gnu-zip-tar-archive"
+        ],
+        "name": "Archive",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "xz",
+          "txz"
+        ],
+        "contentTypes": [
+          "org.tukaani.xz-archive"
+        ],
+        "name": "Archive",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "bz2"
+        ],
+        "contentTypes": [
+          "public.bzip2-archive"
+        ],
+        "name": "Archive",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "tbz2"
+        ],
+        "contentTypes": [
+          "public.tar-bzip2-archive"
+        ],
+        "name": "Archive",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "zst",
+          "tzst"
+        ],
+        "name": "Archive",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ]
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "magnet"
+        ]
+      }
     }
   }
 }

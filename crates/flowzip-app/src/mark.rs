@@ -10,6 +10,25 @@ pub fn from_the_web(path: &Path) {
     let _ = xattr::set(path, "com.apple.quarantine", mark.as_bytes());
 }
 
+/// Whether `path` has such a mark.
+#[cfg(target_os = "macos")]
+pub fn is_from_the_web(path: &Path) -> bool {
+    matches!(xattr::get(path, "com.apple.quarantine"), Ok(Some(_)))
+}
+
+#[cfg(windows)]
+pub fn is_from_the_web(path: &Path) -> bool {
+    let mut stream = path.as_os_str().to_owned();
+    stream.push(":Zone.Identifier");
+    let mark = std::fs::read_to_string(stream).unwrap_or_default();
+    mark.contains("ZoneId=3") || mark.contains("ZoneId=4")
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn is_from_the_web(_: &Path) -> bool {
+    false
+}
+
 #[cfg(windows)]
 pub fn from_the_web(path: &Path) {
     let mut stream = path.as_os_str().to_owned();
