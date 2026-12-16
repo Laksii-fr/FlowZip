@@ -11,6 +11,8 @@ fn the_catalogue_is_whole() {
     assert_eq!(ids.len(), apps.len());
     for a in &apps {
         assert!(a.page.starts_with("https://"), "{}", a.id);
+        let logos = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/logos");
+        assert!(logos.join(&a.logo).is_file(), "{}", a.logo);
         // They are given to a program as they are: nothing that could be read as an option.
         for name in [&a.winget, &a.brew, &a.flatpak] {
             let fine = |c: char| c.is_ascii_alphanumeric() || "._-+".contains(c);

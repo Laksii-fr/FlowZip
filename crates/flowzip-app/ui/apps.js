@@ -20,7 +20,7 @@ const windows = navigator.userAgent.includes("Windows"), mac = navigator.userAge
 export function appsPage({ $, call, bytes, count }) {
   let view = { apps: [], tool: null, looked: false };
   let category = "all", tab = "all", asking = null, looking = false, wrong = "";
-  const picked = new Set(), asked = new Set();
+  const picked = new Set(), asked = new Set(), logos = new Map();
   const wanted = [];
   let busy = 0;
 
@@ -57,9 +57,11 @@ export function appsPage({ $, call, bytes, count }) {
   const run = (act, ids) => { asking = null; call("apps_run", { act, ids }); };
 
   function row(a) {
-    const { facts, task } = a, [, , , colour] = CATEGORIES.find((c) => c[0] === a.category);
+    const { facts, task } = a;
     const box = make("input", { type: "checkbox", checked: picked.has(a.id), disabled: !installable(a), "aria-label": `Choose ${a.name}`, onchange: (e) => { picked[e.target.checked ? "add" : "delete"](a.id); draw(); } });
-    const tile = make("span", { className: "type", textContent: a.name.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase(), "aria-hidden": "true" });
+    // The same picture each time, so that it doesn't blink.
+    if (!logos.has(a.id)) logos.set(a.id, make("img", { className: "logo", src: `logos/${a.logo}`, alt: "", draggable: false }));
+    const tile = logos.get(a.id);
     const version = facts.update ? `${facts.has ?? "Installed"} to ${facts.version}` : facts.has ?? facts.version;
     const about = [a.by, version, facts.arch, facts.size && bytes(facts.size)].filter(Boolean).join("  ·  ");
     const failed = task?.stage === "failed" && task.why;
@@ -76,7 +78,6 @@ export function appsPage({ $, call, bytes, count }) {
     } else if (facts.offered) acts.append(button(failed ? "Try again" : "Install", () => run("install", [a.id])));
     else if (view.looked) acts.append(button("Get it from its page", () => call("app_page", { id: a.id }), "link"));
     const li = make("li", { className: "item app" }, make("label", { className: "pick" }, box), tile, what, acts);
-    li.style.setProperty("--c", `var(--${colour})`);
     return li;
   }
 
