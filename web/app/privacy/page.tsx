@@ -38,7 +38,7 @@ export default function Privacy() {
 
         <h2>This website</h2>
         <p>The site sets no cookies and has no analytics. It is hosted by Vercel, and the downloads by GitHub, which see your IP address as any web server does.</p>
-        <p>If you write a testimonial, your words, your name and what you do are kept in a database at Supabase. They appear on the site once they are approved. To have yours changed or removed, <a href={`${REPO}/issues`}>ask on GitHub</a>.</p>
+        <p>If you write a testimonial, your words, your name and what you do are kept in our database, at Supabase. They appear on the site once they are approved. To have yours changed or removed, <a href={`${REPO}/issues`}>ask on GitHub</a>.</p>
 
         <h2>Questions</h2>
         <p>All of FlowZip’s code is <a href={REPO}>public</a>. If something here is unclear, <a href={`${REPO}/issues`}>ask on GitHub</a>.</p>
