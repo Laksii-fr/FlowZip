@@ -32,6 +32,8 @@ export default function Privacy() {
 
         <h2>The app</h2>
         <p>The app keeps your list of downloads and your settings on your computer. It connects to the servers of the files you download and, if you choose one, to your DNS service or proxy. It sends no statistics or crash reports.</p>
+        <p><b>Torrents</b> work between the people who have the files. Everyone sharing the same torrent can see your IP address, and so can the trackers and the public network that help them find each other. A SOCKS5 proxy in the settings hides it from them. FlowZip connects to these only when you open or download a torrent.</p>
+        <p><b>The Apps page</b> asks your system’s package manager (winget, Homebrew or Flatpak) what is installed and what is new. It contacts its own sources, under its own terms. FlowZip also asks each app’s download server how large the installer is. This happens only when you open that page, and none of it is sent to us.</p>
 
         <h2>This website</h2>
         <p>The site sets no cookies and has no analytics. It is hosted by Vercel, and the downloads by GitHub, which see your IP address as any web server does.</p>
