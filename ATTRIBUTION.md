@@ -31,7 +31,7 @@ FlowZip is not made or endorsed by MDM's authors: please report its problems
 | [Tauri](https://tauri.app) | The Tauri Programme within the Commons Conservancy | MIT or Apache-2.0 |
 
 | [librqbit](https://github.com/ikatson/rqbit), for torrents, with MDM's changes | Igor Katson and contributors | Apache-2.0 |
-| [HatchZip](https://github.com/xevrion/hatchzip)'s engine, for 7z | its authors | MIT or Apache-2.0 |
+| [HatchZip](https://github.com/xevrion/hatchzip)'s engine, for 7z, ZIPs and tars | its authors | MIT or Apache-2.0 |
 | [rar-reader](https://github.com/centrevilletech/rar-reader), for RAR: a port of [libarchive](https://libarchive.org)'s readers | Josh Lambert; Tim Kientzle, Andres Mejia, Grzegorz Antoniak and libarchive's contributors | BSD 2-Clause, below |
 
 `crates/flowzip/tests/fixtures/*.rar` are libarchive's own test files, under the same licence.

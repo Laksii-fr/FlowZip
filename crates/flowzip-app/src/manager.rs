@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context as _, bail};
 use flowzip::Extraction;
-use flowzip::unpack::{End, Unpacking, can_unpack};
+use flowzip::unpack::{self, End, How, Unpacking, can_unpack, is_archive};
 use mdm_engine::download::{FileHook, Snapshot, State, download_retry_wait};
 use mdm_engine::limiter::Limiter;
 use mdm_engine::remotezip::{self, Problem};
@@ -83,6 +83,9 @@ pub struct Item {
     /// `archive` is there, whole.
     #[serde(default)]
     pub unpack: bool,
+    /// `archive` is the user's own: it is only read.
+    #[serde(default)]
+    pub local: bool,
     /// A torrent's name among all torrents, and the folder its files are laid out in.
     #[serde(default)]
     pub torrent: Option<(String, PathBuf)>,
@@ -135,6 +138,10 @@ pub struct Look {
     /// An archive that can be extracted once it is downloaded.
     pub later: bool,
     pub torrent: Option<String>,
+    /// An archive that is on this computer.
+    pub local: bool,
+    /// It needs a password, which wasn't given.
+    pub locked: bool,
     /// The ZIP's files (name, size, why it can't be extracted), when they can be listed.
     pub files: Option<Vec<(String, u64, Option<String>)>>,
     pub unsafe_names: usize,
@@ -160,6 +167,11 @@ pub struct Order {
     pub picked: Option<Vec<String>>,
     #[serde(default)]
     pub offer: Option<u64>,
+    /// [`Look::local`]: `name` is the folder's then.
+    #[serde(default)]
+    pub local: bool,
+    #[serde(default)]
+    pub password: Option<String>,
     /// The torrent [`Look::torrent`] said.
     #[serde(default)]
     pub torrent: Option<String>,
@@ -284,6 +296,8 @@ struct Inner {
     /// What was looked at and may be ordered, by its name ([`Look::torrent`]).
     torrents: HashMap<String, mdm_torrent::Meta>,
     asks: HashMap<u64, Ask>,
+    /// The passwords of archives being extracted. Never written down either.
+    passwords: HashMap<u64, String>,
     saved_at: Option<Instant>,
     /// Shown or kept differently since the last [`Manager::tick`].
     changed: bool,
@@ -363,13 +377,24 @@ impl Manager {
         let ended = inner.update();
         // One that is only shared takes nobody's turn.
         let running = inner.jobs.values().filter(|j| !j.work.sharing()).count();
+        // Nor does one that downloads nothing wait for those that do.
+        let local = |id: &u64| inner.items.iter().any(|i| i.id == *id && i.local);
+        let downloading = inner.jobs.iter();
+        let downloading = downloading
+            .filter(|(id, j)| !j.work.sharing() && !local(id))
+            .count();
+        let mut free = inner.settings.at_once.saturating_sub(downloading);
         let next: Vec<u64> = inner
             .items
             .iter()
             .filter(|i| i.status == Status::Queued && !inner.jobs.contains_key(&i.id))
             .filter(|i| inner.waits.get(&i.id).is_none_or(|t| *t <= Instant::now()))
+            .filter(|i| {
+                let turn = i.local || free > 0;
+                free -= usize::from(turn && !i.local);
+                turn
+            })
             .map(|i| i.id)
-            .take(inner.settings.at_once.saturating_sub(running))
             .collect();
         for id in &next {
             self.start(&mut inner, *id);
@@ -433,12 +458,21 @@ impl Manager {
         let _in = self.rt.enter();
         let work = match (item.kind, &item.archive) {
             (Kind::Extract, Some(archive)) if item.unpack => Ok(Work::Unpack(
-                Unpacking::start(
-                    archive.clone(),
-                    item.path.clone(),
-                    keep,
-                    Box::new(crate::mark::from_the_web),
-                ),
+                {
+                    let how = How {
+                        keep,
+                        local: item.local,
+                        password: inner.passwords.get(&id).cloned(),
+                        picked: item.picked.clone(),
+                    };
+                    // Files are as much from the internet as their archive is.
+                    let mark: Box<dyn Fn(&Path) + Send> =
+                        match !item.local || crate::mark::is_from_the_web(archive) {
+                            true => Box::new(crate::mark::from_the_web),
+                            false => Box::new(|_| {}),
+                        };
+                    Unpacking::start(archive.clone(), item.path.clone(), how, mark)
+                },
                 item.url.clone(),
             )),
             (Kind::Torrent, _) => {
@@ -496,7 +530,11 @@ impl Manager {
     }
 
     /// What is at `url`.
-    pub async fn look(&self, url: &str) -> anyhow::Result<Look> {
+    pub async fn look(&self, url: &str, password: Option<String>) -> anyhow::Result<Look> {
+        let path = Path::new(url.trim());
+        if path.is_absolute() && is_archive(&path.to_string_lossy()) {
+            return self.look_at_archive(path, password).await;
+        }
         if let Some(file) = Self::torrent_file(url) {
             return self.look_at_file(file).await;
         }
@@ -527,6 +565,8 @@ impl Manager {
         let extract = look.zip && settings.extract || look.later && settings.unpack;
         Order {
             torrent: look.torrent.clone(),
+            local: look.local,
+            password: None,
             url: look.url.clone(),
             name: look.name.clone(),
             size: look.size.filter(|_| !(extract && look.zip)),
@@ -557,6 +597,35 @@ impl Manager {
         (named && path.is_absolute()).then_some(path)
     }
 
+    /// What is in the user's own archive at `path`.
+    async fn look_at_archive(&self, path: &Path, password: Option<String>) -> anyhow::Result<Look> {
+        let archive = path.to_owned();
+        let list = move || {
+            let listing = unpack::list(&archive, password.as_deref())?;
+            let size = std::fs::metadata(&archive)?.len();
+            anyhow::Ok((listing, size))
+        };
+        let (listing, size) = tokio::task::spawn_blocking(list).await??;
+        let url = Url::from_file_path(path).map_err(|()| anyhow::anyhow!("It can't be opened"))?;
+        let file = torrents::name_of(Path::new(path.file_name().unwrap_or_default()));
+        Ok(Look {
+            category: self.settings().category(&file, &url).to_owned(),
+            name: mdm_extract::base_name(path),
+            url,
+            size: Some(size),
+            zip: false,
+            later: true,
+            torrent: None,
+            local: true,
+            locked: listing.locked,
+            files: listing.files,
+            unsafe_names: 0,
+            note: None,
+            again: false,
+            offer: None,
+        })
+    }
+
     async fn look_at_torrent(&self, source: &Source) -> anyhow::Result<Look> {
         let settings = self.settings();
         let meta = self.swarm.look(source, &settings).await?;
@@ -577,6 +646,8 @@ impl Manager {
             zip: false,
             later: false,
             torrent: Some(hash.clone()),
+            local: false,
+            locked: false,
             files: Some(
                 files
                     .iter()
@@ -637,6 +708,8 @@ impl Manager {
         }
         let mut look = Look {
             torrent: None,
+            local: false,
+            locked: false,
             zip: info.file_name.to_lowercase().ends_with(".zip"),
             later: can_unpack(&info.file_name),
             category: settings.category(&info.file_name, &url).to_owned(),
@@ -683,9 +756,17 @@ impl Manager {
 
     /// Add `order` to the downloads.
     pub fn add(&self, order: Order) -> anyhow::Result<u64> {
+        let local = match order.local {
+            true => order.url.to_file_path().ok(),
+            false => None,
+        };
+        if order.local && !local.as_ref().is_some_and(|a| a.is_file()) {
+            bail!("The archive was moved or deleted.");
+        }
         let mut inner = self.lock();
         let settings = &mut inner.settings;
         if settings.remember_folder
+            && local.is_none()
             && settings.by_category
             && let Some(folder) = &order.folder
             && let Some(c) = settings
@@ -696,9 +777,13 @@ impl Manager {
             c.folder = Some(folder.clone());
         }
         let (own, start_now) = (settings.own_folder, settings.start_now);
-        let folder = order
-            .folder
-            .unwrap_or_else(|| settings.folder_of(&order.category));
+        let own = own || local.is_some();
+        let beside = local.as_deref().and_then(Path::parent);
+        let folder = match (order.folder, beside) {
+            (Some(folder), _) => folder,
+            (None, Some(beside)) => beside.to_owned(),
+            (None, None) => settings.folder_of(&order.category),
+        };
         std::fs::create_dir_all(&folder).with_context(|| format!("{}", folder.display()))?;
         let name = match naming::sanitize(&order.name) {
             n if n.is_empty() => "download".to_owned(),
@@ -715,8 +800,11 @@ impl Manager {
                         .any(|i| i.path == p || i.archive.as_deref() == Some(p))
             })
         };
-        let later = order.kind == Kind::Extract && can_unpack(&name);
-        let archive = later.then(|| free(&name));
+        let later = order.kind == Kind::Extract && (order.local || can_unpack(&name));
+        let archive = match &local {
+            Some(archive) => Some(archive.clone()),
+            None => later.then(|| free(&name)),
+        };
         let mut torrent = None;
         let path = match order.kind {
             Kind::Torrent => {
@@ -737,10 +825,13 @@ impl Manager {
             Kind::File => free(&name),
             Kind::Extract if !own && !later => folder.clone(),
             Kind::Extract => {
-                let stem = Path::new(&name).file_stem().unwrap_or_default();
-                let path = free_name(&folder, &stem.to_string_lossy(), |p| {
-                    inner.items.iter().any(|i| i.path == p)
-                });
+                let stem = match &local {
+                    Some(_) => name.clone(),
+                    None => torrents::name_of(Path::new(
+                        Path::new(&name).file_stem().unwrap_or_default(),
+                    )),
+                };
+                let path = free_name(&folder, &stem, |p| inner.items.iter().any(|i| i.path == p));
                 std::fs::create_dir(&path).with_context(|| format!("{}", path.display()))?;
                 path
             }
@@ -749,12 +840,20 @@ impl Manager {
         if let Some(ask) = order.offer.and_then(|o| inner.offers.remove(&o)) {
             inner.asks.insert(id, ask);
         }
+        if let Some(password) = order.password.filter(|_| local.is_some()) {
+            inner.passwords.insert(id, password);
+        }
+        // Called after the archive: the folder has its own name.
+        let name = match local.as_deref().and_then(Path::file_name) {
+            Some(archive) => archive.to_string_lossy().into_owned(),
+            None => name,
+        };
         inner.items.push(Item {
             id,
             url: order.url,
             name,
             kind: order.kind,
-            status: match start_now {
+            status: match start_now || local.is_some() {
                 true => Status::Queued,
                 false => Status::Paused,
             },
@@ -762,7 +861,8 @@ impl Manager {
             own: own || later || order.kind != Kind::Extract,
             torrent,
             archive,
-            unpack: false,
+            unpack: local.is_some(),
+            local: local.is_some(),
             tries: 0,
             path,
             size: order.size,
@@ -816,6 +916,7 @@ impl Manager {
             };
             inner.changed = true;
             inner.asks.remove(&id);
+            inner.passwords.remove(&id);
             (inner.items.remove(at), inner.jobs.remove(&id))
         };
         let sharing = job.as_ref().is_some_and(|j| j.work.sharing());
@@ -848,7 +949,11 @@ impl Manager {
                 trash::delete(&item.path)?;
             }
             // An archive that is there but not extracted to its end goes with its files.
-            if let Some(archive) = item.archive.as_ref().filter(|a| files && a.exists()) {
+            if let Some(archive) = item
+                .archive
+                .as_ref()
+                .filter(|a| files && !item.local && a.exists())
+            {
                 trash::delete(archive)?;
             }
             if item.kind == Kind::Extract && item.own {
@@ -928,6 +1033,7 @@ impl Inner {
             items,
             jobs,
             waits,
+            passwords,
             settings,
             ..
         } = self;
@@ -986,6 +1092,7 @@ impl Inner {
                 }
                 State::Done => {
                     item.status = Status::Done;
+                    passwords.remove(id);
                     item.tries = 0;
                     item.finished = Some(now());
                     item.downloaded = item.size.unwrap_or(item.downloaded);

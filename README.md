@@ -1,6 +1,7 @@
 # FlowZip
 
-A download manager that extracts ZIPs while they download. The archive itself is never saved, so a
+One app to download, extract and share: a download manager, an archive opener and a torrent client.
+It extracts ZIPs while they download. The archive itself is never saved, so a
 ZIP needs disk space for its files only, and they are ready the moment the download finishes.
 
 - **Extract while downloading:** look inside a ZIP first, and take all of it or only some files.
@@ -8,6 +9,8 @@ ZIP needs disk space for its files only, and they are ready the moment the downl
   meanwhile; otherwise these need room for the archive and its files until they are done.
 - **Torrents:** magnet links and .torrent files, all of one or only some files. Everyone sharing a
   torrent can see your IP address, unless you set a SOCKS5 proxy.
+- **Opens archives** you have already, by double-click: ZIP, RAR, 7z, tar and more, with passwords for
+  ZIP and 7z. It doesn't make archives yet.
 - **From your browser:** [an extension](extension/README.md) for Chrome, Edge, Firefox, Safari and more.
 - **Fast:** several connections for each download, also for one large file in a ZIP.
 - **Safe:** every file is checked against its CRC-32, and names that would leave the folder are refused.

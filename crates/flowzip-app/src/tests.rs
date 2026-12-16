@@ -45,6 +45,8 @@ fn order(s: &LabServer, path: &str, name: &str, kind: Kind) -> Order {
         picked: None,
         offer: None,
         torrent: None,
+        local: false,
+        password: None,
     }
 }
 
@@ -53,7 +55,7 @@ async fn a_zip_is_looked_into_and_extracted_whole_or_in_part() {
     let s = LabServer::start(Config::default()).await.unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let m = open(tmp.path());
-    let look = m.look(&s.url("/zip/files.zip")).await.unwrap();
+    let look = m.look(&s.url("/zip/files.zip"), None).await.unwrap();
     assert!(look.zip && look.note.is_none());
     let files = look.files.unwrap();
     assert_eq!(files.len(), 9);
@@ -86,7 +88,7 @@ async fn a_zip_is_looked_into_and_extracted_whole_or_in_part() {
 
     // A server that can't show what is inside still lets it be extracted.
     let plain = "/zip/files.zip?no_range=1";
-    let look = m.look(&s.url(plain)).await.unwrap();
+    let look = m.look(&s.url(plain), None).await.unwrap();
     assert!(look.zip && look.files.is_none() && look.note.is_some());
     m.add(order(&s, plain, "plain.zip", Kind::Extract)).unwrap();
     let now = until(&m, |i| i[2]["status"] == "done").await;
@@ -170,7 +172,7 @@ async fn downloads_wait_their_turn_and_failures_say_why() {
     assert!(now[2]["error"].as_str().unwrap().contains("404"), "{now:?}");
 
     for bad in ["", "ftp://a/b", "not a link", "file:///etc/passwd"] {
-        assert!(m.look(bad).await.is_err(), "{bad}");
+        assert!(m.look(bad, None).await.is_err(), "{bad}");
     }
 }
 
@@ -179,14 +181,19 @@ async fn the_settings_for_saving_and_extracting_are_followed() {
     let s = LabServer::start(Config::default()).await.unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let (m, saved) = (open(tmp.path()), tmp.path().join("saved"));
-    let look = m.look(&s.url("/gen/1K/song.mp3")).await.unwrap();
+    let look = m.look(&s.url("/gen/1K/song.mp3"), None).await.unwrap();
     assert_eq!((look.category.as_str(), look.again), ("music", false));
     let mut song = order(&s, "/gen/1K/song.mp3", "renamed.mp3", Kind::File);
     song.category = look.category;
     m.add(song.clone()).unwrap();
     until(&m, |i| i[0]["status"] == "done").await;
     assert!(saved.join("Music/renamed.mp3").exists());
-    assert!(m.look(&s.url("/gen/1K/song.mp3")).await.unwrap().again);
+    assert!(
+        m.look(&s.url("/gen/1K/song.mp3"), None)
+            .await
+            .unwrap()
+            .again
+    );
 
     // A folder chosen once is the category's from then on; ZIPs go straight where they are saved.
     let mut settings = m.settings();
@@ -259,7 +266,7 @@ async fn a_rar_and_a_7z_are_downloaded_then_extracted() {
     .unwrap();
     let (m, saved) = (open(tmp.path()), tmp.path().join("saved"));
 
-    let look = m.look(&s.url("/files/four.rar")).await.unwrap();
+    let look = m.look(&s.url("/files/four.rar"), None).await.unwrap();
     assert!(look.later && !look.zip);
     m.add(order(&s, "/files/four.rar", "four.rar", Kind::Extract))
         .unwrap();
@@ -411,7 +418,7 @@ async fn a_torrent_is_looked_into_downloaded_and_shared() {
 
     // From its magnet link: the file list comes from the others.
     let magnet = mdm_torrent::magnet_link(&seeder.torrent).unwrap();
-    let look = m.look(&magnet).await.unwrap();
+    let look = m.look(&magnet, None).await.unwrap();
     assert_eq!(
         (look.name.as_str(), look.category.as_str()),
         ("Two Films", "video")
@@ -459,7 +466,7 @@ async fn some_of_a_torrent_paused_and_gone_on_with_after_a_restart() {
     let file = tmp.path().join("pair.torrent");
     std::fs::write(&file, &seeder.torrent).unwrap();
     let m = open_lab(tmp.path(), seeder.at);
-    let look = m.look(file.to_str().unwrap()).await.unwrap();
+    let look = m.look(file.to_str().unwrap(), None).await.unwrap();
     let mut order = m.usual(&look);
     order.picked = Some(vec!["b.bin".into()]);
     order.size = Some(6 << 20);
@@ -491,7 +498,7 @@ async fn some_of_a_torrent_paused_and_gone_on_with_after_a_restart() {
     // An unfinished one leaves nothing when it is taken off the list.
     m.remove(id, false).await.unwrap();
     seeder.session.set_upload_limit(Some(512 << 10));
-    let look = m.look(file.to_str().unwrap()).await.unwrap();
+    let look = m.look(file.to_str().unwrap(), None).await.unwrap();
     let id = m.add(m.usual(&look)).unwrap();
     let now = until(&m, |i| i[0]["downloaded"].as_u64().unwrap() > 100_000).await;
     let dir = std::path::PathBuf::from(now[0]["path"].as_str().unwrap());
@@ -514,7 +521,7 @@ async fn a_real_torrent() {
     m.set(settings).unwrap();
     let url = std::env::var("FLOWZIP_TORRENT").expect("a .torrent's address or a magnet link");
     let began = Instant::now();
-    let look = m.look(&url).await.unwrap();
+    let look = m.look(&url, None).await.unwrap();
     println!(
         "{} {:?} after {:.1?}",
         look.name,
@@ -538,4 +545,49 @@ async fn a_real_torrent() {
     }
     m.remove(1, false).await.unwrap();
     assert!(most > 1 << 20);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_users_own_archive_is_opened_and_stays() {
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    // One that is busy with a download all the same.
+    let mut settings = m.settings();
+    settings.at_once = 1;
+    settings.start_now = false;
+    m.set(settings).unwrap();
+    let archive = tmp.path().join("Holiday Photos.7z");
+    let mut w = sevenz_rust2::ArchiveWriter::create(&archive).unwrap();
+    for name in ["one.txt", "in/two.txt"] {
+        let entry = sevenz_rust2::ArchiveEntry::new_file(name);
+        w.push_archive_entry(entry, Some(name.as_bytes())).unwrap();
+    }
+    w.finish().unwrap();
+    let look = m.look(archive.to_str().unwrap(), None).await.unwrap();
+    assert_eq!(
+        (look.name.as_str(), look.local, look.locked),
+        ("Holiday Photos", true, false)
+    );
+    let mut order = m.usual(&look);
+    order.kind = Kind::Extract;
+    order.picked = Some(vec!["in/two.txt".into()]);
+    let id = m.add(order.clone()).unwrap();
+    let now = until(&m, |i| i[0]["status"] == "done").await;
+    let out = tmp.path().join("Holiday Photos");
+    assert_eq!(now[0]["path"], out.to_str().unwrap());
+    assert_eq!(now[0]["name"], "Holiday Photos.7z");
+    assert_eq!(
+        std::fs::read(out.join("in/two.txt")).unwrap(),
+        b"in/two.txt"
+    );
+    assert!(!out.join("one.txt").exists());
+    // A second time it goes beside the first, and the archive outlives its removal from the list.
+    m.add(order.clone()).unwrap();
+    until(&m, |i| i[1]["status"] == "done").await;
+    assert!(tmp.path().join("Holiday Photos (1)/in/two.txt").exists());
+    m.remove(id, false).await.unwrap();
+    assert!(archive.exists() && out.exists());
+    // Gone meanwhile.
+    std::fs::remove_file(&archive).unwrap();
+    assert!(m.add(order).is_err());
 }

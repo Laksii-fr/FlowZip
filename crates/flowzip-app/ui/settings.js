@@ -11,6 +11,8 @@ const SECTIONS = [
     { is: "categories", name: "Categories", hint: "Which file types belong together, and where each kind is saved." },
   ]],
   ["Archives", [
+    { is: "default_apps", when: () => navigator.userAgent.includes("Windows"), name: "Open archives with FlowZip", hint: "Windows has you choose: press Set default, or pick FlowZip for .zip, .rar, .7z and the others. Torrents and magnet links are there too." },
+    { is: "fact", when: () => navigator.userAgent.includes("Mac"), name: "Open archives with FlowZip", hint: "In Finder, select a ZIP, press ⌘I, choose FlowZip under Open with, then press Change All. The same goes for .rar, .7z and the others." },
     { key: "extract", name: "Extract ZIPs while downloading", hint: "Chosen for you when you add a ZIP. You can change it each time." },
     { key: "own_folder", name: "Put each ZIP's files in a folder of its own", hint: "The folder is named after the ZIP. Off: the files go straight into the save folder." },
     { key: "unpack", name: "Extract RAR and 7z files after downloading", hint: "Also chosen for you, and yours to change each time. Each one gets a folder of its own." },
@@ -44,7 +46,6 @@ const SECTIONS = [
     { key: "upload_limit", is: "number", min: 0, max: 100000000, unit: "KB/s", name: "Upload limit", hint: "For all torrents together. 0: no limit. Changes at once." },
     { key: "torrent_listen", name: "Let others connect to me", hint: "Asks your router to open a port. Off: torrents still work, often slower." },
     { is: "fact", name: "Others can see you", hint: "Everyone sharing a torrent can see your IP address. A SOCKS5 proxy under Network hides it; with any other kind of proxy, torrents won't start." },
-    { is: "default_apps", when: () => navigator.userAgent.includes("Windows"), name: "Open magnet links with FlowZip", hint: "Windows asks you to choose: find FlowZip in the list, and pick it for magnet links and .torrent files." },
   ]],
   ["App", [
     { key: "notify", name: "Notify me when a download ends" },

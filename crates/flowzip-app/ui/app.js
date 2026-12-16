@@ -74,6 +74,7 @@ function ago(time) {
 }
 const from = (url) => {
   if (/^magnet:/i.test(url)) return "torrent";
+  if (/^file:/i.test(url)) return "on this computer";
    const u = new URL(url); return decodeURI(u.host + u.pathname).replace(/\/$/, ""); };
 
 function stateOf(item) {
@@ -332,6 +333,9 @@ addEventListener("resize", () => { for (const c of cards.values()) if (c.item) d
 
 // ---- Add a link
 
+/** A file on this computer, as the system or a drop names it. */
+const isPath = (text) => /^(\/|[a-z]:\\|\\\\)/i.test(text);
+const OPENS = /\.(zip|rar|7z|tar|t?gz|t?xz|t?bz2|t?zst|torrent|[rz]\d+|(7z|zip)\.\d+)$/i;
 const LINK = /^(https?:\/\/|magnet:\?)\S+$/i;
 
 let found = null, looks = 0, left_out = new Set(), folder = null, typing;
@@ -342,8 +346,12 @@ function openAdd(url = "", look = null) {
   $("url").value = url;
   folder = null;
   forget();
+  // A file of the user's own has no address to change.
+  $("address").hidden = isPath(url);
+  $("add-title").textContent = isPath(url) && !/\.torrent$/i.test(url) ? "Extract archive" : "New download";
   $("add").showModal();
-  $("url").focus();
+  if (isPath(url)) $("start").focus();
+  else $("url").focus();
   if (look) found_is(look);
   else if (url) lookAt();
 }
@@ -364,7 +372,7 @@ async function lookAt() {
   forget();
   const mine = looks;
   $("looking").hidden = false;
-  $("looking").firstChild.textContent = /^magnet:/i.test(url) ? "Asking the people who share it for its file list" : "Checking the link";
+  $("looking").firstChild.textContent = isPath(url) ? "Opening the file" : /^magnet:/i.test(url) ? "Asking the people who share it for its file list" : "Checking the link";
   try {
     const look = await call("look", { url }, true);
     if (mine === looks) found_is(look);
@@ -382,10 +390,13 @@ async function lookAt() {
 function found_is(look) {
   found = look;
   left_out = new Set();
-  $("pick-search").value = "";
-  const extract = look.zip ? view.settings.extract : look.later && view.settings.unpack;
+  $("pick-search").value = $("password").value = "";
+  $("unlock-error").hidden = true;
+  const extract = look.local || (look.zip ? view.settings.extract : look.later && view.settings.unpack);
   for (const r of document.getElementsByName("kind")) r.checked = r.value === (extract ? "extract" : "file");
   $("found-name").value = look.name;
+  $("name-is").textContent = look.local ? "Into a new folder named" : "Save as";
+  $("category-field").hidden = look.local;
   // Its files were named by whoever made it.
   $("found-name").readOnly = !!look.torrent;
   $("again").textContent = look.torrent
@@ -395,6 +406,7 @@ function found_is(look) {
   $("add-category").replaceChildren(...view.settings.categories.map((c) => new Option(c.name, c.id)));
   $("add-category").value = look.category;
   $("found").hidden = false;
+  if (look.locked) setTimeout(() => $("password").focus());
   $("open-torrent").hidden = true;
   fillFound();
 }
@@ -408,7 +420,8 @@ const total = (files) => files.reduce((n, f) => n + f[1], 0);
 
 function fillFound() {
   $("found-size").textContent = bytes(found.size);
-  $("kinds").hidden = !found.zip && !found.later;
+  $("kinds").hidden = found.local || (!found.zip && !found.later);
+  $("unlock").hidden = !found.locked;
   const type = found.name.split(".").pop().toUpperCase().replace("7Z", "7z");
   $("kind-extract").textContent = found.zip ? "Extract while downloading" : "Extract after downloading";
   $("kind-file").textContent = `Save the ${type}`;
@@ -418,9 +431,34 @@ function fillFound() {
   $("note").textContent = found.note ?? "";
   $("note").hidden = !found.note;
   $("inside").hidden = !picking();
-  document.querySelector("#add-folder span").textContent = short(folder ?? folderOf(view.settings, $("add-category").value));
+  document.querySelector("#add-folder span").textContent = short(folder ?? (found.local ? beside($("url").value) : folderOf(view.settings, $("add-category").value)));
   if (!$("inside").hidden) fillFiles();
   fillStart();
+}
+
+/** The folder the file `path` is in. */
+const beside = (path) => path.replace(/[\\/][^\\/]*$/, "") || "/";
+
+/** Look into an archive again, with its password. */
+async function unlock() {
+  const password = $("password").value, mine = looks;
+  if (!password) return $("password").focus();
+  $("unlock-it").disabled = true;
+  try {
+    const look = await call("look", { url: $("url").value, password }, true);
+    if (mine !== looks) return;
+    const named = $("found-name").value;
+    found_is({ ...look, password });
+    $("found-name").value = named;
+    $("start").focus();
+  } catch (e) {
+    if (mine !== looks) return;
+    $("unlock-error").textContent = `${e}`;
+    $("unlock-error").hidden = false;
+    $("password").select();
+  } finally {
+    $("unlock-it").disabled = false;
+  }
 }
 
 function fillFiles() {
@@ -465,9 +503,9 @@ function fillStart() {
   const need = !found ? null : picking() ? total(picked()) : extract && found.zip ? null : found.size;
   const none = picking() && !picked().length;
   const tight = need != null && !folder && view.free != null && need > view.free;
-  $("start").textContent = !found ? "Check link" : extract ? "Download and extract" : "Download";
-  $("start").disabled = none || !!(found?.torrent && found.again);
-  $("need").textContent = none ? "Choose at least one file" : need == null ? "" : `${extract && found.later ? "Needs more than" : "Needs"} ${bytes(need)}${folder || view.free == null ? "" : `, ${bytes(view.free)} free`}`;
+  $("start").textContent = !found ? "Check link" : found.local ? "Extract" : extract ? "Download and extract" : "Download";
+  $("start").disabled = none || !!found?.locked || (!found && isPath($("url").value)) || !!(found?.torrent && found.again);
+  $("need").textContent = none ? "Choose at least one file" : need == null ? "" : `${extract && found.later && !picking() ? "Needs more than" : "Needs"} ${bytes(need)}${folder || view.free == null ? "" : `, ${bytes(view.free)} free`}`;
   $("need").style.color = tight ? "var(--rose)" : "";
 }
 
@@ -478,7 +516,9 @@ $("link").addEventListener("paste", (e) => {
   if (LINK.test(text)) { e.preventDefault(); openAdd(text); }
 });
 $("url").oninput = () => { forget(); clearTimeout(typing); typing = setTimeout(() => /^(https?:\/\/\S+\.\S+|magnet:\?\S+)/i.test($("url").value.trim()) && lookAt(), 600); };
-$("open-torrent").onclick = async () => { const path = await call("choose_torrent"); if (path) openAdd(path); };
+$("open-torrent").onclick = $("open-file").onclick = async () => { const path = await call("choose_file"); if (path) openAdd(path); };
+$("unlock-it").onclick = unlock;
+$("password").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); unlock(); } };
 $("kinds").onchange = $("add-category").onchange = fillFound;
 $("pick-search").oninput = fillFiles;
 $("pick-search").onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
@@ -487,6 +527,7 @@ $("add-folder").onclick = async () => { folder = (await call("choose_folder")) ?
 $("add-form").onsubmit = async (e) => {
   e.preventDefault();
   if (!found) return lookAt();
+  if (found.locked) return unlock();
   const extract = kind() === "extract", some = picking() && left_out.size > 0;
   const order = {
     url: found.url,
@@ -497,6 +538,8 @@ $("add-form").onsubmit = async (e) => {
     folder,
     offer: found.offer,
     torrent: found.torrent,
+    local: found.local,
+    password: found.password ?? null,
     picked: some ? picked().map((f) => f[0]) : null,
   };
   $("start").disabled = true;
@@ -540,12 +583,12 @@ addEventListener("contextmenu", (e) => { if (!e.target.closest("input, .problem,
 if (navigator.userAgent.includes("Mac")) document.documentElement.classList.add("mac");
 
 event.listen("view", (e) => { view = e.payload; render(); });
-// From the browser's extension; and torrents opened or dropped here, each a magnet link or a path.
+// From the browser's extension; and what the system had us open or was dropped here, each a magnet link or a path.
 const offers = [];
 const offer = (one) => { offers.push(one); nextOffer(); };
 event.listen("offer", (e) => offer(e.payload));
-event.listen("torrent", (e) => offer(e.payload));
-event.listen("tauri://drag-drop", (e) => e.payload.paths.filter((p) => /\.torrent$/i.test(p)).forEach(offer));
+event.listen("open", (e) => offer(e.payload));
+event.listen("tauri://drag-drop", (e) => e.payload.paths.filter((p) => OPENS.test(p)).forEach(offer));
 function nextOffer() {
   if ($("add").open || !offers.length) return;
   const next = offers.shift();

@@ -1879,6 +1879,7 @@ dependencies = [
  "chrono",
  "clap",
  "crc32fast",
+ "flate2",
  "glob",
  "hatchzip-core",
  "indicatif",
@@ -1887,9 +1888,11 @@ dependencies = [
  "rar-reader",
  "reqwest",
  "sevenz-rust2 0.28.0",
+ "tar",
  "tempfile",
  "tokio",
  "url",
+ "zip",
 ]
 
 [[package]]
