@@ -11,14 +11,15 @@
     "windows": [
       {
         "title": "FlowZip",
-        "width": 1180,
-        "height": 780,
-        "minWidth": 760,
-        "minHeight": 520,
+        "width": 860,
+        "height": 580,
+        "minWidth": 640,
+        "minHeight": 400,
         "theme": "Dark",
         "backgroundColor": "#0f0f11",
         "titleBarStyle": "Overlay",
-        "hiddenTitle": true
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 14, "y": 24 }
       }
     ],
     "security": {

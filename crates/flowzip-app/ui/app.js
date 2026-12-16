@@ -1,12 +1,12 @@
 // FlowZip's window. What there is to show comes from the Rust side as a whole ("view"); what is
 // done here is asked of it (`call`), which answers with a new view.
-import { folderOf, settingsPage } from "./settings.js";
+import { folderOf, icon, settingsPage } from "./settings.js";
 
 const { core, event } = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
 
 let view = { items: [], settings: {}, free: null };
-let shown = { status: "all", category: "all", search: "", sort: "added", list: false };
+let shown = { status: "all", category: "all", search: "", sort: "added" };
 try { Object.assign(shown, JSON.parse(localStorage.shown ?? "{}"), { search: "" }); } catch { /* as new */ }
 
 /** Ask the Rust side; what went wrong is said in the window, unless `quiet`. */
@@ -87,14 +87,22 @@ function stateOf(item) {
   }
 }
 
-function numbersOf(item) {
+/** What is said under a download's name. */
+function aboutOf(item) {
   const files = item.kind === "extract" && item.files ? count(item.files, "file") : null;
-  if (item.status === "done") return [files, bytes(item.size ?? item.downloaded)];
-  if (item.sharing) return [bytes(item.size), `${bytes(item.uploaded)} shared`, item.up > 0 && `${speed(item.up)} up`];
-  if (item.status === "queued" && !item.downloaded) return [bytes(item.size)];
-  const done = item.size ? `${bytes(item.downloaded)} of ${bytes(item.size)}` : bytes(item.downloaded || null);
-  const running = item.status === "active" && item.speed > 0;
-  return [done, running && speed(item.speed), running && item.size && left((item.size - item.downloaded) / item.speed), item.up > 0 && `${speed(item.up)} up`, files];
+  const size = item.size ?? item.downloaded;
+  if (item.status === "done") return [bytes(size), files, from(item.url).split("/")[0], ago(item.finished ?? item.added)];
+  if (item.sharing) return ["Sharing", bytes(size), `${bytes(item.uploaded)} shared`, count(item.connections, "peer")];
+  const done = !item.downloaded ? bytes(item.size) : item.size ? `${bytes(item.downloaded)} of ${bytes(item.size)}` : bytes(item.downloaded);
+  const running = item.status === "active" && item.speed > 0 && item.size;
+  return [stateOf(item) !== "Downloading" && stateOf(item), done, running && left((item.size - item.downloaded) / item.speed), files];
+}
+
+/** A download's kind, as its few letters or an icon. */
+function typeOf(item) {
+  if (item.kind === "torrent") return "#magnet";
+  const type = item.name.includes(".") ? item.name.split(".").pop() : "";
+  return /^[a-z0-9]{1,4}$/i.test(type) ? type.toUpperCase() : "#arrow-down-to-line";
 }
 
 // ---- The downloads
@@ -105,7 +113,8 @@ function makeCard(id) {
   const el = $("card").content.firstElementChild.cloneNode(true);
   const q = (s) => el.querySelector(s);
   const card = { el, q, drawn: "" };
-  const ask = (on) => { q(".ask").hidden = !on; q(".foot").hidden = on; if (on) q(".ask .cancel").focus(); };
+  const ask = (on) => { q(".ask").hidden = !on; q(".acts").hidden = on; if (on) q(".ask .cancel").focus(); };
+  q(".what").ondblclick = () => finished(card.item) && call("open", { id, reveal: false });
   q(".toggle").onclick = () => call(["paused", "failed"].includes(card.item.status) ? "resume" : "pause", { id });
   q(".reveal").onclick = () => call("open", { id, reveal: true });
   q(".open").onclick = () => call("open", { id, reveal: false });
@@ -132,16 +141,23 @@ function fillCard(card, item) {
   card.item = item;
   card.colour = category.colour;
   el.style.setProperty("--c", `var(--${category.colour})`);
+  el.dataset.status = item.status;
   const name = item.kind !== "extract" ? item.name : item.own ? item.path.split(/[\\/]/).pop() : item.name.replace(/\.zip$/i, "");
   set(q("h3"), name);
-  q("h3").title = item.path;
-  set(q(".from"), from(item.url));
-  set(q(".numbers"), numbersOf(item).filter(Boolean).join("  ·  "));
+  q("h3").title = `${name}\n${item.path}\n${from(item.url)}`;
+  const type = typeOf(item);
+  if (card.type !== type) {
+    card.type = type;
+    q(".type").replaceChildren(type[0] === "#" ? icon(type.slice(1)) : type);
+  }
+  q(".type").title = category.name;
   const skipped = item.skipped.length;
-  set(q(".problem"), item.error ? item.error[0].toUpperCase() + item.error.slice(1) + "." : skipped ? `${count(skipped, "file")} couldn't be extracted: ${item.skipped.slice(0, 2).join("; ")}${skipped > 2 ? "…" : ""}` : "");
-  set(q(".category"), category.name);
-  set(q(".state"), stateOf(item));
-  set(q("time"), item.status === "active" && item.connections ? count(item.connections, item.kind === "torrent" ? "peer" : "connection") : ago(item.finished ?? item.added));
+  const problem = item.error ? `${item.error[0].toUpperCase()}${item.error.slice(1)}.` : skipped ? `${count(skipped, "file")} couldn't be extracted: ${item.skipped.slice(0, 2).join("; ")}${skipped > 2 ? "…" : ""}` : "";
+  set(q(".numbers"), problem || aboutOf(item).filter(Boolean).join("  ·  "));
+  q(".numbers").title = problem;
+  q(".numbers").classList.toggle("problem", !!problem);
+  set(q(".rate"), item.sharing ? (item.up ? `↑ ${speed(item.up)}` : "") : item.status === "active" && item.speed ? `↓ ${speed(item.speed)}` : "");
+  q(".rate").title = item.connections ? count(item.connections, item.kind === "torrent" ? "peer" : "connection") + (item.up && !item.sharing ? `, ${speed(item.up)} up` : "") : "";
   const toggle = item.sharing ? ["pause", "Stop sharing"] : { active: ["pause", "Pause"], queued: ["pause", "Pause"], paused: ["play", "Resume"], failed: ["rotate-cw", "Try again"] }[item.status];
   q(".toggle").hidden = !toggle;
   if (toggle && q(".toggle").title !== toggle[1]) {
@@ -149,47 +165,43 @@ function fillCard(card, item) {
     q(".toggle").title = toggle[1];
     q(".toggle").setAttribute("aria-label", toggle[1]);
   }
-  q(".open").hidden = !finished(item);
+  // Sharing has one more to press: two clicks on its name open it.
+  q(".open").hidden = item.status !== "done";
   q(".reveal").hidden = !finished(item) && !(item.kind === "extract" && item.files);
   const percent = item.size ? Math.floor((100 * item.downloaded) / item.size) : 0;
+  q(".map").hidden = finished(item);
   q(".map").setAttribute("aria-valuenow", percent);
   q(".map").setAttribute("aria-label", `${name}: ${percent}%`);
   drawMap(card);
 }
 
-/** The download as a wall of blocks, lit where its bytes are. */
+/** The download as a line of blocks, lit where its bytes are. */
 function drawMap(card) {
-  const canvas = card.q("canvas");
-  const { clientWidth: w, clientHeight: h } = canvas;
+  const canvas = card.q("canvas"), w = canvas.clientWidth;
   if (!w) return;
   const { item } = card;
-  const size = shown.list ? 8 : 10, step = size + 3;
-  const across = Math.floor((w + 3) / step), down = Math.max(1, Math.floor((h + 3) / step)), cells = across * down;
-  const key = JSON.stringify([w, h, item.status, card.colour, item.parts.map((p) => p.map((x) => Math.round(x * cells * 4)))]);
+  const size = 5, step = 7, cells = Math.floor((w + 2) / step);
+  const key = JSON.stringify([w, devicePixelRatio, item.status, card.colour, item.parts.map((p) => p.map((x) => Math.round(x * cells * 4)))]);
   if (key === card.drawn) return;
   card.drawn = key;
-  const scale = devicePixelRatio;
-  canvas.width = w * scale;
-  canvas.height = h * scale;
+  canvas.width = w * devicePixelRatio;
+  canvas.height = size * devicePixelRatio;
   const c = canvas.getContext("2d");
-  c.scale(scale, scale);
+  c.scale(devicePixelRatio, devicePixelRatio);
   const style = getComputedStyle(card.el);
   const colour = style.getPropertyValue("--" + card.colour), off = style.getPropertyValue("--line-soft");
-  const dim = { active: 1, done: 0.8, failed: 0.35 }[item.status] ?? 0.5;
-  // Centred, whatever is left over.
-  const x0 = Math.floor((w - across * step + 3) / 2), y0 = Math.floor((h - down * step + 3) / 2);
+  const dim = { active: 1, failed: 0.35 }[item.status] ?? 0.5;
   for (let i = 0; i < cells; i++) {
     const [a, b] = [i / cells, (i + 1) / cells];
     let lit = 0;
     for (const [s, e] of item.parts) lit += Math.max(0, Math.min(b, e) - Math.max(a, s)) * cells;
-    const x = x0 + (i % across) * step, y = y0 + Math.floor(i / across) * step;
     c.globalAlpha = 1;
     c.fillStyle = off;
-    c.fillRect(x, y, size, size);
+    c.fillRect(i * step, 0, size, size);
     if (lit > 0.01) {
       c.globalAlpha = dim * (0.3 + 0.7 * Math.min(1, lit));
       c.fillStyle = colour;
-      c.fillRect(x, y, size, size);
+      c.fillRect(i * step, 0, size, size);
     }
   }
 }
@@ -209,62 +221,64 @@ function render() {
     .filter((i) => status[2](i) && (shown.category === "all" || categoryOf(i).id === shown.category))
     .filter((i) => !search || `${i.name} ${i.url}`.toLowerCase().includes(search))
     .sort(SORTS[shown.sort] ?? SORTS.added);
+  // What still needs time comes first.
+  const groups = [["In progress", matches.filter((i) => !finished(i))], ["Finished", matches.filter(finished)]].filter((g) => g[1].length);
 
   const box = $("downloads");
-  box.classList.toggle("list", shown.list);
   const keep = new Set(items.map((i) => i.id));
   for (const [id, card] of cards) if (!keep.has(id)) { card.el.remove(); cards.delete(id); }
   for (const i of items) if (!cards.has(i.id)) cards.set(i.id, makeCard(i.id));
-  const order = matches.map((i) => cards.get(i.id).el);
+  const order = groups.flatMap(([name, its]) => [...(groups.length > 1 ? [heading(name)] : []), ...its.map((i) => cards.get(i.id).el)]);
   if (order.length !== box.children.length || order.some((el, n) => box.children[n] !== el)) box.replaceChildren(...order);
   for (const i of matches) fillCard(cards.get(i.id), i);
 
-  side($("statuses"), STATUSES.map(([id, name, is]) => ({ id, name, n: items.filter(is).length })), "status");
-  side($("categories"), settings.categories.map((c) => ({ ...c, n: items.filter((i) => categoryOf(i) === c).length })), "category");
-  set($("count"), matches.length.toLocaleString("en"));
-  set($("count-what"), matches.length === 1 ? "download" : "downloads");
+  tabs(STATUSES.map(([id, name, is]) => ({ id, name, n: items.filter(is).length })).filter((t) => t.n || t.id === "all" || t.id === shown.status));
+  const kinds = settings.categories.filter((c) => c.id === shown.category || items.some((i) => categoryOf(i) === c));
+  const made = JSON.stringify(kinds.map((c) => [c.id, c.name]));
+  if ($("category").made !== made) {
+    $("category").made = made;
+    $("category").replaceChildren(new Option("All types", "all"), ...kinds.map((c) => new Option(c.name, c.id)));
+  }
+  $("category").value = shown.category;
+  $("sort").value = shown.sort;
   const total = items.reduce((n, i) => n + i.speed, 0);
-  set($("speed"), total ? speed(total) : "");
+  set($("speed"), total ? `↓ ${speed(total)}` : "");
   const running = items.some(STATUSES[1][2]);
   set($("all"), running ? "Pause all" : "Resume all");
   $("all").hidden = !running && !items.some((i) => i.status === "paused");
-  $("view-cards").setAttribute("aria-pressed", !shown.list);
-  $("view-list").setAttribute("aria-pressed", shown.list);
-  $("sort").value = shown.sort;
-  $("bar").hidden = $("downloads").hidden = !items.length;
+  $("bar").hidden = !items.length;
   $("welcome").hidden = items.length > 0;
   $("nothing").hidden = !items.length || matches.length > 0;
-  $("downloads").hidden ||= !matches.length;
+  $("downloads").hidden = !matches.length;
   set($("disk-folder"), short(settings.folder));
   $("disk-folder").title = settings.folder ?? "";
   set($("disk-free"), view.free == null ? "" : `${bytes(view.free)} free`);
 }
 
+const headings = {};
+function heading(name) {
+  headings[name] ??= Object.assign(document.createElement("h2"), { textContent: name });
+  return headings[name];
+}
+
 const short = (folder) => (folder ?? "").replace(/^(\/Users|\/home)\/[^/]+/, "~").replace(/^[A-Z]:\\Users\\[^\\]+/, "~");
 
-/** A list of filters; pressing the chosen one shows everything again. */
-function side(list, entries, what) {
-  const made = JSON.stringify(entries.map((e) => [e.id, e.name, e.colour]));
+function tabs(entries) {
+  const list = $("statuses"), made = JSON.stringify(entries.map((e) => e.id));
   if (list.made !== made) {
     list.made = made;
     list.replaceChildren(...entries.map((e) => {
-      const li = document.createElement("li"), b = document.createElement("button");
-      if (e.colour) {
-        const i = document.createElement("i");
-        i.style.setProperty("--c", `var(--${e.colour})`);
-        b.append(i);
-      }
-      const n = document.createElement("span");
+      const li = document.createElement("li"), b = document.createElement("button"), n = document.createElement("span");
       n.className = "mono";
       b.append(e.name, n);
-      b.onclick = () => change({ [what]: shown[what] === e.id ? "all" : e.id });
+      b.onclick = () => change({ status: e.id });
       li.append(b);
       return li;
     }));
   }
   entries.forEach((e, n) => {
     const b = list.children[n].firstChild;
-    b.setAttribute("aria-pressed", shown[what] === e.id);
+    b.setAttribute("aria-pressed", shown.status === e.id);
     set(b.lastChild, String(e.n));
   });
 }
@@ -278,8 +292,7 @@ function change(to) {
 $("search").onfocus = () => $("settings").hidden || showSettings(false);
 $("search").oninput = (e) => change({ search: e.target.value });
 $("sort").onchange = (e) => change({ sort: e.target.value });
-$("view-cards").onclick = () => change({ list: false });
-$("view-list").onclick = () => change({ list: true });
+$("category").onchange = (e) => change({ category: e.target.value });
 $("clear").onclick = () => { $("search").value = ""; change({ status: "all", category: "all", search: "" }); };
 $("all").onclick = () => {
   const running = view.items.filter(STATUSES[1][2]);
@@ -289,6 +302,8 @@ $("all").onclick = () => {
 addEventListener("resize", () => { for (const c of cards.values()) if (c.item) drawMap(c); });
 
 // ---- Add a link
+
+const LINK = /^(https?:\/\/|magnet:\?)\S+$/i;
 
 let found = null, looks = 0, left_out = new Set(), folder = null, typing;
 const FILES_SHOWN = 300;
@@ -308,6 +323,7 @@ function openAdd(url = "", look = null) {
 function forget() {
   looks++;
   found = null;
+  $("open-torrent").hidden = false;
   $("found").hidden = $("looking").hidden = $("add-error").hidden = true;
   fillStart();
 }
@@ -350,6 +366,7 @@ function found_is(look) {
   $("add-category").replaceChildren(...view.settings.categories.map((c) => new Option(c.name, c.id)));
   $("add-category").value = look.category;
   $("found").hidden = false;
+  $("open-torrent").hidden = true;
   fillFound();
 }
 
@@ -364,22 +381,17 @@ function fillFound() {
   $("found-size").textContent = bytes(found.size);
   $("kinds").hidden = !found.zip && !found.later;
   const type = found.name.split(".").pop().toUpperCase().replace("7Z", "7z");
-  option("kind-extract", ...(found.zip
-    ? ["Extract while downloading", "Only the files inside. The ZIP itself is never saved."]
-    : ["Extract after downloading", `Its files, in a folder of their own. The ${type} is ${view.settings.keep_archive ? "kept too" : "deleted once its files are out"}.`]));
-  option("kind-file", `Save the ${type}`, "The archive as it is, to open later.");
+  $("kind-extract").textContent = found.zip ? "Extract while downloading" : "Extract after downloading";
+  $("kind-file").textContent = `Save the ${type}`;
+  $("kind-hint").textContent = kind() !== "extract" ? "The archive as it is, to open later."
+    : found.zip ? "Only the files inside. The ZIP itself is never saved."
+    : `Its files, in a folder of their own. The ${type} is ${view.settings.keep_archive ? "kept too" : "deleted once its files are out"}.`;
   $("note").textContent = found.note ?? "";
   $("note").hidden = !found.note;
   $("inside").hidden = !picking();
   document.querySelector("#add-folder span").textContent = short(folder ?? folderOf(view.settings, $("add-category").value));
   if (!$("inside").hidden) fillFiles();
   fillStart();
-}
-
-function option(id, name, text) {
-  const b = document.createElement("b");
-  b.textContent = name;
-  $(id).replaceChildren(b, text);
 }
 
 function fillFiles() {
@@ -430,7 +442,12 @@ function fillStart() {
   $("need").style.color = tight ? "var(--rose)" : "";
 }
 
-$("open-add").onclick = $("welcome-add").onclick = () => openAdd();
+$("paste").onsubmit = (e) => { e.preventDefault(); openAdd($("link").value.trim()); $("link").value = ""; };
+// A pasted link is looked at without another key.
+$("link").addEventListener("paste", (e) => {
+  const text = e.clipboardData.getData("text").trim();
+  if (LINK.test(text)) { e.preventDefault(); openAdd(text); }
+});
 $("url").oninput = () => { forget(); clearTimeout(typing); typing = setTimeout(() => /^(https?:\/\/\S+\.\S+|magnet:\?\S+)/i.test($("url").value.trim()) && lookAt(), 600); };
 $("open-torrent").onclick = async () => { const path = await call("choose_torrent"); if (path) openAdd(path); };
 $("kinds").onchange = $("add-category").onchange = fillFound;
@@ -480,14 +497,14 @@ for (const d of document.querySelectorAll("dialog")) {
 }
 const busy = (e) => document.querySelector("dialog[open]") || e.target.closest?.("input, select, textarea");
 addEventListener("keydown", (e) => {
-  if (e.key === "/" && !busy(e)) { e.preventDefault(); $("search").select(); }
+  if (e.key === "/" && !busy(e)) { e.preventDefault(); showSettings(false); $("search").select(); }
   if ((e.metaKey || e.ctrlKey) && e.key === ",") { e.preventDefault(); showSettings(true); }
   if (e.key === "Escape" && !$("settings").hidden && !busy(e)) showSettings(false);
   if ((e.metaKey || e.ctrlKey) && e.key === "n" && !document.querySelector("dialog[open]")) { e.preventDefault(); openAdd(); }
 });
 addEventListener("paste", (e) => {
   const text = e.clipboardData.getData("text").trim();
-  if (!busy(e) && /^(https?:\/\/|magnet:\?)\S+$/i.test(text)) openAdd(text);
+  if (!busy(e) && LINK.test(text)) openAdd(text);
 });
 addEventListener("contextmenu", (e) => { if (!e.target.closest("input, .problem, .error")) e.preventDefault(); });
 if (navigator.userAgent.includes("Mac")) document.documentElement.classList.add("mac");

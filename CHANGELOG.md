@@ -2,6 +2,8 @@
 
 ## 0.4.0
 
+- A new, compact window: a small row for each download with the unfinished ones first, a box to paste
+  links into that is always there, and a smaller form to add one.
 - Torrents: paste a magnet link, or open or drop a .torrent file. Look inside first and take only
   the files you want, pause, and go on after a restart.
 - FlowZip stops sharing a torrent once it is finished, unless you choose to share on in Settings.
