@@ -30,8 +30,14 @@ const view = { free: 214 * GB, settings: { folder: "/Users/me/Downloads", by_cat
   item(10, "magnet:?xt=urn:btih:bb", "torrent", "active", 620 * MB, 620 * MB, { name: "linux-live.iso", category: "archive", sharing: true, up: 900 * 1024, uploaded: 210 * MB, connections: 7 })] };
 const names = ["README.md", "LICENSE.txt", ...[..."abcdefghijkl"].flatMap((c) => [1, 2, 3].map((n) => `scenes/${c}/frame-000${n}.png`)), "video/flythrough.mp4", "private/keys.bin"];
 const heard = {}, listen = (e) => heard.view?.(e);
-const calls = { extension_page: () => null, view: () => view, choose_torrent: () => "/Users/me/Downloads/field.torrent", default_apps: () => null, choose_folder: () => "/Volumes/Work/assets", defaults: () => ({ ...view.settings, sites: [] }), set: ({ settings }) => { if (settings.proxy == 'manual' && !settings.proxy_url.includes('://') && settings.proxy_url) throw "The proxy's address should look like http://host:8080 or socks5://host:1080"; view.settings = settings; listen({ payload: view }); },
-  look: async ({ url }) => { await new Promise((r) => setTimeout(r, 900));
+const calls = { extension_page: () => null, view: () => view, choose_file: () => window.file ?? "/Users/me/Desktop/Holiday Photos.zip", default_apps: () => null, choose_folder: () => "/Volumes/Work/assets", defaults: () => ({ ...view.settings, sites: [] }), set: ({ settings }) => { if (settings.proxy == 'manual' && !settings.proxy_url.includes('://') && settings.proxy_url) throw "The proxy's address should look like http://host:8080 or socks5://host:1080"; view.settings = settings; listen({ payload: view }); },
+  look: async ({ url, password }) => {
+    if (url.startsWith("/") && !url.endsWith("torrent")) {
+      const locked = url.includes("secret") && !password;
+      if (password == "wrong") throw "That password is wrong";
+      return { url: "file://" + encodeURI(url), name: url.split("/").pop().replace(/\\.[^.]*$/, ""), size: 80 * MB, zip: false, later: true, local: true, locked, category: "archive", again: false, unsafe_names: 0, note: null,
+        files: ["itinerary.pdf", "tickets.pdf", "photos/beach.jpg", "photos/harbour.jpg", "photos/market.jpg"].map((n, i) => [n, (i + 1) * 3 * MB, null]) };
+    } await new Promise((r) => setTimeout(r, 900));
     if (url.includes("missing")) throw "server answered 404 Not Found";
     if (/^magnet:|torrent$/.test(url)) return { url: "magnet:?xt=urn:btih:cc", torrent: "cc", name: "Field Recordings", size: 702 * MB, zip: false, later: false, category: "music", again: url.includes("bb"), unsafe_names: 0, note: null,
       files: [["cover.jpg", 2 * MB, null], ...[1, 2, 3, 4, 5, 6, 7].map((n) => [`disc/0${n} forest.flac`, 100 * MB, null])] };

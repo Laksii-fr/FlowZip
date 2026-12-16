@@ -376,10 +376,10 @@ pub fn register(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Have Windows list FlowZip among what can open magnet links and .torrent files. What opens them
-/// now stays until the user chooses another.
+/// Have Windows list FlowZip among what can open archives, .torrent files and magnet links, under
+/// "Open with" and in its settings. What opens them now stays until the user chooses another.
 #[cfg(windows)]
-fn offer_for_torrents(program: &Path) -> windows_registry::Result<()> {
+fn offer_to_open(program: &Path) -> windows_registry::Result<()> {
     let set = |key: &str, name: &str, value: &str| {
         let key = windows_registry::CURRENT_USER.create(format!("Software\\{key}"))?;
         key.set_string(name, value)
@@ -396,18 +396,28 @@ fn offer_for_torrents(program: &Path) -> windows_registry::Result<()> {
     set(
         can,
         "ApplicationDescription",
-        "Downloads files and torrents",
+        "Opens archives, and downloads files and torrents",
     )?;
     set(
         &format!("{can}\\URLAssociations"),
         "magnet",
         "FlowZip.Torrent",
     )?;
-    set(
-        &format!("{can}\\FileAssociations"),
-        ".torrent",
-        "FlowZip.Torrent",
-    )?;
+    let files = format!("{can}\\FileAssociations");
+    set(&files, ".torrent", "FlowZip.Torrent")?;
+    let archive = "Classes\\FlowZip.Archive";
+    set(archive, "", "Archive")?;
+    set(&format!("{archive}\\shell\\open\\command"), "", &command)?;
+    let icon = format!("{},0", program.display());
+    set(&format!("{archive}\\DefaultIcon"), "", &icon)?;
+    for ext in flowzip::unpack::TYPES {
+        set(&files, &format!(".{ext}"), "FlowZip.Archive")?;
+        set(
+            &format!("Classes\\.{ext}\\OpenWithProgids"),
+            "FlowZip.Archive",
+            "",
+        )?;
+    }
     set(
         "RegisteredApplications",
         "FlowZip",
@@ -422,7 +432,7 @@ pub fn register(data: &Path) -> io::Result<()> {
     let Some(program) = program() else {
         return Ok(());
     };
-    offer_for_torrents(&program).map_err(io::Error::other)?;
+    offer_to_open(&program).map_err(io::Error::other)?;
     for (family, name, browsers) in [
         (
             Family::Chromium,

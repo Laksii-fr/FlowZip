@@ -38,7 +38,15 @@ impl Run {
     fn start(&self, keep: bool) -> Unpacking {
         let marked = self.marked.clone();
         let mark = Box::new(move |p: &Path| marked.lock().unwrap().push(p.to_owned()));
-        Unpacking::start(self.archive.clone(), self.out(), keep, mark)
+        Unpacking::start(
+            self.archive.clone(),
+            self.out(),
+            How {
+                keep,
+                ..How::default()
+            },
+            mark,
+        )
     }
 
     fn go(&self, keep: bool) -> (End, Unpacking) {
@@ -262,4 +270,200 @@ fn a_stopped_7z_goes_on() {
     assert_eq!(got.len(), files.len());
     assert!(files.iter().all(|(n, d)| got[n] == *d));
     assert!(!run.archive.exists());
+}
+
+// ---- The user's own archives
+
+const FILES: [(&str, &[u8]); 3] = [
+    ("read me.txt", b"hello"),
+    ("photos/one.png", &[7; 70_000]),
+    ("photos/two.png", b"two"),
+];
+
+fn zip(password: Option<&str>) -> Vec<u8> {
+    use zip::write::SimpleFileOptions;
+    let mut w = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+    for (name, data) in FILES {
+        let mut options = SimpleFileOptions::default();
+        if let Some(p) = password {
+            options = options.with_aes_encryption(zip::AesMode::Aes256, p);
+        }
+        w.start_file(name, options).unwrap();
+        w.write_all(data).unwrap();
+    }
+    w.finish().unwrap().into_inner()
+}
+
+fn tar_gz() -> Vec<u8> {
+    let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let mut w = tar::Builder::new(gz);
+    for (name, data) in FILES {
+        let mut head = tar::Header::new_ustar();
+        head.set_size(data.len() as u64);
+        head.set_mode(0o644);
+        w.append_data(&mut head, name, data).unwrap();
+    }
+    w.into_inner().unwrap().finish().unwrap()
+}
+
+impl Run {
+    fn local(&self, password: Option<&str>, picked: Option<&[&str]>) -> End {
+        let marked = self.marked.clone();
+        let mark = Box::new(move |p: &Path| marked.lock().unwrap().push(p.to_owned()));
+        let how = How {
+            local: true,
+            password: password.map(Into::into),
+            picked: picked.map(|p| p.iter().map(|n| n.to_string()).collect()),
+            ..How::default()
+        };
+        wait(&Unpacking::start(
+            self.archive.clone(),
+            self.out(),
+            how,
+            mark,
+        ))
+    }
+
+    fn beside(&self) -> usize {
+        std::fs::read_dir(self.tmp.path()).unwrap().count()
+    }
+}
+
+#[test]
+fn the_users_own_archive_is_looked_into_and_only_read() {
+    let seven = seven(&FILES, None);
+    for (name, bytes) in [
+        ("a.zip", zip(None)),
+        ("a.7z", seven),
+        ("a.tar.gz", tar_gz()),
+    ] {
+        let run = Run::new(name, &bytes);
+        // As on a disc.
+        let mut mode = std::fs::metadata(&run.archive).unwrap().permissions();
+        mode.set_readonly(true);
+        std::fs::set_permissions(&run.archive, mode.clone()).unwrap();
+        let listing = list(&run.archive, None).unwrap();
+        assert!(!listing.locked, "{name}");
+        let mut files = listing.files.unwrap();
+        files.sort();
+        let names: Vec<_> = files.iter().map(|f| (f.0.as_str(), f.1)).collect();
+        let want = [
+            ("photos/one.png", 70_000),
+            ("photos/two.png", 3),
+            ("read me.txt", 5),
+        ];
+        assert_eq!(names, want, "{name}");
+
+        // Some; then all, over what is there.
+        let end = run.local(None, Some(&["photos/two.png"]));
+        assert!(
+            matches!(&end, End::Done(l) if l.is_empty()),
+            "{name}: {end:?}"
+        );
+        assert_eq!(
+            run.files().into_keys().collect::<Vec<_>>(),
+            ["photos/two.png"]
+        );
+        assert!(matches!(run.local(None, None), End::Done(_)), "{name}");
+        let files = run.files();
+        assert_eq!(files.len(), 3, "{name}");
+        for (file, data) in FILES {
+            assert!(files[file] == data, "{name}: {file}");
+        }
+        assert!(
+            std::fs::read(&run.archive).unwrap() == bytes,
+            "{name} changed"
+        );
+        assert_eq!(run.beside(), 2, "{name}: notes were left");
+        #[allow(clippy::permissions_set_readonly_false)]
+        mode.set_readonly(false);
+        std::fs::set_permissions(&run.archive, mode).unwrap();
+    }
+}
+
+#[test]
+fn a_password_is_asked_for_and_checked() {
+    for (name, bytes) in [
+        ("a.zip", zip(Some("sesame"))),
+        ("a.7z", seven(&FILES, Some("sesame"))),
+    ] {
+        let run = Run::new(name, &bytes);
+        assert!(list(&run.archive, None).unwrap().locked, "{name}");
+        assert!(list(&run.archive, Some("wrong")).is_err(), "{name}");
+        let open = list(&run.archive, Some("sesame")).unwrap();
+        assert_eq!(
+            (open.locked, open.files.unwrap().len()),
+            (false, 3),
+            "{name}"
+        );
+        for password in [None, Some("wrong")] {
+            let end = run.local(password, None);
+            assert!(matches!(end, End::Failed(_)), "{name}: {end:?}");
+            assert!(run.files().is_empty(), "{name}");
+        }
+        assert!(matches!(run.local(Some("sesame"), None), End::Done(_)));
+        assert!(run.files()["photos/one.png"] == FILES[1].1, "{name}");
+    }
+}
+
+#[test]
+fn a_rar_is_looked_into_and_some_of_it_extracted() {
+    let run = Run::rar("rar5_multiple_files_solid");
+    let files = list(&run.archive, None).unwrap().files.unwrap();
+    assert_eq!(files.len(), 4);
+    let third = files[2].0.as_str();
+    assert!(matches!(run.local(None, Some(&[third])), End::Done(_)));
+    assert_eq!(run.files().into_keys().collect::<Vec<_>>(), [third]);
+    assert!(run.archive.exists());
+    if mdm_extract::find_7zip().is_none() {
+        let hidden = Run::rar("rar5_encrypted_filenames");
+        let why = list(&hidden.archive, None).unwrap_err().to_string();
+        assert!(why.contains("7-Zip"), "{why}");
+    }
+}
+
+#[test]
+fn volumes_start_with_the_first_one() {
+    let bytes = seven(&FILES, None);
+    let (a, b) = bytes.split_at(bytes.len() / 2);
+    let run = Run::new("a.7z.001", a);
+    std::fs::write(run.tmp.path().join("a.7z.002"), b).unwrap();
+    let second = run.tmp.path().join("a.7z.002");
+    assert_eq!(list(&second, None).unwrap().files.unwrap().len(), 3);
+    for (there, opened) in [
+        ("x.part01.rar", "X.part12.rar"),
+        ("y.rar", "y.r03"),
+        ("z.rar", "z.rar"),
+    ] {
+        let there = run.tmp.path().join(there);
+        std::fs::write(&there, "").unwrap();
+        let first = first_volume(&run.tmp.path().join(opened.replace('X', "x")));
+        assert_eq!(first, there, "{opened}");
+    }
+    for yes in [
+        "a.ZIP",
+        "a.tar.gz",
+        "a.part2.rar",
+        "a.r00",
+        "a.7z.002",
+        "a.z01",
+    ] {
+        assert!(is_archive(yes), "{yes}");
+    }
+    for no in ["zip", ".zip", "a.docx", "a.001", "a.txt", "a.rs"] {
+        assert!(!is_archive(no), "{no}");
+    }
+}
+
+#[test]
+fn what_isnt_an_archive_is_said_to_be_none() {
+    let run = Run::new("a.zip", b"not a zip at all");
+    assert!(list(&run.archive, None).is_err());
+    // One file, compressed by itself.
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    gz.write_all(b"one").unwrap();
+    let run = Run::new("notes.txt.gz", &gz.finish().unwrap());
+    assert!(list(&run.archive, None).unwrap().files.is_none());
+    assert!(matches!(run.local(None, None), End::Done(_)));
+    assert_eq!(run.files()["notes.txt"], b"one");
 }
