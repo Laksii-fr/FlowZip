@@ -1,6 +1,7 @@
 # FlowZip
 
-One app to download, extract and share: a download manager, an archive opener and a torrent client.
+One app to download, extract and install: a download manager, an archive opener, a torrent client
+and a place to get your other apps.
 It extracts ZIPs while they download. The archive itself is never saved, so a
 ZIP needs disk space for its files only, and they are ready the moment the download finishes.
 
@@ -9,6 +10,8 @@ ZIP needs disk space for its files only, and they are ready the moment the downl
   meanwhile; otherwise these need room for the archive and its files until they are done.
 - **Torrents:** magnet links and .torrent files, all of one or only some files. Everyone sharing a
   torrent can see your IP address, unless you set a SOCKS5 proxy.
+- **Installs your apps:** choose as many as you like and press Install all. winget (Windows), Homebrew
+  (macOS) or Flatpak (Linux) gets them from their official sources and checks them.
 - **Opens archives** you have already, by double-click: ZIP, RAR, 7z, tar and more, with passwords for
   ZIP and 7z. It doesn't make archives yet.
 - **From your browser:** [an extension](extension/README.md) for Chrome, Edge, Firefox, Safari and more.

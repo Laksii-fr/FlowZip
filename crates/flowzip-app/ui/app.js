@@ -1,5 +1,6 @@
 // FlowZip's window. What there is to show comes from the Rust side as a whole ("view"); what is
 // done here is asked of it (`call`), which answers with a new view.
+import { appsPage } from "./apps.js";
 import { folderOf, icon, settingsPage } from "./settings.js";
 
 const { core, event } = window.__TAURI__;
@@ -319,7 +320,6 @@ function change(to) {
   render();
 }
 
-$("search").onfocus = () => $("settings").hidden || showSettings(false);
 $("search").oninput = (e) => change({ search: e.target.value });
 $("sort").onchange = (e) => change({ sort: e.target.value });
 $("fold").onclick = () => change({ folded: !shown.folded });
@@ -550,13 +550,17 @@ $("add-form").onsubmit = async (e) => {
 // ---- Settings
 
 const page = settingsPage({ root: $("settings-page"), nav: $("sections"), get: () => view.settings, call, short });
-function showSettings(on) {
-  $("settings").hidden = !on;
-  $("home").hidden = on;
-  $("open-settings").setAttribute("aria-pressed", on);
-  if (on) page.open();
-  else render();
+const hub = appsPage({ $, call, bytes, count });
+/** One of the three pages: "home", "settings" or "apps". */
+function show(which) {
+  for (const id of ["home", "settings", "apps"]) $(id).hidden = id !== which;
+  for (const id of ["settings", "apps"]) $(`open-${id}`).setAttribute("aria-pressed", id === which);
+  ({ home: render, settings: page.open, apps: hub.open })[which]();
 }
+const showSettings = (on) => show(on ? "settings" : "home");
+$("open-apps").onclick = () => show($("apps").hidden ? "apps" : "home");
+$("close-apps").onclick = () => show("home");
+event.listen("apps", hub.refresh);
 $("open-settings").onclick = () => showSettings($("settings").hidden);
 $("close-settings").onclick = () => showSettings(false);
 
@@ -569,10 +573,10 @@ for (const d of document.querySelectorAll("dialog")) {
 }
 const busy = (e) => document.querySelector("dialog[open]") || e.target.closest?.("input, select, textarea");
 addEventListener("keydown", (e) => {
-  if (e.key === "/" && !busy(e)) { e.preventDefault(); showSettings(false); $("search").select(); }
+  if (e.key === "/" && !busy(e)) { e.preventDefault(); if ($("apps").hidden) showSettings(false); $($("apps").hidden ? "search" : "apps-search").select(); }
   if ((e.metaKey || e.ctrlKey) && e.key === ",") { e.preventDefault(); showSettings(true); }
-  if ((e.metaKey || e.ctrlKey) && e.key === "b" && $("settings").hidden) { e.preventDefault(); $("fold").click(); }
-  if (e.key === "Escape" && !$("settings").hidden && !busy(e)) showSettings(false);
+  if ((e.metaKey || e.ctrlKey) && e.key === "b" && !$("home").hidden) { e.preventDefault(); $("fold").click(); }
+  if (e.key === "Escape" && $("home").hidden && !busy(e)) showSettings(false);
   if ((e.metaKey || e.ctrlKey) && e.key === "n" && !document.querySelector("dialog[open]")) { e.preventDefault(); openAdd(); }
 });
 addEventListener("paste", (e) => {

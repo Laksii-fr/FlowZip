@@ -4,6 +4,8 @@
 
 - A new, compact window: a small row for each download with the unfinished ones first, a box to paste
   links into that is always there, and a smaller form to add one. The types of downloads are in a sidebar that folds.
+- Apps: 35 well-known programs to install, update and remove, one or many at once. winget does it on
+  Windows, Homebrew on macOS and Flatpak on Linux, from each maker's own installer where there is one.
 - Opens archives on your computer, as WinRAR and 7-Zip do: ZIP, RAR, 7z, tar, gz, xz, bz2 and zst,
   also in several parts. Double-click one, or drop it on the window; see what is inside, and
   extract all of it or some files. The archive itself is never changed.

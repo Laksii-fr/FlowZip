@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod browser;
+mod hub;
 mod manager;
 mod mark;
 mod settings;
@@ -15,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use browser::{Ask, Inbox};
+use hub::{Act, Hub};
 use manager::{Look, Manager, Order, Tick};
 use serde_json::json;
 use settings::Settings;
@@ -152,6 +154,60 @@ fn open(manager: Shared, id: u64, reveal: bool) -> Said<()> {
     }
 }
 
+type Apps<'a> = State<'a, Arc<Hub>>;
+
+#[tauri::command]
+fn apps(hub: Apps) -> hub::View {
+    hub.view()
+}
+
+/// Ask anew what is installed and what is new.
+#[tauri::command]
+async fn apps_look(hub: Apps<'_>) -> Said<()> {
+    let hub = hub.inner().clone();
+    let look = tauri::async_runtime::spawn_blocking(move || hub.look());
+    look.await.map_err(said)?.map_err(said)
+}
+
+/// Find out what the list doesn't say of an app: its installer's size, for one.
+#[tauri::command]
+async fn app_more(hub: Apps<'_>, manager: Shared<'_>, id: String) -> Said<()> {
+    let (asked, of) = (hub.inner().clone(), id.clone());
+    let source = tauri::async_runtime::spawn_blocking(move || asked.source(&of));
+    if let Some(url) = source.await.map_err(said)?
+        && let Some(size) = manager.size_of(&url).await
+    {
+        hub.set_size(&id, size);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn apps_run(hub: Apps, act: Act, ids: Vec<String>) {
+    hub.run(act, &ids);
+}
+
+#[tauri::command]
+fn apps_stop(hub: Apps) {
+    hub.stop();
+}
+
+/// Open the page of an app's maker, or that of the package manager there isn't.
+#[tauri::command]
+fn app_page(hub: Apps, id: String) -> Said<()> {
+    let tool = match () {
+        () if cfg!(windows) => "https://apps.microsoft.com/detail/9nblggh4nns1",
+        () if cfg!(target_os = "macos") => "https://brew.sh",
+        () => "https://flathub.org/setup",
+    };
+    let page = match id.as_str() {
+        "" => Some(tool),
+        id => hub.page(id),
+    };
+    let page = page.ok_or("It isn't in the list.")?;
+    tauri_plugin_opener::open_url(page, None::<&str>).map_err(said)
+}
+
 /// How to get the browser's extension.
 #[tauri::command]
 fn extension_page() -> Said<()> {
@@ -279,6 +335,10 @@ fn main() {
             }
             app.manage(manager.clone());
             app.manage(Ready::default());
+            let told = app.handle().clone();
+            app.manage(Arc::new(Hub::new(move || {
+                let _ = told.emit("apps", ());
+            })));
             let here = std::env::current_dir().unwrap_or_default();
             opened(app.handle(), std::env::args().skip(1), &here);
             let open = MenuItem::with_id(app, "open", "Open FlowZip", true, None::<&str>)?;
@@ -343,7 +403,13 @@ fn main() {
             open,
             choose_folder,
             choose_file,
-            default_apps
+            default_apps,
+            apps,
+            apps_look,
+            app_more,
+            apps_run,
+            apps_stop,
+            app_page
         ])
         .build(tauri::generate_context!())
         .expect("FlowZip can't start");
