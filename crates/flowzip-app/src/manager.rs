@@ -271,6 +271,8 @@ pub struct Tick {
     pub running: bool,
     /// The downloads that ended for good: their names, and whether they went well.
     pub ended: Vec<(String, bool)>,
+    /// The same of the user's own archives, which were only extracted.
+    pub extracted: Vec<(String, bool)>,
     /// The last one that was running or waiting did.
     pub all_done: bool,
     /// Something runs, or will by itself.
@@ -568,8 +570,15 @@ impl Manager {
         }
         let left = inner.items.iter().any(|i| inner.is_left(i));
         let then = inner.countdown(left);
-        let ended = ended.into_iter().flatten();
-        let ended: Vec<_> = ended.map(|(_, name, well)| (name, well)).collect();
+        let own = |id: u64| {
+            let is = |i: &Item| i.id == id && i.local && i.kind == Kind::Extract;
+            inner.items.iter().any(is)
+        };
+        let (mut extracted, mut theirs) = (Vec::new(), Vec::new());
+        for (id, name, well) in ended.into_iter().flatten() {
+            let to = if own(id) { &mut extracted } else { &mut theirs };
+            to.push((name, well));
+        }
         Tick {
             busy: left || inner.after != Then::Nothing || then != Then::Nothing,
             asks: inner.power.is_some(),
@@ -577,8 +586,9 @@ impl Manager {
             then,
             changed: structural || shown || inner.power.is_some(),
             running: running > 0,
-            all_done: !ended.is_empty() && !left,
-            ended,
+            all_done: !(theirs.is_empty() && extracted.is_empty()) && !left,
+            ended: theirs,
+            extracted,
         }
     }
 
@@ -1170,11 +1180,11 @@ impl Manager {
     }
 
     /// Extract the user's own archive at `path` without a question, its files beside it or in a
-    /// folder. False: it needs a password.
-    pub async fn extract(&self, path: &Path, here: bool) -> anyhow::Result<bool> {
+    /// folder. None: it needs a password.
+    pub async fn extract(&self, path: &Path, here: bool) -> anyhow::Result<Option<u64>> {
         let look = self.look_at_archive(path, None).await?;
         if look.locked {
-            return Ok(false);
+            return Ok(None);
         }
         let order = Order {
             kind: Kind::Extract,
@@ -1182,7 +1192,7 @@ impl Manager {
             here,
             ..self.usual(&look)
         };
-        self.add(order).map(|_| true)
+        self.add(order).map(Some)
     }
 
     /// What `paths` come to.

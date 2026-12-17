@@ -12,6 +12,9 @@ use std::time::{Duration, Instant, SystemTime};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+#[cfg(windows)]
+use crate::filetypes::{ARCHIVE_ICON, FILE_TYPES};
+
 /// What browsers know this program by.
 const HOST: &str = "io.github.laksii_fr.flowzip";
 /// The app's own identifier (tauri.conf.json), which its data folder is named after.
@@ -494,24 +497,47 @@ fn offer_to_open(program: &Path) -> windows_registry::Result<()> {
     )?;
     let files = format!("{can}\\FileAssociations");
     set(&files, ".torrent", "FlowZip.Torrent")?;
-    let archive = "Classes\\FlowZip.Archive";
-    set(archive, "", "Archive")?;
-    set(&format!("{archive}\\shell\\open\\command"), "", &command)?;
-    let icon = format!("{},0", program.display());
-    set(&format!("{archive}\\DefaultIcon"), "", &icon)?;
-    for ext in flowzip::unpack::TYPES {
-        set(&files, &format!(".{ext}"), "FlowZip.Archive")?;
-        set(
-            &format!("Classes\\.{ext}\\OpenWithProgids"),
-            "FlowZip.Archive",
-            "",
-        )?;
+    // Each type with an icon of its own. Who chose FlowZip for archives before that has chosen the
+    // first of these, which stays for them.
+    let any = ("Archive", "Archive", ARCHIVE_ICON, &[][..]);
+    let mut new = false;
+    for (name, words, number, types) in [any].into_iter().chain(FILE_TYPES) {
+        let id = format!("FlowZip.{name}");
+        let key = format!("Classes\\{id}");
+        set(&key, "", words)?;
+        set(&format!("{key}\\shell\\open\\command"), "", &command)?;
+        let icon = format!("{},-{number}", program.display());
+        let at = format!("{key}\\DefaultIcon");
+        let there = windows_registry::CURRENT_USER.open(format!("Software\\{at}"));
+        new |= there.and_then(|k| k.get_string("")).ok().as_ref() != Some(&icon);
+        set(&at, "", &icon)?;
+        for ext in types {
+            set(&files, &format!(".{ext}"), &id)?;
+            let with = format!("Software\\Classes\\.{ext}\\OpenWithProgids");
+            let with = windows_registry::CURRENT_USER.create(with)?;
+            with.set_string(&id, "")?;
+            // FlowZip isn't listed twice.
+            let _ = with.remove_value("FlowZip.Archive");
+        }
+    }
+    if new {
+        icons_changed();
     }
     set(
         "RegisteredApplications",
         "FlowZip",
         &format!("Software\\{can}"),
     )
+}
+
+/// Have File Explorer look at the icons again, which it keeps.
+#[cfg(windows)]
+#[allow(unsafe_code)] // One call.
+fn icons_changed() {
+    use windows_sys::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
+    let none = std::ptr::null;
+    // SAFETY: of these it reads no pointers.
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, none(), none()) }
 }
 
 /// As above: on Windows the manifests are in `data`, and the registry says so. Brave, Opera,
@@ -625,6 +651,25 @@ mod tests {
         let file = inbox.leave("x.ask", &ask("https://a.test/")).unwrap();
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
         assert_eq!((mode(&file), mode(&inbox.0)), (0o600, 0o700));
+    }
+
+    #[test]
+    fn each_type_of_archive_has_an_icon_and_the_uninstallers_know_it() {
+        use crate::filetypes::FILE_TYPES;
+        let mut types: Vec<_> = FILE_TYPES.iter().flat_map(|t| t.3).copied().collect();
+        let mut all = flowzip::unpack::TYPES.to_vec();
+        types.sort_unstable();
+        all.sort_unstable();
+        assert_eq!(types, all);
+        for name in FILE_TYPES.iter().map(|t| t.0).chain(["Archive"]) {
+            let key = format!("\"Software\\Classes\\FlowZip.{name}\"");
+            for list in [
+                include_str!("../windows/hooks.nsh"),
+                include_str!("../windows/menu.wxs"),
+            ] {
+                assert!(list.contains(&key), "{key}");
+            }
+        }
     }
 
     #[test]

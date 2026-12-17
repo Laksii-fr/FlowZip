@@ -790,7 +790,7 @@ async fn files_extracted_here_replace_nothing() {
         w.push_archive_entry(entry, Some(name.as_bytes())).unwrap();
     }
     w.finish().unwrap();
-    assert!(m.extract(&archive, true).await.unwrap());
+    assert!(m.extract(&archive, true).await.unwrap().is_some());
     let now = until(&m, |i| i[0]["status"] == "done").await;
     assert_eq!(now[0]["own"], false);
     assert_eq!(now[0]["path"], dir.to_str().unwrap());
@@ -810,7 +810,7 @@ async fn files_extracted_here_replace_nothing() {
     m.remove(1, true).await.unwrap();
     assert!(archive.exists() && dir.join("a.txt").exists());
     // Into a folder.
-    assert!(m.extract(&archive, false).await.unwrap());
+    assert!(m.extract(&archive, false).await.unwrap().is_some());
     until(&m, |i| i[0]["status"] == "done").await;
     assert!(dir.join("Trip (1)/Trip/c.txt").exists());
     assert!(m.extract(&dir.join("a.txt"), true).await.is_err());

@@ -450,4 +450,13 @@ input[type=checkbox]:disabled { opacity: .4; }
 #facts div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; }
 #facts dt { color: var(--text-3); }
 #facts dd { margin: 0; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.where-to.alone { grid-template-columns: minmax(0, 1fr); }
+#x-inside { display: grid; gap: 5px; }
+#x-files { max-height: 158px; }
+#x-files button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px; padding: 2px 8px; border: 0; background: none; font-size: 12.5px; text-align: left; }
+#x-files button:hover:enabled { background: var(--raised); }
+#x-files .icon { width: 13px; height: 13px; color: var(--text-3); }
+#x-files button:disabled .icon { visibility: hidden; }
+#x-files .opening { color: var(--blue); }
+#problem { white-space: pre-line; }
 #power-left { height: 6px; background: linear-gradient(90deg, var(--green) var(--left, 100%), var(--line-soft) 0); }

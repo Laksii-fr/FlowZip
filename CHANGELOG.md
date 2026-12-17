@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+- An archive you open from its folder has a small window of its own, not all of FlowZip: see what is in it,
+  open one file without the rest, type its password, and extract it into a new folder or without one.
+  Choose files, in its corner, goes on in FlowZip's window.
+- Extracting from the right-click menu shows how it goes in such a window too, one for all the archives you
+  selected. It closes by itself once all is well.
+- Windows: archives that open with FlowZip have icons that say what they are, ZIP, RAR, 7z and the others,
+  each in its colour, instead of FlowZip's own.
+
 ## 0.8.0
 
 - FlowZip has a title bar of its own on Windows, with its two places in it: Downloads, and Install apps.

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """FlowZip's window in a browser, with made-up downloads instead of the Rust side, to work on how
 it looks: python3 crates/flowzip-app/tests/preview.py, then http://localhost:8123 (?empty for a
-list with nothing in it). The small windows: /download.html, with ?, and an address or "power"."""
+list with nothing in it). The small windows: /download.html, with ?, and an address, "power" or "archive"
+(?archive=secret for one with a password, which is anything but "wrong")."""
 import http.server, os
 
 MOCK = """<script>
@@ -71,7 +72,7 @@ const calls = { "plugin:window|is_maximized": () => !!window.full, "plugin:windo
   queue_run: ({ id, on }) => { view.queues.find((q) => q.id == id).running = on; listen({ payload: view }); },
   queue_remove: ({ id }) => { view.queues = view.queues.filter((q) => q.id != id); for (const i of view.items) if (i.queue == id) i.queue = null; listen({ payload: view }); },
   assign: ({ id, queue }) => { view.items.find((i) => i.id == id).queue = queue; listen({ payload: view }); }, set_then: ({ id, then }) => { view.items.find((i) => i.id == id).then = then; listen({ payload: view }); },
-  given: async () => location.search == "?power" ? (view.power = ["shutdown", 42], "power") : location.search.startsWith("?url=") ? { url: decodeURIComponent(location.search.slice(5)) } : { look: { ...(await calls.look({ url: decodeURIComponent(location.search.slice(1)) || "https://files.example.org/photos/summer-2026.zip" })), offer: 1 } },
+  given: async () => location.search.startsWith("?archive") ? { archive: { path: `/Users/me/Desktop/${location.search.slice(9) || "Holiday Photos"}.zip`, here: false } } : location.search == "?power" ? (view.power = ["shutdown", 42], "power") : location.search.startsWith("?url=") ? { url: decodeURIComponent(location.search.slice(5)) } : { look: { ...(await calls.look({ url: decodeURIComponent(location.search.slice(1)) || "https://files.example.org/photos/summer-2026.zip" })), offer: 1 } },
   fit: ({ height }) => { window.height = height; }, close_small: () => { window.gone = true; }, to_main: () => { window.gone = "main"; }, power: ({ go }) => { window.powered = go; },
   pause: ({ id }) => { const i = view.items.find((i) => i.id == id); i.status = "paused"; i.speed = 0; listen({ payload: view }); },
   resume: ({ id }) => { view.items.find((i) => i.id == id).status = "active"; listen({ payload: view }); },
