@@ -42,7 +42,8 @@ async function work() { let a; while ((a = APPS.find((a) => a.task?.stage == "wa
 let looked = false;
 const news = { version: "0.6.0", stage: "idle", new: null, notes: null, got: 0, why: null }, say = async (v, ms) => { Object.assign(news, { why: null }, v); heard.update({ payload: { ...news } }); await wait(ms); };
 const tools = { ready: false, getting: null, problem: null };
-const calls = { apps: () => ({ tool: location.search == "?notool" ? null : "brew", looked, apps: APPS }), apps_look: async () => { await wait(300); looked = true; }, app_page: () => null,
+const calls = { "plugin:window|is_maximized": () => !!window.full, "plugin:window|toggle_maximize": () => { window.full = !window.full; dispatchEvent(new Event("resize")); }, "plugin:window|minimize": () => null, "plugin:window|close": () => { window.gone = true; },
+  apps: () => ({ tool: location.search == "?notool" ? null : "brew", looked, apps: APPS }), apps_look: async () => { await wait(300); looked = true; }, app_page: () => null,
   app_more: async ({ id }) => { const a = APPS.find((a) => a.id == id); await wait(50); a.facts.size = (60 + a.name.length * 17) * MB; heard.apps(); },
   apps_run: ({ act, ids }) => { for (const a of APPS) if (ids.includes(a.id)) a.task = { id: a.id, act, stage: "waiting", why: null }; heard.apps(); work(); }, apps_stop: () => { for (const a of APPS) if (a.task?.stage == "waiting") a.task = null; heard.apps(); },
   extension_page: () => null, place_extension: () => "/Users/me/Library/Application Support/io.github.laksii-fr.flowzip/Browser extension", open_browser: ({ id }) => { setTimeout(() => (window.seen = { ...window.seen, [id]: Date.now() / 1000 | 0 }), 1500); }, show_extension: () => null,

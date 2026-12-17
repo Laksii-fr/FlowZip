@@ -8,6 +8,10 @@
 <script type="module" src="download.js"></script>
 </head>
 <body class="small">
+<header class="titlebar" id="frame" data-tauri-drag-region="deep" hidden>
+  <svg class="mark" viewBox="3 3 10 10" aria-hidden="true"><path class="arrow" d="M7 3h2v1H7zM7 5h2v3h2v1h-1v1H9v1H7v-1H6V9H5V8h2z"/><path class="tray" d="M3 9h1v3h8V9h1v4H3z"/></svg>
+  <b class="name">FlowZip</b>
+</header>
 <form id="ask" hidden>
   <header class="what-it-is">
     <span class="type" id="type" aria-hidden="true"></span>

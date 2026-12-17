@@ -68,7 +68,7 @@ close, or your computer can sleep, restart or shut down.
 
 ## 🖥️ New PC? Tick, tick, tick, done
 
-Choose your apps and press **Install all**. They come from their official sources through winget on
+Open **Install apps**, tick the ones you want and press **Install**. They come from their official sources through winget on
 Windows, Homebrew on a Mac and Flatpak on Linux.
 
 <img src=".github/media/apps.png" alt="The Apps page with four apps chosen and a button to install them all." width="100%">

@@ -41,6 +41,7 @@ export function appsPage({ $, call, bytes, count }) {
   async function refresh() {
     view = (await call("apps")) ?? view;
     for (const id of picked) if (!view.apps.some((a) => a.id === id && installable(a))) picked.delete(id);
+    badge();
     if (!$("apps").hidden) draw();
   }
 
@@ -56,29 +57,33 @@ export function appsPage({ $, call, bytes, count }) {
   const button = (text, onclick, className = "button") => make("button", { type: "button", className, textContent: text, onclick });
   const run = (act, ids) => { asking = null; call("apps_run", { act, ids }); };
 
-  function row(a) {
-    const { facts, task } = a;
-    const box = make("input", { type: "checkbox", checked: picked.has(a.id), disabled: !installable(a), "aria-label": `Choose ${a.name}`, onchange: (e) => { picked[e.target.checked ? "add" : "delete"](a.id); draw(); } });
+  /** One app. What can be installed is ticked by a press anywhere on it. */
+  function card(a) {
+    const { facts, task } = a, free = installable(a);
+    const failed = task?.stage === "failed" && task.why;
+    const version = facts.update ? `${facts.has ?? "Installed"} to ${facts.version}` : facts.has ?? facts.version;
+    const about = [version, facts.size && bytes(facts.size)].filter(Boolean).join("  ·  ");
+    const tick = free ? make("input", { type: "checkbox", checked: picked.has(a.id), "aria-label": `Choose ${a.name}`, onchange: (e) => { picked[e.target.checked ? "add" : "delete"](a.id); draw(); } }) : null;
     // The same picture each time, so that it doesn't blink.
     if (!logos.has(a.id)) logos.set(a.id, make("img", { className: "logo", src: `logos/${a.logo}`, alt: "", draggable: false }));
-    const tile = logos.get(a.id);
-    const version = facts.update ? `${facts.has ?? "Installed"} to ${facts.version}` : facts.has ?? facts.version;
-    const about = [a.by, version, facts.arch, facts.size && bytes(facts.size)].filter(Boolean).join("  ·  ");
-    const failed = task?.stage === "failed" && task.why;
-    const what = make("div", { className: "what" },
-      make("h3", {}, a.name, make("small", { textContent: a.about })),
-      make("p", { className: failed ? "numbers problem" : "numbers", textContent: failed ? `${task.why}.`.replace(/\.\.$/, ".") : about, title: failed || (facts.url ? `${facts.url}${facts.checked ? "\nChecked against its published checksum" : ""}` : "") }));
     const acts = make("div", { className: "do" });
     if (running(a)) acts.append(make("span", { className: "busy", textContent: task.stage === "waiting" ? "Waiting" : DOING[task.act] }));
     else if (asking === a.id) acts.append(button("Uninstall", () => run("uninstall", [a.id]), "button red"), button("Cancel", () => { asking = null; draw(); }));
     else if (facts.installed) {
       if (facts.update) acts.append(button("Update", () => run("update", [a.id]), "button blue"));
-      else acts.append(make("span", { className: "has", textContent: "Installed", title: facts.apart ? "Not installed by FlowZip: it updates itself" : "" }));
+      else acts.append(make("span", { className: "has", title: facts.apart ? "Not installed by FlowZip: it updates itself" : "" }, icon("check"), "Installed"));
       if (!facts.apart) acts.append(make("button", { type: "button", className: "act", title: "Uninstall", "aria-label": `Uninstall ${a.name}`, onclick: () => { asking = a.id; draw(); } }, icon("trash-2")));
-    } else if (facts.offered) acts.append(button(failed ? "Try again" : "Install", () => run("install", [a.id])));
-    else if (view.looked) acts.append(button("Get it from its page", () => call("app_page", { id: a.id }), "link"));
-    const li = make("li", { className: "item app" }, make("label", { className: "pick" }, box), tile, what, acts);
-    return li;
+    } else if (failed && facts.offered) acts.append(button("Try again", () => run("install", [a.id])));
+    else if (!facts.offered && view.looked) acts.append(button("Get it from its page", () => call("app_page", { id: a.id }), "link"));
+    const el = make(free ? "label" : "div", { className: "app", title: failed || (facts.url ? `${facts.url}${facts.checked ? "\nChecked against its published checksum" : ""}` : "") },
+      logos.get(a.id),
+      make("div", { className: "what" }, make("h3", { textContent: a.name }), make("p", { textContent: a.about, title: `${a.about}, by ${a.by}` })),
+      tick,
+      make("div", { className: "foot" }, make("p", { className: failed ? "numbers problem" : "numbers", textContent: failed ? `${task.why}.`.replace(/\.\.$/, ".") : about }), acts.childElementCount ? acts : null));
+    el.classList.toggle("chosen", picked.has(a.id));
+    el.classList.toggle("working", !!running(a));
+    el.dataset.id = a.id;
+    return make("li", {}, el);
   }
 
   function note() {
@@ -113,8 +118,8 @@ export function appsPage({ $, call, bytes, count }) {
       if (!its.length) return [];
       const i = icon(sign);
       i.style.color = `var(--${colour})`;
-      const rows = its.map((a) => { const li = row(a); li.dataset.id = a.id; return li; });
-      return category === "all" ? [make("li", { className: "group" }, make("h2", {}, i, name)), ...rows] : rows;
+      const grid = make("ul", { className: "cards" }, ...its.map(card));
+      return category === "all" ? [make("h2", {}, i, name), grid] : [grid];
     }));
     $("apps-none").hidden = shown.length > 0;
     $("apps-none").textContent = !view.looked || looking ? "Looking at what is installed…" : tab === "updates" ? "Everything is up to date." : tab === "installed" && !search ? "None of these apps is installed." : "No apps match.";
@@ -122,23 +127,35 @@ export function appsPage({ $, call, bytes, count }) {
     $("apps-again").textContent = looking ? "Checking…" : "Check again";
     foot();
     $("apps-list").scrollTop = top;
-    if (focus) document.querySelector(`.app[data-id="${focus}"] :is(input:enabled, button)`)?.focus();
+    if (focus) document.querySelector(`.app[data-id="${focus}"] :is(input, button)`)?.focus({ preventScroll: true });
     if (view.looked) more(shown);
   }
 
+  /** The bottom: what is chosen, and the one button that installs it all. */
   function foot() {
-    const tasks = view.apps.filter((a) => a.task), now = tasks.find((a) => a.task.stage === "running"), waits = tasks.filter((a) => a.task.stage === "waiting").length;
+    const tasks = view.apps.filter(running), now = tasks.find((a) => a.task.stage === "running"), waits = tasks.length - (now ? 1 : 0);
     const ups = view.apps.filter((a) => a.facts.update && !running(a)), some = view.apps.filter((a) => picked.has(a.id));
-    const size = some.reduce((n, a) => n + (a.facts.size ?? 0), 0);
-    const text = $("apps-said"), acts = [];
-    if (now) {
-      text.textContent = `${DOING[now.task.act]} ${now.name}${waits ? `, ${waits} more to go` : ""}`;
-      if (waits) acts.push(button("Stop after this one", () => call("apps_stop")));
-    } else if (some.length) text.textContent = `${count(some.length, "app")} chosen${size ? `, ${bytes(size)}${some.every((a) => a.facts.size) ? "" : " or more"}` : ""}. Installing accepts each app's licence.`;
-    else text.textContent = view.tool ? `${view.tool === "flatpak" ? "From Flathub, by Flatpak" : `From each maker, by ${TOOLS[view.tool]}`}. Installing accepts the app's licence.` : "";
-    if (some.length) acts.push(button("Clear", () => { picked.clear(); draw(); }), button(some.length > 1 ? `Install all ${some.length}` : "Install", () => { run("install", [...picked]); picked.clear(); }, "button blue"));
-    else if (ups.length > 1) acts.push(button(`Update all ${ups.length}`, () => run("update", ups.map((a) => a.id)), "button blue"));
+    const size = some.reduce((n, a) => n + (a.facts.size ?? 0), 0), acts = [];
+    const known = size ? `, ${bytes(size)}${some.every((a) => a.facts.size) ? "" : " or more"}` : "";
+    const doing = now ? `${DOING[now.task.act]} ${now.name}${waits ? `, ${waits} more to go` : ""}` : "";
+    $("apps-said").textContent = some.length ? `${count(some.length, "app")} chosen${known}` : doing || "No apps chosen yet";
+    const source = view.tool === "flatpak" ? "From Flathub, by Flatpak" : view.tool ? `From each maker, by ${TOOLS[view.tool]}` : "";
+    $("apps-terms").textContent = some.length && doing ? doing : source && `${source}. Installing accepts each app's licence.`;
+    const faces = some.length ? some : tasks;
+    $("apps-chosen").replaceChildren(...faces.slice(0, 5).map((a) => make("img", { src: `logos/${a.logo}`, alt: "", title: a.name })), faces.length > 5 ? make("span", { className: "mono", textContent: `+${faces.length - 5}` }) : "");
+    if (now && waits && !some.length) acts.push(button("Stop after this one", () => call("apps_stop")));
+    if (some.length) acts.push(button("Clear", () => { picked.clear(); draw(); }));
+    else if (ups.length > 1 && !now) acts.push(button(`Update all ${ups.length}`, () => run("update", ups.map((a) => a.id))));
+    if (some.length || !now) acts.push(make("button", { type: "button", className: "button blue", disabled: !some.length, onclick: () => { run("install", [...picked]); picked.clear(); draw(); } }, icon("arrow-down-to-line"), some.length ? `Install ${count(some.length, "app")}` : "Install"));
     $("apps-do").replaceChildren(...acts);
+  }
+
+  /** Beside the page's name, wherever the user is: how many are still to be done. */
+  function badge() {
+    const n = view.apps.filter(running).length;
+    $("apps-busy").hidden = !n;
+    $("apps-busy").textContent = n;
+    $("apps-busy").title = `${count(n, "app")} to go`;
   }
 
   $("apps-search").oninput = draw;

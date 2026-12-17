@@ -572,6 +572,12 @@ async fn take_over(app: &AppHandle, manager: &Arc<Manager>, ask: Ask) -> serde_j
     }
 }
 
+/// Whether the system draws the title bar. On Windows FlowZip has its own (`ui/window.js`); on a Mac
+/// the system's buttons lie over it.
+pub fn framed() -> bool {
+    !cfg!(windows)
+}
+
 fn main() {
     if browser::called(&std::env::args().collect::<Vec<_>>()) {
         if let Err(e) = browser::serve() {
@@ -665,6 +671,7 @@ fn main() {
             let main = app.config().app.windows[0].clone();
             tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
                 .visible(!quiet)
+                .decorations(framed())
                 .build()?;
 
             let app = app.handle().clone();

@@ -1,5 +1,6 @@
 // Queues, and what is done once downloads are: the same choices in the main window and the small ones.
 import { icon, make } from "./settings.js";
+import { openDialog } from "./window.js";
 import { count } from "./words.js";
 
 /** `src/queues.rs`'s `Then`, in words; the last are for a queue as well. */
@@ -44,7 +45,7 @@ export function queuesPage({ $, call, get, shown, choose }) {
   let drawn = "";
   const dialog = $("queue");
   $("queue-modes").append(modes("new-queue", "one"));
-  $("new-queue").onclick = () => { $("queue-name").value = get().queues.length ? "" : "Main queue"; $("queue-error").hidden = true; dialog.showModal(); $("queue-name").select(); };
+  $("new-queue").onclick = () => { $("queue-name").value = get().queues.length ? "" : "Main queue"; $("queue-error").hidden = true; openDialog(dialog); $("queue-name").select(); };
   $("queue-form").onsubmit = async (e) => {
     e.preventDefault();
     try {

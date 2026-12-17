@@ -1,6 +1,7 @@
 // New versions of FlowZip itself: a button once there is one, what is new in it, and the row for it
 // in the settings. `src/updates.rs` does the work.
 import { make } from "./settings.js";
+import { openDialog } from "./window.js";
 
 /** A release's notes as plain lines: they are written in Markdown. */
 const lines = (notes) => (notes ?? "").split(/^- /m).map((l) => l.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[`*]/g, "").replace(/\s+/g, " ").trim()).filter(Boolean);
@@ -27,7 +28,7 @@ export function updates({ $, call, event, items, settings }) {
     for (const r of document.querySelectorAll(".row.version")) r.replaceWith(row());
   }
 
-  const show = () => { fill(); $("update").showModal(); };
+  const show = () => { fill(); openDialog($("update")); };
   const look = () => call("look_for_update", {}, true).catch(() => {});
 
   /** Which version this is, and the way to a newer one. */
