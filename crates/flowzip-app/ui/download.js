@@ -3,6 +3,7 @@
 import { drawMap } from "./map.js";
 import { modes, queueChoice, THENS } from "./queues.js";
 import { folderOf, icon, make } from "./settings.js";
+import { windowButtons } from "./window.js";
 import { bytes, from, left, short, speedIn } from "./words.js";
 
 const { core, event } = window.__TAURI__;
@@ -15,8 +16,8 @@ let look = null, folder = null, id = null, busy = false;
 /** Exactly as high as what is in it. */
 let height = 0;
 function fit() {
-  const shown = [...document.body.children].find((el) => !el.hidden);
-  const now = shown ? Math.ceil(shown.getBoundingClientRect().height) : 0;
+  const shown = ["ask", "watch", "power"].map($).find((el) => !el.hidden);
+  const now = shown ? Math.ceil(shown.getBoundingClientRect().bottom) : 0;
   if (now && now !== height) call("fit", { height: height = now });
 }
 
@@ -226,11 +227,9 @@ $("power-stop").onclick = () => call("power", { go: false });
 
 // ---- The window
 
-addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
-  if (!$("power").hidden) $("power-stop").click();
-  else call("close_small");
-});
+const leave = () => { if (!$("power").hidden) $("power-stop").click(); else call("close_small"); };
+$("frame").hidden = !windowButtons(core, $("frame"), { small: true, close: leave });
+addEventListener("keydown", (e) => { if (e.key === "Escape") leave(); });
 addEventListener("contextmenu", (e) => { if (!e.target.closest("input, .error")) e.preventDefault(); });
 // The fonts come later, and change how high it is.
 document.fonts.ready.then(fit);

@@ -98,6 +98,7 @@ pub fn open(app: &AppHandle, given: Given) -> tauri::Result<()> {
             .inner_size(WIDTH, 380.0)
             .resizable(false)
             .maximizable(false)
+            .decorations(crate::framed())
             .theme(Some(tauri::Theme::Dark))
             .background_color(Color(15, 15, 17, 255))
             .center()

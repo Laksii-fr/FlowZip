@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0
+
+- FlowZip has a title bar of its own on Windows, with its two places in it: Downloads, and Install apps.
+- Install apps, which was the Apps button, says what it is for. Tick apps anywhere on their card, and the
+  one button at the bottom installs them all. While it works, a number beside its name says how many are
+  left, also when you are back at your downloads.
+- With nothing in the list yet, FlowZip shows what it can do: open an archive, create a ZIP, install apps,
+  connect your browser.
+
 ## 0.7.0
 
 - A download from the browser opens in a small window of its own, not in all of FlowZip: choose its name,

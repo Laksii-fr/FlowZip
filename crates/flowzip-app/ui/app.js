@@ -5,6 +5,7 @@ import { drawMap } from "./map.js";
 import { folderOf, icon, settingsPage } from "./settings.js";
 import { inQueue, queueChoice, queueNote, queuesPage, THENS } from "./queues.js";
 import { updates } from "./updates.js";
+import { openDialog, windowButtons } from "./window.js";
 import { bytes, count, from, left, short, speedIn } from "./words.js";
 
 const { core, event } = window.__TAURI__;
@@ -380,7 +381,7 @@ function openAdd(url = "", look = null) {
   // A file of the user's own has no address to change.
   $("address").hidden = isPath(url);
   $("add-title").textContent = isPath(url) && !/\.torrent$/i.test(url) ? "Extract archive" : "New download";
-  $("add").showModal();
+  openDialog($("add"));
   if (isPath(url)) $("start").focus();
   else $("url").focus();
   if (look) found_is(look);
@@ -667,7 +668,7 @@ function openPack(paths = []) {
     $("pack-name").value = $("pack-password").value = "";
     $("pack-error").hidden = true;
     reveal(false);
-    $("pack").showModal();
+    openDialog($("pack"));
   }
   fillPack();
   if (paths.length) gather(paths);
@@ -784,7 +785,7 @@ async function extend(browser, then) {
   $("extend-show").onclick = () => call("show_extension");
   $("extend-done").onclick = () => $("extend").close();
   $("extend").onclose = then;
-  $("extend").showModal();
+  openDialog($("extend"));
   $("extend-open").focus();
   while ($("extend").open) {
     await new Promise((r) => setTimeout(r, 700));
@@ -809,12 +810,13 @@ const hub = appsPage({ $, call, bytes, count });
 /** One of the three pages: "home", "settings" or "apps". */
 function show(which) {
   for (const id of ["home", "settings", "apps"]) $(id).hidden = id !== which;
-  for (const id of ["settings", "apps"]) $(`open-${id}`).setAttribute("aria-pressed", id === which);
+  for (const id of ["home", "apps"]) id === which ? $(`open-${id}`).setAttribute("aria-current", "page") : $(`open-${id}`).removeAttribute("aria-current");
+  $("open-settings").setAttribute("aria-pressed", which === "settings");
   ({ home: render, settings: page.open, apps: hub.open })[which]();
 }
 const showSettings = (on) => show(on ? "settings" : "home");
-$("open-apps").onclick = () => show($("apps").hidden ? "apps" : "home");
-$("close-apps").onclick = () => show("home");
+$("open-home").onclick = () => show("home");
+$("open-apps").onclick = $("welcome-apps").onclick = () => show("apps");
 event.listen("apps", hub.refresh);
 $("welcome-extend").onclick = () => { showSettings(true); page.show("Browsers"); };
 $("open-settings").onclick = () => showSettings($("settings").hidden);
@@ -824,11 +826,11 @@ $("close-settings").onclick = () => showSettings(false);
 
 for (const d of document.querySelectorAll("dialog")) {
   d.querySelector("[data-close]").onclick = () => d.close();
-  // Pressed beside it.
-  d.onpointerdown = (e) => { if (e.target === d) d.close(); };
 }
 const busy = (e) => document.querySelector("dialog[open]") || e.target.closest?.("input, select, textarea");
 addEventListener("keydown", (e) => {
+  const open = document.querySelector("dialog[open]");
+  if (e.key === "Escape" && open) return open.close();
   if (e.key === "/" && !busy(e)) { e.preventDefault(); if ($("apps").hidden) showSettings(false); $($("apps").hidden ? "search" : "apps-search").select(); }
   if ((e.metaKey || e.ctrlKey) && e.key === ",") { e.preventDefault(); showSettings(true); }
   if ((e.metaKey || e.ctrlKey) && e.key === "b" && !$("home").hidden) { e.preventDefault(); $("fold").click(); }
@@ -841,6 +843,7 @@ addEventListener("paste", (e) => {
 });
 addEventListener("contextmenu", (e) => { if (!e.target.closest("input, .problem, .error")) e.preventDefault(); });
 if (navigator.userAgent.includes("Mac")) document.documentElement.classList.add("mac");
+windowButtons(core, document.querySelector(".titlebar"));
 
 event.listen("view", (e) => { view = e.payload; render(); });
 // From the browser's extension; and what the system had us open or was dropped here, each a magnet link or a path.
