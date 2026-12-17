@@ -661,9 +661,11 @@ fn main() {
             tray.build(app)?;
             let quiet = app.state::<Quiet>().is_on();
             show_tray(app.handle(), quiet || manager.settings().keep_running);
-            if !quiet {
-                show_window(app.handle());
-            }
+            // Not made by Tauri itself ("create": false), which can't know whether it is to be seen.
+            let main = app.config().app.windows[0].clone();
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
+                .visible(!quiet)
+                .build()?;
 
             let app = app.handle().clone();
             std::thread::spawn(move || {

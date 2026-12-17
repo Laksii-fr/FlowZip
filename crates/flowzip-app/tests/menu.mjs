@@ -86,6 +86,8 @@ try {
   ok("and it closes");
   server.close();
 } catch (e) {
+  // Said where everyone can read it: the log is only for those who are signed in.
+  if (process.env.GITHUB_ACTIONS) console.log(`::error::${`${e.stack}\n${JSON.stringify({ app: app.exitCode })}`.slice(0, 3000).replaceAll("%", "%25").replaceAll("\n", "%0A")}`);
   const ps = (script) => execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" });
   console.log(`the app: ${app.exitCode ?? "runs"}`);
   console.log(ps("Get-CimInstance Win32_Process -Filter \"Name = 'msedgewebview2.exe' OR Name = 'flowzip-app.exe'\" | % { $_.CommandLine.Substring(0, [Math]::Min(400, $_.CommandLine.Length)) }"));
