@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - A download from the browser opens in a small window of its own, not in all of FlowZip: choose its name,
   folder, queue and what happens when it is done, then watch it there. When the browser has to start
