@@ -6,9 +6,11 @@ import { Icon, Mark } from "./icons";
 import { GUIDES } from "./guides";
 import { Race } from "./Race";
 import { Quotes } from "./Quotes";
-import { latestRelease, REPO } from "./release";
+import { latestRelease, REPO, totalDownloads } from "./release";
 import { Foot } from "./Shell";
 import { Data, questions, SITE, software } from "./site";
+import { StarDoodle } from "./StarDoodle";
+import { Rolling } from "./Rolling";
 import { Swarm } from "./Swarm";
 import { presenting, testimonials } from "./testimonials";
 import { Write } from "./Write";
@@ -54,7 +56,7 @@ const QUESTIONS = [
 const size = (bytes?: number) => bytes && `${(bytes / 2 ** 20).toFixed(bytes < 10 * 2 ** 20 ? 1 : 0)} MB`;
 
 export default async function Page() {
-  const [{ version, files }, said] = await Promise.all([latestRelease(), testimonials()]);
+  const [{ version, files }, said, downloads] = await Promise.all([latestRelease(), testimonials(), totalDownloads()]);
   return (
     <>
       <header className="top">
@@ -82,6 +84,10 @@ export default async function Page() {
               <div className="actions">
                 <DownloadButton />
                 <a className="button large" href={REPO}>View on GitHub</a>
+              </div>
+              <div className="proof">
+                {!!downloads && <p><Rolling to={downloads} /> downloads so far</p>}
+                <StarDoodle />
               </div>
               <p className="facts">{version ? `Version ${version}. ` : ""}Free and open source, for Windows, Mac and Linux. <a href="#download">All downloads</a></p>
             </div>

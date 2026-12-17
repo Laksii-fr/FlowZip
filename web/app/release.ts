@@ -41,7 +41,29 @@ export async function latestRelease(): Promise<Release> {
   }
 }
 
-/** The same without the API, which only answers so often: the releases page leads to the latest
+/** How often FlowZip's files were downloaded, over every release. Not counted are the checksums and
+ * latest.json, which the app itself reads to look for updates. Null when GitHub doesn't say. */
+export async function totalDownloads(): Promise<number | null> {
+  try {
+    let total = 0;
+    for (let page = 1; ; page++) {
+      const answer = await fetch(`https://api.github.com/repos/Laksii-fr/FlowZip/releases?per_page=100&page=${page}`, {
+        headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+        next: { revalidate: FRESH },
+      });
+      if (!answer.ok) throw new Error(`GitHub answered ${answer.status}`);
+      const releases = (await answer.json()) as { assets: { name: string; download_count: number }[] }[];
+      for (const a of releases.flatMap((r) => r.assets))
+        if (a.name !== "latest.json" && a.name !== "SHA256SUMS.txt") total += a.download_count;
+      if (releases.length < 100) return total;
+    }
+  } catch (e) {
+    console.error("No number of downloads to show:", e);
+    return null;
+  }
+}
+
+/** The same as latestRelease without the API, which only answers so often: the releases page leads to the latest
  * version, and the files' names follow from it. Their sizes stay unknown. */
 async function releaseByName(): Promise<Release> {
   try {

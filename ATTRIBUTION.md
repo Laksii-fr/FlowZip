@@ -73,6 +73,13 @@ FlowZip is not made or endorsed by MDM's authors: please report its problems
 > (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 > THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+## On the website
+
+| What | By | Licence |
+|---|---|---|
+| [Caveat](https://github.com/googlefonts/caveat) | The Caveat Project Authors | SIL OFL 1.1, `web/app/fonts/LICENSE-caveat.txt` |
+| [Lenis](https://lenis.dev), for scrolling | darkroom.engineering | MIT |
+
 ## Torrents (mdm-torrent)
 
 Torrents run on [librqbit](https://github.com/ikatson/rqbit) by Igor Katson and its
