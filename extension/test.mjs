@@ -222,6 +222,8 @@ try {
   }
   console.log("all passed");
 } catch (e) {
+  // Said where everyone can read it: the log is only for those who are signed in.
+  if (process.env.GITHUB_ACTIONS) console.log(`::error::${`${e.stack}\n${JSON.stringify({ items: items(), inbox: readdirSync(join(data, "inbox")), app: app.exitCode })}`.slice(0, 3000).replaceAll("%", "%25").replaceAll("\n", "%0A")}`);
   const browserSays = await Promise.race([state(), wait(3000)]).catch(String);
   console.error(JSON.stringify({ browserSays, items: items(), inbox: readdirSync(join(data, "inbox")), downloads: readdirSync(browserDownloads), app: app.exitCode, browser: browser?.exitCode }, null, 1));
   throw e;
