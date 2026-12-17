@@ -8,7 +8,9 @@ mod manager;
 mod mark;
 mod menu;
 mod peek;
+mod queues;
 mod settings;
+mod small;
 #[cfg(test)]
 mod tests;
 mod torrents;
@@ -24,8 +26,10 @@ use browser::{Ask, Inbox, Request};
 use hub::{Act, Hub};
 use manager::{Gathered, Look, Manager, Order, PackOrder, Tick};
 use menu::{Click, Clicks};
+use queues::{Mode, Queue, Then};
 use serde_json::json;
 use settings::Settings;
+use small::{Given, Idle, Quiet, Small};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter as _, Manager as _, RunEvent, State, WindowEvent};
@@ -101,6 +105,42 @@ async fn remove(manager: Shared<'_>, id: u64, files: bool) -> Said<()> {
 }
 
 #[tauri::command]
+fn queue_add(manager: Shared, name: String, mode: Mode) -> Said<u64> {
+    manager.queue_add(&name, mode).map_err(said)
+}
+
+#[tauri::command]
+fn queue_set(manager: Shared, queue: Queue) -> Said<()> {
+    manager.queue_set(&queue).map_err(said)
+}
+
+#[tauri::command]
+fn queue_run(manager: Shared, id: u64, on: bool) -> Said<()> {
+    manager.queue_run(id, on).map_err(said)
+}
+
+#[tauri::command]
+fn queue_remove(manager: Shared, id: u64) {
+    manager.queue_remove(id);
+}
+
+#[tauri::command]
+fn assign(manager: Shared, id: u64, queue: Option<u64>) -> Said<()> {
+    manager.assign(id, queue).map_err(said)
+}
+
+#[tauri::command]
+fn set_then(manager: Shared, id: u64, then: Then) {
+    manager.set_then(id, then);
+}
+
+/// Turn the computer off at once, or not at all.
+#[tauri::command]
+fn power(manager: Shared, go: bool) {
+    manager.power(go);
+}
+
+#[tauri::command]
 fn set(app: AppHandle, manager: Shared, data: State<Data>, settings: Settings) -> Said<()> {
     let before = manager.settings();
     manager.set(settings).map_err(said)?;
@@ -123,7 +163,7 @@ fn set(app: AppHandle, manager: Shared, data: State<Data>, settings: Settings) -
         let _ = manager.set(before);
         return Err(format!("Windows' right-click menu can't be changed: {e}"));
     }
-    show_tray(&app, now.keep_running);
+    show_tray(&app, now.keep_running || app.state::<Quiet>().is_on());
     Ok(())
 }
 
@@ -146,6 +186,7 @@ fn show_tray(app: &AppHandle, on: bool) {
 }
 
 fn show_window(app: &AppHandle) {
+    small::set_quiet(app, false);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -170,6 +211,31 @@ fn tell(app: &AppHandle, tick: &Tick, settings: &Settings) {
     }
 }
 
+/// Do what was to be done once downloads were. Whether FlowZip is to close.
+fn then(app: &AppHandle, tick: &Tick) -> bool {
+    for (path, reveal) in &tick.open {
+        let done = match reveal {
+            true => tauri_plugin_opener::reveal_item_in_dir(path),
+            false => tauri_plugin_opener::open_path(path, None::<&str>),
+        };
+        if let Err(e) = done {
+            let _ = app.emit("said", format!("{}: {e}", path.display()));
+        }
+    }
+    match tick.then {
+        Then::Nothing | Then::Open | Then::Folder => false,
+        Then::Quit => true,
+        what => match queues::power(what) {
+            Ok(()) => what != Then::Sleep,
+            Err(e) => {
+                show_window(app);
+                let _ = app.emit("said", format!("The computer can't do that: {e}"));
+                false
+            }
+        },
+    }
+}
+
 /// Keeps the computer from going to sleep for as long as it is there.
 fn stay_awake() -> Option<keepawake::KeepAwake> {
     let mut awake = keepawake::Builder::default();
@@ -189,6 +255,38 @@ fn open(manager: Shared, id: u64, reveal: bool) -> Said<()> {
     } else {
         tauri_plugin_opener::open_path(path, None::<&str>).map_err(said)
     }
+}
+
+/// The most files [`ready`] answers with: the rest are found by their names.
+const READY_SHOWN: usize = 300;
+
+/// The finished files of a ZIP that is still being extracted: those with `search` in their names,
+/// and how many those are.
+#[tauri::command]
+async fn ready(manager: Shared<'_>, id: u64, search: String) -> Said<(Vec<(String, u64)>, usize)> {
+    let folder = manager.ready_in(id).ok_or("It is no longer in the list.")?;
+    let files = tauri::async_runtime::spawn_blocking(move || flowzip::ready(&folder)).await;
+    let mut files = files.map_err(said)?.map_err(said)?;
+    let search = search.to_lowercase();
+    files.retain(|(name, _)| name.to_lowercase().contains(&search));
+    let found = files.len();
+    files.truncate(READY_SHOWN);
+    Ok((files, found))
+}
+
+/// Open the finished file `name` ([`ready`]).
+#[tauri::command]
+fn open_ready(manager: Shared, id: u64, name: String) -> Said<()> {
+    let folder = manager.ready_in(id).ok_or("It is no longer in the list.")?;
+    let plain = |c| matches!(c, std::path::Component::Normal(_));
+    let path: PathBuf = folder
+        .components()
+        .chain(Path::new(&name).components())
+        .collect();
+    if !Path::new(&name).components().all(plain) || !path.is_file() {
+        return Err(format!("{} was moved or deleted.", path.display()));
+    }
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(said)
 }
 
 /// Open the file `name` in the archive `url` without extracting the rest. One that the window is to
@@ -439,10 +537,9 @@ async fn serve(app: AppHandle, manager: Arc<Manager>, inbox: Inbox, id: String, 
             manager.resume(id);
             ok
         }
-        // The window looks at it, however long that takes.
+        // Its window looks at it, however long that takes.
         Request::Show(url) => {
-            show_window(&app);
-            json!({ "ok": app.emit("open", url).is_ok() })
+            json!({ "ok": small::open(&app, Given::Url(url)).is_ok() })
         }
         Request::Links(links) => {
             // Answered at once: there can be hundreds.
@@ -465,8 +562,7 @@ async fn take_over(app: &AppHandle, manager: &Arc<Manager>, ask: Ask) -> serde_j
     match offer.unwrap_or_else(|_| Err(anyhow::anyhow!("the server took too long"))) {
         Err(e) => json!({ "ok": false, "why": said(e) }),
         Ok(look) if manager.settings().ask_browser => {
-            show_window(app);
-            let shown = app.emit("offer", look);
+            let shown = small::open(app, Given::Look(Box::new(look)));
             json!({ "ok": shown.is_ok() })
         }
         Ok(look) => match manager.add(manager.usual(&look)) {
@@ -489,6 +585,10 @@ fn main() {
     let mut builder = tauri::Builder::default();
     if real {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            // A browser that didn't find FlowZip awake: its request is seen to all the same.
+            if args.iter().any(|a| a == small::QUIETLY) {
+                return;
+            }
             opened(app, args.into_iter().skip(1), Path::new(&cwd));
             show_window(app);
         }));
@@ -496,6 +596,8 @@ fn main() {
     let app = builder
         // Before the setup: a Mac may say what to open first.
         .manage(Opened::default())
+        .manage(Small::default())
+        .manage(Quiet::new(std::env::args().any(|a| a == small::QUIETLY)))
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
@@ -557,12 +659,17 @@ fn main() {
                 tray = tray.icon(icon.clone());
             }
             tray.build(app)?;
-            show_tray(app.handle(), manager.settings().keep_running);
+            let quiet = app.state::<Quiet>().is_on();
+            show_tray(app.handle(), quiet || manager.settings().keep_running);
+            if !quiet {
+                show_window(app.handle());
+            }
 
             let app = app.handle().clone();
             std::thread::spawn(move || {
                 let mut awake = None;
                 let mut cared = std::time::Instant::now();
+                let mut idle = Idle::default();
                 loop {
                     // Not while everything starts, and then now and again.
                     if cared.elapsed() > Duration::from_secs(60) {
@@ -600,6 +707,11 @@ fn main() {
                         false => awake = None,
                     }
                     tell(&app, &tick, &settings);
+                    small::ask_power(&app, tick.asks);
+                    if then(&app, &tick) || idle.over(&app, tick.busy || tick.asks) {
+                        app.exit(0);
+                        return;
+                    }
                     std::thread::sleep(Duration::from_millis(250));
                 }
             });
@@ -615,6 +727,17 @@ fn main() {
             pause,
             resume,
             remove,
+            queue_add,
+            queue_set,
+            queue_run,
+            queue_remove,
+            assign,
+            set_then,
+            power,
+            small::given,
+            small::fit,
+            small::close_small,
+            small::to_main,
             set,
             defaults,
             extension_page,
@@ -623,6 +746,8 @@ fn main() {
             open_browser,
             show_extension,
             open,
+            ready,
+            open_ready,
             peek,
             stop_peek,
             update,
@@ -647,12 +772,22 @@ fn main() {
             label,
             event: WindowEvent::CloseRequested { api, .. },
             ..
-        } if app.state::<Arc<Manager>>().settings().keep_running => {
-            api.prevent_close();
-            if let Some(w) = app.get_webview_window(&label) {
-                let _ = w.hide();
+        } if label == "main" => {
+            let stays = app.state::<Arc<Manager>>().settings().keep_running;
+            // A download that has a window of its own goes on.
+            if stays || small::any(app) {
+                api.prevent_close();
+                if let Some(w) = app.get_webview_window(&label) {
+                    let _ = w.hide();
+                }
+                small::set_quiet(app, !stays);
             }
         }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Destroyed,
+            ..
+        } => small::closed(app, &label),
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => show_window(app),
         #[cfg(target_os = "macos")]

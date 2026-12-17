@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- A download from the browser opens in a small window of its own, not in all of FlowZip: choose its name,
+  folder, queue and what happens when it is done, then watch it there. When the browser has to start
+  FlowZip for it, the main window stays closed, and FlowZip closes again once there is nothing to do.
+- Queues: downloads that wait until you start them, one by one or all at once, beside the others. Make
+  one in the small window or at the side of the main one.
+- When done: open the file or its folder, close FlowZip, or have the computer sleep, restart or shut down
+  after a download or a queue. The computer waits for all downloads, and for a minute in which you can
+  say no.
+- While a ZIP is extracted as it downloads, "ready" under its name lists the files that are whole, to
+  open them already: also while it is paused, after a lost connection, and after a restart.
+- A ZIP that can't go on without a connection no longer looks as if nothing of it had come.
+
 ## 0.6.0
 
 - Opens a file inside an archive without extracting the rest: the button beside it, or a double click.

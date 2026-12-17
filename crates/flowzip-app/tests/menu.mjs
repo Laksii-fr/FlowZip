@@ -1,7 +1,8 @@
-// Windows' real right-click menu, with the real app, as File Explorer uses both. The app runs with
+// Windows' real right-click menu and the browser's small window, with the real app, as File Explorer uses both. The app runs with
 // its usual data, so only where nobody has any: node crates/flowzip-app/tests/menu.mjs
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -31,11 +32,14 @@ try {
     if (app.exitCode !== null) throw new Error(`the app ended with ${app.exitCode}`);
     return (await fetch("http://127.0.0.1:9333/json").then((r) => r.json()).catch(() => [])).find((t) => t.type === "page");
   }, 120_000);
-  const ws = new WebSocket(page.webSocketDebuggerUrl), waiting = new Map();
-  await new Promise((r, no) => { ws.onopen = r; ws.onerror = no; });
-  ws.onmessage = (m) => { const d = JSON.parse(m.data); waiting.get(d.id)?.(d.result); };
-  let n = 0;
-  const run = (expression) => new Promise((r) => { waiting.set(++n, (d) => r(d.result.value)); ws.send(JSON.stringify({ id: n, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } })); });
+  const look = async (page) => {
+    const ws = new WebSocket(page.webSocketDebuggerUrl), waiting = new Map();
+    await new Promise((r, no) => { ws.onopen = r; ws.onerror = no; });
+    ws.onmessage = (m) => { const d = JSON.parse(m.data); waiting.get(d.id)?.(d.result); };
+    let n = 0;
+    return (expression) => new Promise((r) => { waiting.set(++n, (d) => r(d.result.value)); ws.send(JSON.stringify({ id: n, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } })); });
+  };
+  const run = await look(page);
   await until("its list", () => run("!!document.querySelector('#categories li')"));
 
   const zip = "Create ZIP with FlowZip";
@@ -61,6 +65,26 @@ try {
   is("switched off, it is gone", [verbs("some & all.zip"), verbs("in")], [[], []]);
   await set(true);
   is("and back again", verbs("in"), [zip]);
+
+  // A download the browser hands over, as its extension leaves it: a small window of its own.
+  const body = Buffer.alloc(300_000, "x");
+  const server = createServer((_, res) => res.writeHead(200, { "content-type": "application/octet-stream", "content-length": body.length }).end(body)).listen(0, "127.0.0.1");
+  await until("the site", () => server.address());
+  const asked = join(process.env.APPDATA, "io.github.laksii-fr.flowzip/inbox/test.ask");
+  writeFileSync(`${asked}.part`, JSON.stringify({ download: { url: `http://127.0.0.1:${server.address().port}/from-the-browser.bin`, size: body.length } }));
+  renameSync(`${asked}.part`, asked);
+  const small = await until("the small window", async () => (await fetch("http://127.0.0.1:9333/json").then((r) => r.json())).find((t) => t.url.includes("download.html")));
+  const there = await look(small);
+  await until("what it is", () => there("document.querySelector('#choices')?.hidden === false"));
+  is("the small window shows the browser's download", await there("[document.querySelector('#name').value, document.querySelector('#start').textContent]"), ["from-the-browser.bin", "Start download"]);
+  is("and the main one asks nothing", await run("document.querySelector('#add').open"), false);
+  await there(`(() => { const $ = (s) => document.querySelector(s); $("#name").value = "renamed.bin"; $("#queue").value = "new"; $("#queue").onchange(); $("#start").click(); return 1; })()`);
+  await until("the download", () => there("document.querySelector('#facts').textContent.includes('Finished')"));
+  is("started in a new queue, it is downloaded and watched there", await run("window.__TAURI__.core.invoke('view').then((v) => [v.items.at(-1).name, v.items.at(-1).status, v.queues[0].name])"), ["renamed.bin", "done", "Main queue"]);
+  await there("document.querySelector('#hide').click()");
+  await until("it to close", async () => !(await fetch("http://127.0.0.1:9333/json").then((r) => r.json())).some((t) => t.url.includes("download.html")));
+  ok("and it closes");
+  server.close();
 } catch (e) {
   const ps = (script) => execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" });
   console.log(`the app: ${app.exitCode ?? "runs"}`);

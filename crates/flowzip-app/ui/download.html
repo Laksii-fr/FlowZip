@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Download - FlowZip</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="download.js"></script>
+</head>
+<body class="small">
+<form id="ask" hidden>
+  <header class="what-it-is">
+    <span class="type" id="type" aria-hidden="true"></span>
+    <div><h1 id="title"></h1><p class="note" id="where"></p></div>
+    <span class="mono" id="size"></span>
+  </header>
+  <div class="looking" id="looking" hidden aria-live="polite"><span>Looking at the link</span><i></i><i></i><i></i></div>
+  <p class="error" id="error" role="alert" hidden></p>
+  <div id="choices" hidden>
+    <p class="note again" id="again" hidden></p>
+    <label class="field">Save as
+      <input id="name" type="text" autocomplete="off" spellcheck="false" required>
+    </label>
+    <div class="where-to">
+      <label class="field">Category
+        <span class="select"><select id="category"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+      </label>
+      <div class="field">Save in
+        <button type="button" class="folder" id="folder"><svg class="icon"><use href="icons.svg#folder"/></svg><span class="mono"></span></button>
+      </div>
+    </div>
+    <fieldset id="kinds" class="kinds" aria-label="What to save">
+      <label><input type="radio" name="kind" value="extract"><span id="kind-extract"></span></label>
+      <label><input type="radio" name="kind" value="file"><span id="kind-file"></span></label>
+    </fieldset>
+    <label class="field" id="quality-field" hidden>Quality
+      <span class="select"><select id="quality"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+    </label>
+    <p class="note" id="note" hidden></p>
+    <div class="where-to halves">
+      <label class="field">Queue
+        <span class="select"><select id="queue"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+      </label>
+      <label class="field">When done
+        <span class="select"><select id="then"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+      </label>
+    </div>
+    <div class="new-one" id="new-queue" hidden>
+      <label class="field">Name of the new queue
+        <input id="queue-name" type="text" maxlength="40" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="field" id="queue-modes">Its downloads run</div>
+    </div>
+  </div>
+  <footer>
+    <button type="button" class="link" id="more" title="Choose files in a ZIP, and the rest, in FlowZip's window">More options</button>
+    <button type="button" class="button" id="later"></button>
+    <button class="button go" id="start"></button>
+  </footer>
+</form>
+
+<section id="watch" hidden>
+  <header class="what-it-is">
+    <span class="type" id="its-type" aria-hidden="true"></span>
+    <div><h1 id="its-name"></h1><p class="note" id="its-folder"></p></div>
+    <span class="mono" id="percent"></span>
+  </header>
+  <div class="map" id="map" role="progressbar" aria-valuemin="0" aria-valuemax="100"><canvas></canvas></div>
+  <p class="error" id="problem" role="alert" hidden></p>
+  <dl id="facts"></dl>
+  <label class="field" id="then-field">When done
+    <span class="select"><select id="its-then"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+  </label>
+  <footer>
+    <button type="button" class="link" id="show-main">Show FlowZip</button>
+    <button type="button" class="button" id="cancel">Cancel</button>
+    <button type="button" class="button" id="hide" title="It goes on without this window">Hide</button>
+    <button type="button" class="button blue" id="toggle"></button>
+  </footer>
+</section>
+
+<section id="power" hidden>
+  <header class="what-it-is">
+    <svg class="mark" viewBox="3 3 10 10" aria-hidden="true"><path class="arrow" d="M7 3h2v1H7zM7 5h2v3h2v1h-1v1H9v1H7v-1H6V9H5V8h2z"/><path class="tray" d="M3 9h1v3h8V9h1v4H3z"/></svg>
+    <div><h1 id="power-title"></h1><p class="note">Everything is downloaded. Save what you have open in other programs.</p></div>
+  </header>
+  <p id="power-left" role="timer"></p>
+  <footer>
+    <button type="button" class="button" id="power-now"></button>
+    <button type="button" class="button blue" id="power-stop">Cancel</button>
+  </footer>
+</section>
+</body>
+</html>

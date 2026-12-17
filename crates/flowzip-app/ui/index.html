@@ -52,8 +52,11 @@
   <nav class="side types" id="types" aria-label="Types">
     <button class="fold" id="fold"><svg class="icon"><use href="icons.svg#panel-left"/></svg><span>Types</span></button>
     <ul id="categories"></ul>
+    <div class="queues-head"><h2>Queues</h2><button class="act" id="new-queue" aria-label="New queue" title="New queue"><svg class="icon"><use href="icons.svg#plus"/></svg></button></div>
+    <ul id="queues" aria-label="Queues"></ul>
   </nav>
   <div class="body column">
+  <div class="strip" id="queue-strip" hidden></div>
   <div class="bar" id="bar">
     <ul class="tabs" id="statuses" aria-label="Status"></ul>
     <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="search" type="search" placeholder="Search" aria-label="Search downloads" title="Press / to search" autocomplete="off" spellcheck="false"></label>
@@ -119,6 +122,14 @@
           <span class="select"><select id="quality"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
         </label>
         <p class="note" id="note" hidden></p>
+        <div class="where-to halves" id="add-extra">
+          <label class="field">Queue
+            <span class="select"><select id="add-queue"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+          </label>
+          <label class="field">When done
+            <span class="select"><select id="add-then"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+          </label>
+        </div>
         <div class="unlock" id="unlock" hidden>
           <label class="field">This archive has a password
             <input id="password" type="password" autocomplete="off" spellcheck="false">
@@ -140,6 +151,21 @@
       <p class="mono" id="need"></p>
       <button class="button blue" id="start"></button>
     </footer>
+  </form>
+</dialog>
+
+<dialog id="queue" class="sheet narrow" aria-labelledby="queue-title">
+  <form id="queue-form">
+    <header><h2 id="queue-title">New queue</h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
+    <div class="scroll">
+      <label class="field">Name
+        <input id="queue-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" required>
+      </label>
+      <div class="field" id="queue-modes">Its downloads run</div>
+      <p class="note">Downloads wait in a queue until you start it. Others go on beside it.</p>
+      <p class="error" id="queue-error" role="alert" hidden></p>
+    </div>
+    <footer><p></p><button class="button blue">Create queue</button></footer>
   </form>
 </dialog>
 
@@ -220,15 +246,31 @@
     <span class="type" aria-hidden="true"></span>
     <div class="what">
       <h3></h3>
-      <p class="numbers"></p>
+      <div class="line">
+        <p class="numbers"></p>
+        <button class="ready-toggle" aria-expanded="false" title="Show the files that are ready to open" hidden><span></span><svg class="icon"><use href="icons.svg#chevron-down"/></svg></button>
+      </div>
       <div class="map" role="progressbar" aria-valuemin="0" aria-valuemax="100"><canvas></canvas></div>
     </div>
     <span class="rate mono"></span>
     <div class="acts">
+      <button class="act options" aria-label="Queue and when done" title="Queue and when done" aria-expanded="false"><svg class="icon"><use href="icons.svg#list"/></svg></button>
       <button class="act toggle"><svg class="icon"><use/></svg></button>
       <button class="act open" aria-label="Open" title="Open"><svg class="icon"><use href="icons.svg#external"/></svg></button>
       <button class="act reveal" aria-label="Show in folder" title="Show in folder"><svg class="icon"><use href="icons.svg#folder-open"/></svg></button>
       <button class="act remove" aria-label="Remove" title="Remove"><svg class="icon"><use href="icons.svg#x"/></svg></button>
+    </div>
+    <div class="opts" hidden>
+      <label>Queue <span class="select"><select class="its-queue"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span></label>
+      <label>When done <span class="select"><select class="its-then"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span></label>
+    </div>
+    <div class="ready" hidden>
+      <div class="ready-head">
+        <p>Each of these is whole and checked. Open them even while the rest waits.</p>
+        <input type="search" placeholder="Find a file" aria-label="Find a ready file">
+      </div>
+      <ul class="files" aria-label="Files ready to open"></ul>
+      <p class="more" hidden></p>
     </div>
     <div class="ask" hidden>
       <p></p>

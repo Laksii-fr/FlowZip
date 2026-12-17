@@ -1,0 +1,204 @@
+//! The small windows: one for each download the browser hands over, where it is started and then
+//! watched, and one that says the computer is about to be turned off. FlowZip's own window stays as
+//! it is, and out of sight when it was the browser that started FlowZip ([`Quiet`]).
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use tauri::window::Color;
+use tauri::{AppHandle, Emitter as _, LogicalSize, Manager as _, State, WebviewWindow};
+use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+use crate::manager::{Look, Manager};
+
+/// What FlowZip is started with by a browser's download.
+pub const QUIETLY: &str = "--quietly";
+/// How long FlowZip stays without a window and without anything to do.
+const PATIENCE: Duration = Duration::from_secs(120);
+
+const DOWNLOAD: &str = "download-";
+const POWER: &str = "power";
+const WIDTH: f64 = 460.0;
+
+/// What a small window is for.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Given {
+    /// What the browser's download is.
+    Look(Box<Look>),
+    /// An address to look at first.
+    Url(String),
+    /// Whether the computer may be turned off.
+    Power,
+}
+
+/// What each of them is for, by its label, and how many there were.
+#[derive(Default)]
+pub struct Small(Mutex<HashMap<String, Given>>, AtomicUsize);
+
+impl Small {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Given>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// FlowZip runs without its window, though the settings don't have it do so: until what it was
+/// started or kept for is done.
+#[derive(Default)]
+pub struct Quiet(AtomicBool);
+
+impl Quiet {
+    pub fn new(on: bool) -> Quiet {
+        Quiet(AtomicBool::new(on))
+    }
+
+    pub fn is_on(&self) -> bool {
+        self.0.load(Relaxed)
+    }
+}
+
+pub fn set_quiet(app: &AppHandle, on: bool) {
+    // Neither is there while FlowZip starts.
+    if let Some(quiet) = app.try_state::<Quiet>() {
+        quiet.0.store(on, Relaxed);
+    }
+    if let Some(manager) = app.try_state::<Arc<Manager>>() {
+        crate::show_tray(app, on || manager.settings().keep_running);
+    }
+}
+
+/// Whether one is open for a download.
+pub fn any(app: &AppHandle) -> bool {
+    let labels = app.webview_windows();
+    labels.keys().any(|label| label.starts_with(DOWNLOAD))
+}
+
+/// Open one for `given`, over the window the user is at.
+pub fn open(app: &AppHandle, given: Given) -> tauri::Result<()> {
+    let small = app.state::<Small>();
+    let (label, title) = match given {
+        Given::Power => (POWER.to_owned(), "FlowZip"),
+        _ => {
+            let n = small.1.fetch_add(1, Relaxed);
+            (format!("{DOWNLOAD}{n}"), "Download - FlowZip")
+        }
+    };
+    if app.get_webview_window(&label).is_some() {
+        return Ok(());
+    }
+    let others = app.webview_windows();
+    let others = others.keys().filter(|l| l.starts_with(DOWNLOAD)).count();
+    small.lock().insert(label.clone(), given);
+    let mut window =
+        WebviewWindowBuilder::new(app, &label, WebviewUrl::App("download.html".into()))
+            .title(title)
+            .inner_size(WIDTH, 380.0)
+            .resizable(false)
+            .maximizable(false)
+            .theme(Some(tauri::Theme::Dark))
+            .background_color(Color(15, 15, 17, 255))
+            .center()
+            // Else it would come up behind the browser.
+            .always_on_top(true)
+            .focused(true);
+    // All of FlowZip's windows have to start WebView2 alike.
+    let main = app.config().app.windows.first();
+    if let Some(args) = main.and_then(|w| w.additional_browser_args.as_deref()) {
+        window = window.additional_browser_args(args);
+    }
+    let window = match window.build() {
+        Ok(window) => window,
+        Err(e) => {
+            small.lock().remove(&label);
+            return Err(e);
+        }
+    };
+    // Not one right over the other.
+    if others > 0
+        && let Ok(mut at) = window.outer_position()
+    {
+        let step = 28 * (others % 8) as i32;
+        (at.x, at.y) = (at.x + step, at.y + step);
+        let _ = window.set_position(at);
+    }
+    let _ = window.set_focus();
+    if label != POWER {
+        // It is in front now; the user may put another there.
+        let _ = window.set_always_on_top(false);
+    }
+    Ok(())
+}
+
+/// The small window `label` is gone.
+pub fn closed(app: &AppHandle, label: &str) {
+    app.state::<Small>().lock().remove(label);
+}
+
+/// What the window that asks is for.
+#[tauri::command]
+pub fn given(window: WebviewWindow, small: State<Small>) -> Option<Given> {
+    small.lock().get(window.label()).cloned()
+}
+
+/// Make the window that asks as high as what is in it.
+#[tauri::command]
+pub async fn fit(window: WebviewWindow, height: f64) -> Result<(), String> {
+    let size = LogicalSize::new(WIDTH, height.clamp(120.0, 720.0));
+    window.set_size(size).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn close_small(window: WebviewWindow) -> Result<(), String> {
+    window.close().map_err(|e| e.to_string())
+}
+
+/// Go on in FlowZip's own window, which can do more: choose among a ZIP's files, for one. With
+/// `ask`, what this one is for is asked about there.
+#[tauri::command]
+pub async fn to_main(app: AppHandle, window: WebviewWindow, ask: bool) -> Result<(), String> {
+    let given = app.state::<Small>().lock().remove(window.label());
+    let given = given.filter(|_| ask);
+    crate::show_window(&app);
+    match given {
+        Some(Given::Look(look)) => app.emit("offer", look),
+        Some(Given::Url(url)) => app.emit("open", url),
+        _ => Ok(()),
+    }
+    .map_err(|e| e.to_string())?;
+    window.close().map_err(|e| e.to_string())
+}
+
+/// Since when FlowZip has had no window and nothing to do.
+#[derive(Default)]
+pub struct Idle(Option<Instant>);
+
+impl Idle {
+    /// Whether it is time to go.
+    pub fn over(&mut self, app: &AppHandle, busy: bool) -> bool {
+        let quiet = app.state::<Quiet>().is_on();
+        let stays = app.state::<Arc<Manager>>().settings().keep_running;
+        if !quiet || stays || busy || any(app) {
+            self.0 = None;
+            return false;
+        }
+        self.0.get_or_insert_with(Instant::now).elapsed() > PATIENCE
+    }
+}
+
+/// Have the window that says the computer is about to be turned off there as long as it is so.
+pub fn ask_power(app: &AppHandle, asks: bool) {
+    match (asks, app.get_webview_window(POWER)) {
+        (true, None) => {
+            if let Err(e) = open(app, Given::Power) {
+                eprintln!("Nobody can be asked: {e}");
+            }
+        }
+        (false, Some(window)) => {
+            let _ = window.close();
+        }
+        _ => {}
+    }
+}
