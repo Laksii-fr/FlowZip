@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """FlowZip's window in a browser, with made-up downloads instead of the Rust side, to work on how
 it looks: python3 crates/flowzip-app/tests/preview.py, then http://localhost:8123 (?empty for a
-list with nothing in it)."""
+list with nothing in it). The small windows: /download.html, with ?, and an address or "power"."""
 import http.server, os
 
 MOCK = """<script>
@@ -10,8 +10,8 @@ const category = (u) => ({ mp4: 'video', zip: 'archive', rar: 'archive', '7z': '
 const item = (id, url, kind, status, size, downloaded, more) => ({ id, url, name: url.split("/").pop(), kind, status,
   path: "/Users/me/Downloads/" + url.split("/").pop().replace(kind == "extract" ? ".zip" : "", ""), size, downloaded,
   files: 0, skipped: [], error: null, added: now - 400 * (12 - id), finished: status == "done" ? now - 4000 * (9 - id) : null,
-  speed: 0, up: 0, uploaded: 0, sharing: false, connections: 0, own: true, tries: 0, archive: null, unpack: false, category: category(url), parts: [[0, downloaded / size]], ...more });
-const view = { free: 214 * GB, settings: { folder: "/Users/me/Downloads", by_category: true, remember_folder: false, extract: true, unpack: true, keep_archive: false, own_folder: true, skip_junk: false, at_once: 3, start_now: true,
+  speed: 0, up: 0, uploaded: 0, sharing: false, connections: 0, own: true, tries: 0, queue: null, now: false, then: "nothing", archive: null, unpack: false, category: category(url), parts: [[0, downloaded / size]], ...more });
+const view = { free: 214 * GB, power: null, queues: location.search == "?empty" ? [] : [{ id: 1, name: "Tonight", mode: "one", running: false, then: "shutdown" }, { id: 2, name: "Music", mode: "all", running: true, then: "nothing" }], settings: { folder: "/Users/me/Downloads", by_category: true, remember_folder: false, extract: true, unpack: true, keep_archive: false, own_folder: true, skip_junk: false, at_once: 3, start_now: true,
     continue_on_open: true, retries: 3, server_time: false, ignore_mtime: false, confirm_remove: true, ask_browser: true, connections: 8, sites: [{ site: "slow.example.com", connections: 2 }], limit: 0, agent: "", dns: "system",
     proxy: "none", proxy_url: "", notify: true, keep_awake: true, share_ratio: 0, upload_limit: 0, torrent_listen: true, keep_running: false, open_at_login: false, quit_when_done: false, bits: false, updates: true, menu: true,
     categories: [["archive", "Archives", "tan", "zip rar 7z tar gz tgz xz bz2 zst iso"], ["video", "Video", "rose", "mp4 mkv webm mov avi m4v wmv mpg"], ["music", "Music", "green", "mp3 flac wav m4a aac ogg opus wma"],
@@ -25,7 +25,10 @@ const view = { free: 214 * GB, settings: { folder: "/Users/me/Downloads", by_cat
   item(5, "https://files.example.io/expired/annual-report.pdf", "file", "failed", 12 * MB, 2 * MB, { error: "the link has expired: get a fresh one and add it again" }),
   item(6, "https://downloads.example.dev/toolkit/setup-x64.exe", "file", "active", 640 * MB, 330 * MB, { speed: 21 * MB, connections: 6, parts: [[0, .2], [.25, .37], [.5, .6], [.75, .85]] }),
   item(7, "https://datasets.example.org/vision/street-scenes-2026-full-resolution.zip", "extract", "active", 18.4 * GB, 7.1 * GB, { speed: 84 * MB, connections: 8, files: 4182 }),
+  item(11, "https://files.example.org/photos/summer-2026.zip", "extract", "failed", 10 * GB, 4.6 * GB, { files: 31, tries: 3, error: "the connection was lost: couldn't reach files.example.org" }),
   item(8, "https://mirror.example.org/wallpapers/aerial.png", "file", "queued", 24 * MB, 0),
+  item(12, "https://files.example.org/series/episode-01.mkv", "file", "queued", 1.4 * GB, 0, { queue: 1 }),
+  item(13, "https://files.example.org/series/episode-02.mkv", "file", "queued", 1.5 * GB, 0, { queue: 1 }),
   item(9, "magnet:?xt=urn:btih:aa", "torrent", "active", 3.6 * GB, 1.2 * GB, { name: "Open Film Archive", category: "video", speed: 6 * MB, up: 300 * 1024, connections: 24, parts: [[.02, .2], [.4, .49], [.8, .87]] }),
   item(10, "magnet:?xt=urn:btih:bb", "torrent", "active", 620 * MB, 620 * MB, { name: "linux-live.iso", category: "archive", sharing: true, up: 900 * 1024, uploaded: 210 * MB, connections: 7 })] };
 const names = ["README.md", "LICENSE.txt", ...[..."abcdefghijkl"].flatMap((c) => [1, 2, 3].map((n) => `scenes/${c}/frame-000${n}.png`)), "video/flythrough.mp4", "private/keys.bin"];
@@ -61,7 +64,14 @@ const calls = { apps: () => ({ tool: location.search == "?notool" ? null : "brew
     const later = /\\.(rar|7z)$/.test(url), zip = url.endsWith(".zip"), plain = url.includes("plain");
     return { url, name: url.split("/").pop(), size: 1.3 * GB, zip, later, category: category(url), again: view.items.some((i) => i.url == url), unsafe_names: zip && !plain ? 1 : 0, note: plain ? "This server can't show what is inside first. The whole ZIP can still be extracted as it downloads, but not resumed after a pause." : null,
       files: zip && !plain ? names.map((n, i) => [n, n.endsWith("mp4") ? 1.1 * GB : 4000 * (i + 1) ** 2, n.includes("keys") ? "the file is encrypted in the ZIP" : null]) : null }; },
-  add: ({ order }) => { window.ordered = order; view.items.push(item(view.items.length + 1, order.url, order.kind, "queued", order.size, 0)); listen({ payload: view }); return 1; },
+  add: ({ order }) => { window.ordered = order; const id = Math.max(0, ...view.items.map((i) => i.id)) + 1; view.items.push(item(id, order.url, order.kind, "queued", order.size, 0, { queue: order.queue, then: order.then, name: order.name })); listen({ payload: view }); return id; },
+  queue_add: ({ name, mode }) => { if (!name.trim()) throw "A queue needs a name."; if (view.queues.some((q) => q.name == name)) throw `There is a queue called ${name} already.`; const id = Math.max(0, ...view.queues.map((q) => q.id)) + 1; view.queues.push({ id, name, mode, running: false, then: "nothing" }); listen({ payload: view }); return id; },
+  queue_set: ({ queue }) => { Object.assign(view.queues.find((q) => q.id == queue.id), queue); listen({ payload: view }); },
+  queue_run: ({ id, on }) => { view.queues.find((q) => q.id == id).running = on; listen({ payload: view }); },
+  queue_remove: ({ id }) => { view.queues = view.queues.filter((q) => q.id != id); for (const i of view.items) if (i.queue == id) i.queue = null; listen({ payload: view }); },
+  assign: ({ id, queue }) => { view.items.find((i) => i.id == id).queue = queue; listen({ payload: view }); }, set_then: ({ id, then }) => { view.items.find((i) => i.id == id).then = then; listen({ payload: view }); },
+  given: async () => location.search == "?power" ? (view.power = ["shutdown", 42], "power") : location.search.startsWith("?url=") ? { url: decodeURIComponent(location.search.slice(5)) } : { look: { ...(await calls.look({ url: decodeURIComponent(location.search.slice(1)) || "https://files.example.org/photos/summer-2026.zip" })), offer: 1 } },
+  fit: ({ height }) => { window.height = height; }, close_small: () => { window.gone = true; }, to_main: () => { window.gone = "main"; }, power: ({ go }) => { window.powered = go; },
   pause: ({ id }) => { const i = view.items.find((i) => i.id == id); i.status = "paused"; i.speed = 0; listen({ payload: view }); },
   resume: ({ id }) => { view.items.find((i) => i.id == id).status = "active"; listen({ payload: view }); },
   remove: ({ id }) => { view.items = view.items.filter((i) => i.id != id); listen({ payload: view }); },
@@ -71,6 +81,8 @@ const calls = { apps: () => ({ tool: location.search == "?notool" ? null : "brew
   peek: async ({ name }) => { window.peeked = name; await wait(500); if (name.endsWith("market.jpg")) throw "that password is wrong"; return name.endsWith("tickets.pdf") ? "/data/opened/0/Inner.zip" : null; }, stop_peek: () => null,
   update: () => news, look_for_update: async () => { await say({ stage: "looking" }, 500); await say({ stage: "found", new: "0.7.0", notes: "- Opens a file inside an archive without\\n  extracting the rest.\\n- `Updates` come by themselves. See [how](https://example.com).\\n" }, 0); },
   install_update: async () => { for (let got = 0; got < 1; got += .2) await say({ stage: "getting", got }, 250); await say({ stage: "installing", got: 1 }, 600); await say({ stage: "found", why: "The update couldn't be installed: FlowZip is on a disk that can't be written to" }, 0); },
+  ready: async ({ id, search }) => { await wait(60); const n = view.items.find((i) => i.id == id).files, all = Array.from({ length: n }, (_, i) => [`${["beach", "city", "hills"][i % 3]}/photo-${String(i).padStart(4, "0")}.jpg`, (i % 9 + 1) * MB]).sort().filter((f) => f[0].includes(search.toLowerCase())); return [all.slice(0, 300), all.length]; },
+  open_ready: ({ name }) => { window.opened = name; return null; },
   open: () => { throw "/Users/me/Downloads/opening-keynote-2026.mp4 was moved or deleted."; } };
 window.offer = async (url) => heard.offer({ payload: { ...(await calls.look({ url })), offer: 1 } });
 window.__TAURI__ = { core: { invoke: async (name, args) => structuredClone(await calls[name](args)) }, event: { listen: (name, f) => (heard[name] = f) } };
@@ -87,9 +99,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=ui)
 
     def do_GET(self):
-        if self.path.split("?")[0] != "/":
+        page = {"/": "index.html", "/download.html": "download.html"}.get(self.path.split("?")[0])
+        if not page:
             return super().do_GET()
-        with open(os.path.join(self.directory, "index.html"), encoding="utf-8") as f:
+        with open(os.path.join(self.directory, page), encoding="utf-8") as f:
             page = f.read().replace("<head>", "<head>" + MOCK.replace("__CATALOG__", CATALOG)).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")

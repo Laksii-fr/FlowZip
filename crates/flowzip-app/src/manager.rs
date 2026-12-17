@@ -23,6 +23,7 @@ use url::Url;
 
 use crate::browser::Ask;
 use crate::peek::Peeks;
+use crate::queues::{self, Mode, Queue, Then};
 use crate::settings::{Settings, is_junk};
 use crate::torrents::{self, Swarm, Transfer};
 use crate::videos::{self, Quality, Videos};
@@ -111,6 +112,15 @@ pub struct Item {
     /// A torrent's name among all torrents, and the folder its files are laid out in.
     #[serde(default)]
     pub torrent: Option<(String, PathBuf)>,
+    /// The queue it is in ([`Queue::id`]).
+    #[serde(default)]
+    pub queue: Option<u64>,
+    /// It doesn't wait for its queue: the user had it start by itself.
+    #[serde(default)]
+    pub now: bool,
+    /// What is done once it is.
+    #[serde(default)]
+    pub then: Then,
 }
 
 fn yes() -> bool {
@@ -123,6 +133,7 @@ fn yes() -> bool {
 struct Saved {
     items: Vec<Item>,
     settings: Settings,
+    queues: Vec<Queue>,
 }
 
 /// An item as the window shows it.
@@ -150,6 +161,9 @@ pub struct View<'a> {
     settings: &'a Settings,
     /// Bytes free where downloads go.
     free: Option<u64>,
+    queues: &'a [Queue],
+    /// What is about to be done with the computer, and in how many seconds.
+    power: Option<(Then, u64)>,
 }
 
 /// What an address leads to, before it is downloaded.
@@ -207,6 +221,14 @@ pub struct Order {
     /// The torrent [`Look::torrent`] said.
     #[serde(default)]
     pub torrent: Option<String>,
+    #[serde(default)]
+    pub queue: Option<u64>,
+    /// Start it, or the queue it goes into, now; or not yet. None: as the settings have it, and
+    /// in a queue as that has it.
+    #[serde(default)]
+    pub start: Option<bool>,
+    #[serde(default)]
+    pub then: Then,
 }
 
 /// [`pack::Press`], as the window says it.
@@ -251,6 +273,14 @@ pub struct Tick {
     pub ended: Vec<(String, bool)>,
     /// The last one that was running or waiting did.
     pub all_done: bool,
+    /// Something runs, or will by itself.
+    pub busy: bool,
+    /// What was downloaded and is to be opened, or with true shown in its folder.
+    pub open: Vec<(PathBuf, bool)>,
+    /// What is to be done now that all is downloaded.
+    pub then: Then,
+    /// The user is to be asked whether that may be done ([`View::power`]).
+    pub asks: bool,
 }
 
 enum Work {
@@ -390,6 +420,11 @@ struct Inner {
     /// Shown or kept differently since the last [`Manager::tick`].
     changed: bool,
     free: Option<u64>,
+    queues: Vec<Queue>,
+    /// What is done once nothing is downloading any more.
+    after: Then,
+    /// What is about to be done with the computer, and when.
+    power: Option<(Then, Instant)>,
 }
 
 pub struct Manager {
@@ -438,6 +473,7 @@ impl Manager {
             inner: Mutex::new(Inner {
                 items: saved.items,
                 settings: saved.settings,
+                queues: saved.queues,
                 changed: true,
                 ..Inner::default()
             }),
@@ -487,28 +523,41 @@ impl Manager {
         let ended = inner.update();
         // One that is only shared takes nobody's turn.
         let running = inner.jobs.values().filter(|j| !j.work.sharing()).count();
-        // Nor does one that downloads nothing wait for those that do.
-        let local = |id: &u64| inner.items.iter().any(|i| i.id == *id && i.local);
-        let downloading = inner.jobs.iter();
-        let downloading = downloading
-            .filter(|(id, j)| !j.work.sharing() && !local(id))
-            .count();
-        let mut free = inner.settings.at_once.saturating_sub(downloading);
+        // How many more may start: of those in no queue, and of each queue that runs. One that
+        // downloads nothing waits for nobody.
+        let downloading = |queue: Option<u64>| {
+            let its = |i: &&Item| !i.local && inner.lane(i) == queue;
+            let runs = |i: &&Item| inner.jobs.get(&i.id).is_some_and(|j| !j.work.sharing());
+            inner.items.iter().filter(its).filter(runs).count()
+        };
+        let mut free: HashMap<Option<u64>, usize> = inner
+            .queues
+            .iter()
+            .filter(|q| q.running)
+            .map(|q| (Some(q.id), q.mode.at_once()))
+            .chain([(None, inner.settings.at_once)])
+            .map(|(queue, most)| (queue, most.saturating_sub(downloading(queue))))
+            .collect();
         let next: Vec<u64> = inner
             .items
             .iter()
             .filter(|i| i.status == Status::Queued && !inner.jobs.contains_key(&i.id))
             .filter(|i| inner.waits.get(&i.id).is_none_or(|t| *t <= Instant::now()))
             .filter(|i| {
-                let turn = i.local || free > 0;
-                free -= usize::from(turn && !i.local);
-                turn
+                i.local
+                    || free.get_mut(&inner.lane(i)).is_some_and(|free| {
+                        let turn = *free > 0;
+                        *free -= usize::from(turn);
+                        turn
+                    })
             })
             .map(|i| i.id)
             .collect();
         for id in &next {
             self.start(&mut inner, *id);
         }
+        let ended_ids: Vec<_> = ended.iter().flatten().map(|e| (e.0, e.2)).collect();
+        let open = inner.settle(&ended_ids);
         let structural =
             std::mem::take(&mut inner.changed) || !ended.is_empty() || !next.is_empty();
         let shown = !inner.jobs.is_empty();
@@ -517,14 +566,16 @@ impl Manager {
             inner.free = disk::volume_of(&inner.settings.folder).map(|v| v.free);
             self.save(&mut inner);
         }
-        let mut left = inner.items.iter();
-        let left = left.any(|i| {
-            let shared = inner.jobs.get(&i.id).is_some_and(|j| j.work.sharing());
-            matches!(i.status, Status::Active | Status::Queued) && !shared
-        });
-        let ended: Vec<_> = ended.into_iter().flatten().collect();
+        let left = inner.items.iter().any(|i| inner.is_left(i));
+        let then = inner.countdown(left);
+        let ended = ended.into_iter().flatten();
+        let ended: Vec<_> = ended.map(|(_, name, well)| (name, well)).collect();
         Tick {
-            changed: structural || shown,
+            busy: left || inner.after != Then::Nothing || then != Then::Nothing,
+            asks: inner.power.is_some(),
+            open,
+            then,
+            changed: structural || shown || inner.power.is_some(),
             running: running > 0,
             all_done: !ended.is_empty() && !left,
             ended,
@@ -536,6 +587,7 @@ impl Manager {
         let saved = Saved {
             items: inner.items.clone(),
             settings: inner.settings.clone(),
+            queues: inner.queues.clone(),
         };
         let new = self.file.with_extension("new.json");
         let out = serde_json::to_vec(&saved)
@@ -758,6 +810,9 @@ impl Manager {
             folder: None,
             picked: None,
             offer: look.offer,
+            queue: None,
+            start: None,
+            then: Then::Nothing,
         }
     }
 
@@ -972,6 +1027,11 @@ impl Manager {
             bail!("The archive was moved or deleted.");
         }
         let mut inner = self.lock();
+        if let Some(queue) = order.queue
+            && !inner.queues.iter().any(|q| q.id == queue)
+        {
+            bail!("That queue was deleted.");
+        }
         let settings = &mut inner.settings;
         if settings.remember_folder
             && local.is_none()
@@ -984,7 +1044,9 @@ impl Manager {
         {
             c.folder = Some(folder.clone());
         }
-        let (own, start_now) = (settings.own_folder, settings.start_now);
+        let own = settings.own_folder;
+        // In a queue it waits for its turn, and that for the queue to be started.
+        let start_now = order.queue.is_some() || order.start.unwrap_or(settings.start_now);
         let own = own || local.is_some();
         let beside = local.as_deref().and_then(Path::parent);
         let folder = match (order.folder, beside) {
@@ -1094,7 +1156,15 @@ impl Manager {
             error: None,
             added: now(),
             finished: None,
+            queue: order.queue,
+            now: false,
+            then: order.then,
         });
+        if order.start == Some(true)
+            && let Some(q) = inner.queues.iter_mut().find(|q| Some(q.id) == order.queue)
+        {
+            q.running = true;
+        }
         inner.changed = true;
         Ok(id)
     }
@@ -1202,6 +1272,9 @@ impl Manager {
             sealed,
             quality: None,
             torrent: None,
+            queue: None,
+            now: false,
+            then: Then::Nothing,
         });
         inner.changed = true;
         Ok(id)
@@ -1217,22 +1290,138 @@ impl Manager {
             && matches!(i.status, Status::Queued | Status::Active)
         {
             i.status = Status::Paused;
+            i.now = false;
             inner.changed = true;
         }
     }
 
-    /// Go on with a paused download, or try a failed one again.
+    /// Go on with a paused download, or try a failed one again. One whose queue doesn't run starts
+    /// without it.
     pub fn resume(&self, id: u64) {
         let mut inner = self.lock();
+        let stopped = |i: &Item| inner.queue_of(i).is_some_and(|q| !q.running);
+        let now = inner.items.iter().any(|i| i.id == id && stopped(i));
         if let Some(i) = inner.items.iter_mut().find(|i| i.id == id)
-            && matches!(i.status, Status::Paused | Status::Failed)
+            && (matches!(i.status, Status::Paused | Status::Failed)
+                || i.status == Status::Queued && now)
         {
+            i.now = now;
             i.status = Status::Queued;
             i.error = None;
             i.tries = 0;
             inner.waits.remove(&id);
             inner.changed = true;
         }
+    }
+
+    /// A new queue, and the number it has.
+    pub fn queue_add(&self, name: &str, mode: Mode) -> anyhow::Result<u64> {
+        let mut inner = self.lock();
+        let name = inner.queue_name(name, None)?;
+        let id = inner.queues.iter().map(|q| q.id).max().unwrap_or(0) + 1;
+        inner.queues.push(Queue {
+            id,
+            name,
+            mode,
+            running: false,
+            then: Then::Nothing,
+        });
+        inner.changed = true;
+        Ok(id)
+    }
+
+    /// Change what can be about the queue `new`: all but whether it runs.
+    pub fn queue_set(&self, new: &Queue) -> anyhow::Result<()> {
+        let mut inner = self.lock();
+        let name = inner.queue_name(&new.name, Some(new.id))?;
+        let q = inner.queues.iter_mut().find(|q| q.id == new.id);
+        let q = q.context("That queue was deleted.")?;
+        (q.name, q.mode, q.then) = (name, new.mode, new.then);
+        inner.changed = true;
+        Ok(())
+    }
+
+    /// Start the queue `id`, also with what was paused or failed in it, or stop it: what runs of it
+    /// waits for the next time.
+    pub fn queue_run(&self, id: u64, on: bool) -> anyhow::Result<()> {
+        let mut guard = self.lock();
+        let inner = &mut *guard;
+        let q = inner.queues.iter_mut().find(|q| q.id == id);
+        let q = q.context("That queue was deleted.")?;
+        let mut any = false;
+        for i in inner.items.iter_mut().filter(|i| i.queue == Some(id)) {
+            let sharing = inner.jobs.get(&i.id).is_some_and(|j| j.work.sharing());
+            if i.status == Status::Done || sharing {
+                continue;
+            }
+            any = true;
+            if on {
+                if matches!(i.status, Status::Paused | Status::Failed) {
+                    (i.status, i.error, i.tries) = (Status::Queued, None, 0);
+                    inner.waits.remove(&i.id);
+                }
+                i.now = false;
+            } else if i.status == Status::Active && !i.now {
+                if let Some(job) = inner.jobs.get(&i.id) {
+                    job.work.cancel();
+                }
+                i.status = Status::Queued;
+            }
+        }
+        if on && !any {
+            bail!("Nothing in this queue is left to download.");
+        }
+        q.running = on;
+        inner.changed = true;
+        Ok(())
+    }
+
+    /// Delete the queue `id`. Its downloads stay in the list; those that waited in it are paused.
+    pub fn queue_remove(&self, id: u64) {
+        let mut guard = self.lock();
+        let inner = &mut *guard;
+        for i in inner.items.iter_mut().filter(|i| i.queue == Some(id)) {
+            if i.status == Status::Queued && !i.now && !inner.jobs.contains_key(&i.id) {
+                i.status = Status::Paused;
+            }
+            (i.queue, i.now) = (None, false);
+        }
+        inner.queues.retain(|q| q.id != id);
+        inner.changed = true;
+    }
+
+    /// Put the download `id` into `queue`, or into none.
+    pub fn assign(&self, id: u64, queue: Option<u64>) -> anyhow::Result<()> {
+        let mut inner = self.lock();
+        if queue.is_some() && !inner.queues.iter().any(|q| Some(q.id) == queue) {
+            bail!("That queue was deleted.");
+        }
+        if let Some(i) = inner.items.iter_mut().find(|i| i.id == id) {
+            // One that runs isn't stopped for it.
+            i.now = queue.is_some() && i.status == Status::Active;
+            i.queue = queue;
+            inner.changed = true;
+        }
+        Ok(())
+    }
+
+    /// What is done once the download `id` is.
+    pub fn set_then(&self, id: u64, then: Then) {
+        let mut inner = self.lock();
+        if let Some(i) = inner.items.iter_mut().find(|i| i.id == id) {
+            i.then = then;
+            inner.changed = true;
+        }
+    }
+
+    /// What was about to be done with the computer: do it at once, or not at all.
+    pub fn power(&self, go: bool) {
+        let mut inner = self.lock();
+        inner.power = inner
+            .power
+            .filter(|_| go)
+            .map(|(what, _)| (what, Instant::now()));
+        inner.changed = true;
     }
 
     /// Take a download off the list; with `files`, what it saved goes to the trash. What is left
@@ -1354,6 +1543,15 @@ impl Manager {
         Some(item.path.clone())
     }
 
+    /// The folder of a ZIP that is extracted as it downloads, when all there is in it is this
+    /// one's: its finished files can be told then, also without the server ([`flowzip::ready`]).
+    pub fn ready_in(&self, id: u64) -> Option<PathBuf> {
+        let inner = self.lock();
+        let item = inner.items.iter().find(|i| i.id == id)?;
+        let zip = item.kind == Kind::Extract && item.archive.is_none();
+        (zip && item.own).then(|| item.path.clone())
+    }
+
     /// Stop everything, to be gone on with next time; waits a moment for it to be written down.
     pub fn close(&self) {
         let mut inner = self.lock();
@@ -1378,9 +1576,102 @@ impl Manager {
 }
 
 impl Inner {
-    /// Take over what the running downloads came to: each that stopped, with its name and
-    /// whether it went well if that was for good.
-    fn update(&mut self) -> Vec<Option<(String, bool)>> {
+    /// The queue `i` is in.
+    fn queue_of(&self, i: &Item) -> Option<&Queue> {
+        self.queues.iter().find(|q| Some(q.id) == i.queue)
+    }
+
+    /// The queue whose turns `i` waits for; None: those of all that are in none.
+    fn lane(&self, i: &Item) -> Option<u64> {
+        self.queue_of(i).filter(|_| !i.now).map(|q| q.id)
+    }
+
+    /// Whether `i` is still to be downloaded, without anyone asking for it.
+    fn is_left(&self, i: &Item) -> bool {
+        let shared = self.jobs.get(&i.id).is_some_and(|j| j.work.sharing());
+        // Its queue isn't started.
+        let parked = i.status == Status::Queued
+            && !i.now
+            && !self.jobs.contains_key(&i.id)
+            && self.queue_of(i).is_some_and(|q| !q.running);
+        matches!(i.status, Status::Active | Status::Queued) && !shared && !parked
+    }
+
+    /// `name` as a queue other than `of` can be called.
+    fn queue_name(&self, name: &str, of: Option<u64>) -> anyhow::Result<String> {
+        let name: String = name.trim().chars().take(40).collect();
+        if name.is_empty() {
+            bail!("A queue needs a name.");
+        }
+        let same = |q: &Queue| Some(q.id) != of && q.name.to_lowercase() == name.to_lowercase();
+        if self.queues.iter().any(same) {
+            bail!("There is a queue called {name} already.");
+        }
+        Ok(name)
+    }
+
+    /// See to what is to be done once the downloads that `ended`, each with whether it went well,
+    /// or their queues are. Returns what is to be opened, or with true shown in its folder.
+    fn settle(&mut self, ended: &[(u64, bool)]) -> Vec<(PathBuf, bool)> {
+        let mut open = Vec::new();
+        for (id, well) in ended {
+            let Some(i) = self.items.iter_mut().find(|i| i.id == *id) else {
+                continue;
+            };
+            // Nothing to open of one that failed: perhaps of its next try.
+            if i.then.is_for_the_file() && !well {
+                continue;
+            }
+            match std::mem::take(&mut i.then) {
+                Then::Nothing => {}
+                then if then.is_for_the_file() => open.push((i.path.clone(), then == Then::Folder)),
+                then => self.after = then,
+            }
+        }
+        for at in 0..self.queues.len() {
+            let Queue { id, running, .. } = self.queues[at];
+            let mut its = self.items.iter().filter(|i| i.queue == Some(id));
+            if !running || its.any(|i| self.is_left(i)) {
+                continue;
+            }
+            // It came to its end, unless the user holds something of it back or took all away.
+            let mut its = self.items.iter().filter(|i| i.queue == Some(id)).peekable();
+            let through = its.peek().is_some() && its.all(|i| i.status != Status::Paused);
+            let q = &mut self.queues[at];
+            q.running = false;
+            if through && q.then != Then::Nothing {
+                self.after = std::mem::take(&mut q.then);
+            }
+            self.changed = true;
+        }
+        open
+    }
+
+    /// What is to be done now that nothing is `left`. What turns the computer off is announced first,
+    /// and not done when something is downloaded again meanwhile.
+    fn countdown(&mut self, left: bool) -> Then {
+        if left {
+            self.changed |= self.power.take().is_some();
+            return Then::Nothing;
+        }
+        match std::mem::take(&mut self.after) {
+            Then::Nothing => {}
+            Then::Quit => return Then::Quit,
+            what => self.power = Some((what, Instant::now() + queues::NOTICE)),
+        }
+        match self.power {
+            Some((what, at)) if at <= Instant::now() => {
+                self.power = None;
+                self.changed = true;
+                what
+            }
+            _ => Then::Nothing,
+        }
+    }
+
+    /// Take over what the running downloads came to: each that stopped, with its number, its
+    /// name and whether it went well if that was for good.
+    fn update(&mut self) -> Vec<Option<(u64, String, bool)>> {
         let Inner {
             items,
             jobs,
@@ -1397,13 +1688,21 @@ impl Inner {
             job.snap = job.work.snapshot();
             let snap = &job.snap;
             let (mut size, mut downloaded) = (snap.size, snap.downloaded);
+            // Until the ZIP's table was read, what is there of it isn't known: without a
+            // connection, what the last run had still holds.
+            let known = match &job.work {
+                Work::Extract(_) => !snap.connections.is_empty(),
+                _ => true,
+            };
             if let Work::Unpack(u, _) = &job.work {
                 item.files = u.files();
             }
             if let Work::Torrent(t, _) = &job.work {
                 job.speed = t.now().down as f64;
             }
-            if let Work::Extract(x) = &job.work {
+            if let Work::Extract(x) = &job.work
+                && known
+            {
                 let (here, here_bytes) = x.here();
                 item.files = here + x.fetch.done_count() as u64;
                 // Without ranges the numbers are the archive's own.
@@ -1413,7 +1712,7 @@ impl Inner {
                 }
             }
             item.size = size.or(item.size);
-            if snap.state != State::Probing {
+            if snap.state != State::Probing && known {
                 item.downloaded = downloaded;
             }
             let (bytes, at) = job.seen;
@@ -1481,7 +1780,7 @@ impl Inner {
                             }
                         }
                     }
-                    Some((name, true))
+                    Some((*id, name, true))
                 }
                 State::Failed => {
                     item.error = snap.failure.as_ref().map(said).or(snap.error.clone());
@@ -1496,7 +1795,7 @@ impl Inner {
                         }
                         _ => {
                             item.status = Status::Failed;
-                            Some((name, false))
+                            Some((*id, name, false))
                         }
                     }
                 }
@@ -1559,6 +1858,11 @@ impl Inner {
             items: items.collect(),
             settings: &self.settings,
             free: self.free,
+            queues: &self.queues,
+            power: self.power.map(|(what, at)| {
+                let left = at.saturating_duration_since(Instant::now());
+                (what, left.as_secs_f32().ceil() as u64)
+            }),
         }
     }
 }

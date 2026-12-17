@@ -288,11 +288,11 @@ fn reply(m: Message) -> Value {
         let inbox = data_dir().ok_or(io::ErrorKind::NotFound.into());
         return inbox
             .and_then(|data| Inbox::new(&data))
-            .and_then(|inbox| inbox.hand_over(&request, wakes.then_some(start_app)))
+            .and_then(|inbox| inbox.hand_over(&request, wakes.then_some(|| start_app(true))))
             .unwrap_or_else(|e| json!({ "ok": false, "why": e.to_string() }));
     }
     if open {
-        start_app();
+        start_app(false);
     }
     json!({ "ok": open || hello, "version": env!("CARGO_PKG_VERSION") })
 }
@@ -303,8 +303,9 @@ fn program() -> Option<PathBuf> {
     image.or_else(|| std::env::current_exe().ok())
 }
 
-/// Start the app, which comes to the front where it runs already.
-fn start_app() {
+/// Start the app, which comes to the front where it runs already; or `quietly`, for what has a
+/// small window of its own.
+fn start_app(quietly: bool) {
     use std::process::{Command, Stdio};
     let Some(program) = program() else { return };
     let bundle = program
@@ -313,10 +314,18 @@ fn start_app() {
     let mut command = match bundle {
         Some(app) => {
             let mut open = Command::new("/usr/bin/open");
-            open.arg(app);
+            // Quietly: not in front of the browser, either.
+            open.args(quietly.then_some("-g")).arg(app);
+            if quietly {
+                open.args(["--args", crate::small::QUIETLY]);
+            }
             open
         }
-        None => Command::new(&program),
+        None => {
+            let mut app = Command::new(&program);
+            app.args(quietly.then_some(crate::small::QUIETLY));
+            app
+        }
     };
     // Nothing of the browser's: not its pipes, and on Windows not the job it ends its hosts with.
     command

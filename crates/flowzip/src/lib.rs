@@ -17,7 +17,10 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use chrono::TimeZone as _;
 use mdm_engine::Options;
 use mdm_engine::remotezip::{Entry, Fetch, Pick, Sink, Wanted};
-use mdm_extract::{Limits, safe::rel_path};
+use mdm_extract::{
+    Limits,
+    safe::{is_staging, rel_path},
+};
 use reqwest::header::HeaderMap;
 
 /// A ZIP being extracted into a folder as it downloads.
@@ -81,6 +84,27 @@ impl Extraction {
         let c = &self.counts;
         (c.here.load(Relaxed), c.here_bytes.load(Relaxed))
     }
+}
+
+/// The files an extraction into `dir` has finished, with their sizes, by name. For a folder that is
+/// the extraction's alone: each file in it got its name once it was whole and checked, and what
+/// isn't yet lies in a staging folder.
+pub fn ready(dir: &Path) -> io::Result<Vec<(String, u64)>> {
+    let (mut files, mut todo) = (Vec::new(), vec![(dir.to_owned(), String::new())]);
+    while let Some((folder, within)) = todo.pop() {
+        for e in std::fs::read_dir(folder)? {
+            let e = e?;
+            let (kind, name) = (e.file_type()?, e.file_name());
+            let path = format!("{within}{}", name.to_string_lossy());
+            if kind.is_dir() && !is_staging(&name) {
+                todo.push((e.path(), format!("{path}/")));
+            } else if kind.is_file() {
+                files.push((path, e.metadata()?.len()));
+            }
+        }
+    }
+    files.sort_unstable();
+    Ok(files)
 }
 
 /// Writes each file below `dir`, dated as the archive has it.

@@ -8,6 +8,7 @@ use mdm_labserver::{Config, LabServer, zip};
 use serde_json::{Value, json};
 
 use crate::manager::{Kind, Manager, Order, PackOrder, Press};
+use crate::queues::{Mode, Queue, Then};
 use crate::settings::Settings;
 
 fn open(dir: &Path) -> Arc<Manager> {
@@ -49,6 +50,9 @@ fn order(s: &LabServer, path: &str, name: &str, kind: Kind) -> Order {
         here: false,
         password: None,
         quality: None,
+        queue: None,
+        start: None,
+        then: Then::Nothing,
     }
 }
 
@@ -95,6 +99,137 @@ async fn a_zip_is_looked_into_and_extracted_whole_or_in_part() {
     m.add(order(&s, plain, "plain.zip", Kind::Extract)).unwrap();
     let now = until(&m, |i| i[2]["status"] == "done").await;
     assert_eq!(now[2]["files"], 7);
+}
+
+/// A server of one ZIP whose connection can be lost.
+struct Shaky {
+    zip: Vec<u8>,
+    /// Where the part starts that isn't answered yet.
+    held: usize,
+    /// 0: up to `held`; 1: nobody is reached; 2: all of it.
+    mode: std::sync::atomic::AtomicU8,
+}
+
+impl Shaky {
+    async fn start(zip: Vec<u8>, held: usize) -> (Arc<Shaky>, url::Url) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/photos.zip", listener.local_addr().unwrap());
+        let shaky = Arc::new(Shaky {
+            zip,
+            held,
+            mode: Default::default(),
+        });
+        let server = shaky.clone();
+        tokio::spawn(async move {
+            while let Ok((to, _)) = listener.accept().await {
+                let server = server.clone();
+                tokio::spawn(async move {
+                    let _ = server.answer(to).await;
+                });
+            }
+        });
+        (shaky, url.parse().unwrap())
+    }
+
+    /// One request, for a range.
+    async fn answer(&self, mut to: tokio::net::TcpStream) -> std::io::Result<()> {
+        use std::sync::atomic::Ordering::Relaxed;
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        if self.mode.load(Relaxed) == 1 {
+            return Ok(());
+        }
+        let mut asked = Vec::new();
+        while !asked.ends_with(b"\r\n\r\n") {
+            asked.push(to.read_u8().await?);
+        }
+        let asked = String::from_utf8_lossy(&asked).to_lowercase();
+        let size = self.zip.len();
+        let (from, end) = match asked.split("range: bytes=").nth(1) {
+            None => (0, size),
+            Some(range) => {
+                let (a, b) = range.lines().next().unwrap().split_once('-').unwrap();
+                match (a.trim().parse::<usize>(), b.trim().parse::<usize>()) {
+                    (Err(_), Ok(last)) => (size.saturating_sub(last), size),
+                    (Ok(a), Ok(b)) => (a, (b + 1).min(size)),
+                    (Ok(a), Err(_)) => (a, size),
+                    _ => (0, size),
+                }
+            }
+        };
+        // The end, with the table, always comes: only the large file's own pieces are held.
+        let table = end == size;
+        while self.mode.load(Relaxed) == 0 && from >= self.held && !table {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        if self.mode.load(Relaxed) == 1 {
+            return Ok(());
+        }
+        let head = format!(
+            "HTTP/1.1 206 Partial Content\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n\
+             Content-Range: bytes {from}-{}/{size}\r\nConnection: close\r\n\r\n",
+            end - from,
+            end - 1
+        );
+        to.write_all(head.as_bytes()).await?;
+        to.write_all(&self.zip[from..end]).await
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_finished_files_are_told_without_a_connection() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let small = [
+        zip::File::new("a.txt", "first", 0),
+        zip::File::new("docs/b.txt", "second", 0),
+    ];
+    // Too large to come in one go with the others.
+    let large = zip::File::new("large.bin", bytes(7, 24 << 20), 0);
+    let held = zip::build(&small, false).len();
+    let [a, b] = small;
+    let (server, url) = Shaky::start(zip::build(&[a, b, large], false), held).await;
+    let names = |m: &Manager, id| {
+        let files = flowzip::ready(&m.ready_in(id).unwrap()).unwrap();
+        files.into_iter().map(|f| f.0).collect::<Vec<_>>()
+    };
+
+    let s = LabServer::start(Config::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let mut settings = m.settings();
+    settings.retries = 0;
+    m.set(settings).unwrap();
+    let mut photos = order(&s, "/", "photos.zip", Kind::Extract);
+    photos.url = url;
+    let id = m.add(photos).unwrap();
+    until(&m, |i| i[0]["files"] == 2).await;
+    // What has come of the large one isn't among them.
+    assert_eq!(names(&m, id), ["a.txt", "docs/b.txt"]);
+
+    server.mode.store(1, Relaxed);
+    let now = until(&m, |i| i[0]["status"] == "failed").await;
+    assert!(now[0]["error"].is_string());
+    assert_eq!(now[0]["files"], 2);
+    assert_eq!(names(&m, id), ["a.txt", "docs/b.txt"]);
+    let there = now[0]["downloaded"].clone();
+
+    // Neither trying again in vain nor a restart loses them.
+    m.resume(id);
+    let now = until(&m, |i| i[0]["status"] == "failed").await;
+    assert_eq!(
+        (&now[0]["files"], &now[0]["downloaded"]),
+        (&2.into(), &there)
+    );
+    m.close();
+    drop(m);
+    let m = open(tmp.path());
+    assert_eq!(items(&m)[0]["files"], 2);
+    assert_eq!(names(&m, id), ["a.txt", "docs/b.txt"]);
+
+    server.mode.store(2, Relaxed);
+    m.resume(id);
+    let now = until(&m, |i| i[0]["status"] == "done").await;
+    assert_eq!(now[0]["files"], 3);
+    assert_eq!(names(&m, id), ["a.txt", "docs/b.txt", "large.bin"]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -822,4 +957,154 @@ async fn a_real_video() {
         assert!(began.elapsed() < Duration::from_secs(180));
         tokio::time::sleep(Duration::from_millis(700)).await;
     }
+}
+
+/// How many of `now` run.
+fn running(now: &[Value]) -> usize {
+    now.iter().filter(|i| i["status"] == "active").count()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_queue_goes_one_by_one_or_all_at_once_beside_the_others() {
+    let s = LabServer::start(Config::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let mut settings = m.settings();
+    settings.at_once = 1;
+    m.set(settings).unwrap();
+    let one = m.queue_add(" Tonight ", Mode::One).unwrap();
+    let all = m.queue_add("Music", Mode::All).unwrap();
+    for bad in ["", "tonight"] {
+        assert!(m.queue_add(bad, Mode::One).is_err(), "{bad}");
+    }
+    assert!(m.queue_run(one, true).is_err(), "there is nothing in it");
+    let add = |name: &str, queue: Option<u64>, start| {
+        let mut o = order(&s, "/gen/2M/a.bin?rate=1M", name, Kind::File);
+        (o.queue, o.start) = (queue, start);
+        m.add(o).unwrap()
+    };
+    let first = add("a.bin", Some(one), None);
+    for name in ["b.bin", "c.bin"] {
+        add(name, Some(one), Some(false));
+    }
+    assert!(
+        m.add(Order {
+            queue: Some(99),
+            ..order(&s, "/x", "x", Kind::File)
+        })
+        .is_err()
+    );
+
+    // Until it is started, nothing of it is, nor is it waited for.
+    let tick = m.tick();
+    assert!(!tick.busy && running(&items(&m)) == 0);
+    m.queue_run(one, true).unwrap();
+    m.tick();
+    let now = items(&m);
+    assert_eq!((running(&now), &now[0]["status"]), (1, &"active".into()));
+
+    // Another queue, and what is in none, have turns of their own.
+    for name in ["d.bin", "e.bin", "f.bin"] {
+        add(name, Some(all), Some(true));
+    }
+    add("g.bin", None, Some(true));
+    m.tick();
+    let now = items(&m);
+    assert_eq!(running(&now), 5, "{now:#?}");
+    assert_eq!(running(&now[..3]), 1);
+
+    // Stopped, it keeps its place; one may go on without it.
+    m.queue_run(one, false).unwrap();
+    let now = until(&m, |i| running(&i[..3]) == 0).await;
+    assert!(now[..3].iter().all(|i| i["status"] == "queued"));
+    m.resume(first);
+    until(&m, |i| i[0]["status"] == "done").await;
+    assert_eq!(running(&items(&m)[1..3]), 0);
+
+    m.queue_run(one, true).unwrap();
+    let most = std::cell::Cell::new(0);
+    until(&m, |i| {
+        most.set(most.get().max(running(&i[..3])));
+        i.iter().all(|i| i["status"] == "done")
+    })
+    .await;
+    assert_eq!(most.get(), 1);
+    m.tick();
+    let v = m.view(|v| serde_json::to_value(v)).unwrap();
+    let queues: Vec<Queue> = serde_json::from_value(v["queues"].clone()).unwrap();
+    assert!(queues.iter().all(|q| !q.running), "they came to their end");
+
+    // Deleted, it leaves its downloads, and what waited in it doesn't start by that.
+    let last = add("h.bin", Some(one), None);
+    m.queue_remove(one);
+    m.tick();
+    let now = items(&m);
+    let last = now.iter().find(|i| i["id"] == last).unwrap();
+    assert_eq!(
+        (&last["status"], &last["queue"]),
+        (&"paused".into(), &Value::Null)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_comes_after_waits_for_the_others_and_can_be_stopped() {
+    let s = LabServer::start(Config::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let add = |path: &str, name: &str, queue, then| {
+        let mut o = order(&s, path, name, Kind::File);
+        (o.queue, o.start, o.then) = (queue, Some(true), then);
+        m.add(o).unwrap()
+    };
+    // What each tick says until `until` holds, put together.
+    let watch = async |until: &dyn Fn(&[Value], &crate::manager::Tick) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut open = Vec::new();
+        loop {
+            let tick = m.tick();
+            open.extend(tick.open.iter().cloned());
+            let now = items(&m);
+            if until(&now, &tick) {
+                return (now, tick, open);
+            }
+            assert!(Instant::now() < deadline, "{now:#?}");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+
+    add("/gen/20K/a.bin", "a.bin", None, Then::Folder);
+    add("/gen/20K/b.bin", "b.bin", None, Then::Shutdown);
+    add("/gen/4M/c.bin?rate=512K", "c.bin", None, Then::Nothing);
+    let (_, tick, open) = watch(&|i, _| i[..2].iter().all(|i| i["status"] == "done")).await;
+    assert_eq!(open, [(tmp.path().join("saved/a.bin"), true)]);
+    assert!(!tick.asks, "another is still downloading");
+    let (_, tick, _) = watch(&|_, t| t.asks).await;
+    assert_eq!(tick.then, Then::Nothing, "the user is asked first");
+    let power = || m.view(|v| serde_json::to_value(v)).unwrap()["power"].clone();
+    assert_eq!(power()[0], "shutdown");
+
+    // Not when something else is downloaded meanwhile, nor when the user says no.
+    let queue = m.queue_add("Tonight", Mode::One).unwrap();
+    let mut q: Queue = {
+        let v = m.view(|v| serde_json::to_value(v)).unwrap();
+        serde_json::from_value(v["queues"][0].clone()).unwrap()
+    };
+    q.then = Then::Sleep;
+    m.queue_set(&q).unwrap();
+    add("/gen/20K/d.bin", "d.bin", Some(queue), Then::Nothing);
+    assert!(!m.tick().asks);
+    watch(&|_, t| t.asks).await;
+    assert_eq!(power()[0], "sleep");
+    m.power(false);
+    let tick = m.tick();
+    assert!(!tick.asks && tick.then == Then::Nothing && !tick.busy);
+
+    // At once, when that is said; and closing FlowZip needs no question.
+    add("/gen/20K/e.bin", "e.bin", None, Then::Restart);
+    watch(&|_, t| t.asks).await;
+    m.power(true);
+    assert_eq!(m.tick().then, Then::Restart);
+    assert_eq!(m.tick().then, Then::Nothing, "only once");
+    add("/gen/20K/f.bin", "f.bin", None, Then::Quit);
+    watch(&|_, t| t.then == Then::Quit).await;
 }

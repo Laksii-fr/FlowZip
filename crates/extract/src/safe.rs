@@ -392,12 +392,25 @@ pub struct Staging {
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
-/// Whether `name` is a staging folder's ([`Staging::new`]), made by another process.
-pub(crate) fn is_left_staging(name: &std::ffi::OsStr) -> bool {
+/// The process that made the staging folder ([`Staging::new`]) called `name`; None when that isn't
+/// the name of one.
+fn staged_by(name: &std::ffi::OsStr) -> Option<&str> {
     let number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    name.to_str()
-        .and_then(|n| n.strip_prefix(".fzp-extract-")?.split_once('-'))
-        .is_some_and(|(pid, n)| number(pid) && number(n) && pid != std::process::id().to_string())
+    let (pid, n) = name
+        .to_str()?
+        .strip_prefix(".fzp-extract-")?
+        .split_once('-')?;
+    (number(pid) && number(n)).then_some(pid)
+}
+
+/// Whether `name` is a staging folder's: what is in it isn't whole yet.
+pub fn is_staging(name: &std::ffi::OsStr) -> bool {
+    staged_by(name).is_some()
+}
+
+/// Whether `name` is a staging folder's, made by another process.
+pub(crate) fn is_left_staging(name: &std::ffi::OsStr) -> bool {
+    staged_by(name).is_some_and(|pid| pid != std::process::id().to_string())
 }
 
 impl Staging {

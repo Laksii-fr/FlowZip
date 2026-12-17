@@ -1,5 +1,5 @@
 {
   "identifier": "main",
-  "windows": ["main"],
+  "windows": ["main", "download-*", "power"],
   "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-toggle-maximize"]
 }

@@ -11,6 +11,7 @@
     "windows": [
       {
         "title": "FlowZip",
+        "visible": false,
         "width": 900,
         "height": 580,
         "minWidth": 680,
