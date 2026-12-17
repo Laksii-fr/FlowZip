@@ -3,6 +3,8 @@
 
 mod browser;
 mod extension;
+#[cfg(any(windows, test))]
+mod filetypes;
 mod hub;
 mod manager;
 mod mark;
@@ -46,13 +48,20 @@ fn said(e: impl Into<anyhow::Error>) -> String {
     format!("{:#}", e.into())
 }
 
-/// Whether the window is there to be told things.
+/// Whether FlowZip's own window is there to be told things.
 #[derive(Default)]
 struct Ready(AtomicBool);
 
 #[tauri::command]
-fn view(ready: State<Ready>, manager: Shared) -> Said<serde_json::Value> {
-    ready.0.store(true, Relaxed);
+fn view(
+    window: tauri::WebviewWindow,
+    ready: State<Ready>,
+    manager: Shared,
+) -> Said<serde_json::Value> {
+    // A small one may be there first.
+    if window.label() == "main" {
+        ready.0.store(true, Relaxed);
+    }
     manager.view(|v| serde_json::to_value(v)).map_err(said)
 }
 
@@ -205,8 +214,18 @@ fn tell(app: &AppHandle, tick: &Tick, settings: &Settings) {
             let note = app.notification().builder().title(title).body(name);
             let _ = note.show();
         }
+        // Its own window says it, where it has one.
+        for (name, well) in tick.extracted.iter().filter(|_| !small::any_archive(app)) {
+            let title = match well {
+                true => "Archive extracted",
+                false => "Archive couldn't be extracted",
+            };
+            let note = app.notification().builder().title(title).body(name);
+            let _ = note.show();
+        }
     }
-    if settings.quit_when_done && tick.all_done && tick.ended.iter().all(|e| e.1) {
+    let well = tick.ended.iter().chain(&tick.extracted).all(|e| e.1);
+    if settings.quit_when_done && tick.all_done && well && !small::any_archive(app) {
         app.exit(0);
     }
 }
@@ -464,21 +483,30 @@ fn default_apps() -> Said<()> {
 struct Opened(Mutex<Vec<String>>, Mutex<Clicks>);
 
 /// Keep those of `args` that FlowZip opens, as the window wants them: a magnet link or a path.
-/// What was chosen in the right-click menu is kept apart.
-fn opened(app: &AppHandle, args: impl IntoIterator<Item = String>, cwd: &Path) {
+/// What was chosen in the right-click menu is kept apart. Whether all of it has small windows of its
+/// own, so that FlowZip's isn't needed.
+fn opened(app: &AppHandle, args: impl IntoIterator<Item = String>, cwd: &Path) -> bool {
     let args: Vec<String> = args.into_iter().collect();
     if let Some((click, paths)) = Click::of(&args, cwd) {
         let state = app.state::<Opened>();
         let mut clicks = state.1.lock().unwrap_or_else(|e| e.into_inner());
-        return clicks.add(click, paths);
+        clicks.add(click, paths);
+        return click != Click::Zip;
     }
     let found = args.into_iter().filter_map(|arg| to_open(&arg, cwd));
+    let found: Vec<String> = found.collect();
+    let small = !found.is_empty() && found.iter().all(|f| is_archive(f));
     let state = app.state::<Opened>();
-    state
-        .0
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .extend(found);
+    let mut all = state.0.lock().unwrap_or_else(|e| e.into_inner());
+    all.extend(found);
+    small
+}
+
+/// Whether what [`to_open`] found is an archive, not a torrent.
+fn is_archive(found: &str) -> bool {
+    let path = Path::new(found);
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    path.is_absolute() && flowzip::unpack::is_archive(&name)
 }
 
 fn to_open(arg: &str, cwd: &Path) -> Option<String> {
@@ -501,20 +529,30 @@ fn to_open(arg: &str, cwd: &Path) -> Option<String> {
 /// Do what was chosen in the right-click menu.
 async fn clicked(app: AppHandle, manager: Arc<Manager>, all: Vec<(Click, PathBuf)>) {
     let (zip, extract): (Vec<_>, Vec<_>) = all.into_iter().partition(|(c, _)| *c == Click::Zip);
+    let mut started = Vec::new();
     for (click, path) in extract {
-        let _ = match manager.extract(&path, click == Click::Here).await {
-            Ok(true) => Ok(()),
-            // The window asks for the password.
-            Ok(false) => app.emit("open", path),
-            Err(e) => {
-                let name = path.file_name().unwrap_or_default().to_string_lossy();
-                app.emit("said", format!("{name}: {}", said(e)))
-            }
-        };
+        let here = click == Click::Here;
+        match manager.extract(&path, here).await {
+            Ok(Some(id)) => started.push(id),
+            // The window asks for the password, or says what is wrong.
+            Ok(None) | Err(_) => show_small(&app, Given::Archive { path, here }),
+        }
+    }
+    if !started.is_empty() {
+        show_small(&app, Given::Watch(started));
     }
     if !zip.is_empty() {
+        while !app.state::<Ready>().0.load(Relaxed) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         let paths: Vec<_> = zip.into_iter().map(|(_, path)| path).collect();
         let _ = app.emit("zip", paths);
+    }
+}
+
+fn show_small(app: &AppHandle, given: Given) {
+    if let Err(e) = small::open(app, given) {
+        eprintln!("The small window can't be shown: {e}");
     }
 }
 
@@ -595,8 +633,9 @@ fn main() {
             if args.iter().any(|a| a == small::QUIETLY) {
                 return;
             }
-            opened(app, args.into_iter().skip(1), Path::new(&cwd));
-            show_window(app);
+            if !opened(app, args.into_iter().skip(1), Path::new(&cwd)) {
+                show_window(app);
+            }
         }));
     }
     let app = builder
@@ -651,7 +690,14 @@ fn main() {
                 let _ = told.emit("apps", ());
             })));
             let here = std::env::current_dir().unwrap_or_default();
-            opened(app.handle(), std::env::args().skip(1), &here);
+            let small = opened(app.handle(), std::env::args().skip(1), &here);
+            // A Mac said so before.
+            let before = app.state::<Opened>();
+            let before = before.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            let small = small || (!before.is_empty() && before.iter().all(|f| is_archive(f)));
+            if small {
+                small::set_quiet(app.handle(), true);
+            }
             let open = MenuItem::with_id(app, "open", "Open FlowZip", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let mut tray = TrayIconBuilder::with_id(TRAY)
@@ -686,6 +732,23 @@ fn main() {
                         let manager = manager.clone();
                         tauri::async_runtime::spawn(async move { manager.care().await });
                     }
+                    let state = app.state::<Opened>();
+                    // Archives have windows of their own, which wait for nothing.
+                    let archives: Vec<String> = {
+                        let mut all = state.0.lock().unwrap_or_else(|e| e.into_inner());
+                        let (small, rest) = all.drain(..).partition(|f| is_archive(f));
+                        *all = rest;
+                        small
+                    };
+                    for path in archives {
+                        let (path, here) = (path.into(), false);
+                        show_small(&app, Given::Archive { path, here });
+                    }
+                    let clicks = state.1.lock().unwrap_or_else(|e| e.into_inner()).take();
+                    if !clicks.is_empty() {
+                        let work = clicked(app.clone(), manager.clone(), clicks);
+                        tauri::async_runtime::spawn(work);
+                    }
                     // Once the window listens: a request waits until then.
                     if app.state::<Ready>().0.load(Relaxed) {
                         for (id, ask) in inbox.take() {
@@ -693,16 +756,10 @@ fn main() {
                             let work = serve(app, manager, inbox.clone(), id, ask);
                             tauri::async_runtime::spawn(work);
                         }
-                        let state = app.state::<Opened>();
                         let files =
                             std::mem::take(&mut *state.0.lock().unwrap_or_else(|e| e.into_inner()));
                         for file in files {
                             let _ = app.emit("open", file);
-                        }
-                        let clicks = state.1.lock().unwrap_or_else(|e| e.into_inner()).take();
-                        if !clicks.is_empty() {
-                            let work = clicked(app.clone(), manager.clone(), clicks);
-                            tauri::async_runtime::spawn(work);
                         }
                     }
                     let tick = manager.tick();
@@ -801,9 +858,10 @@ fn main() {
         RunEvent::Reopen { .. } => show_window(app),
         #[cfg(target_os = "macos")]
         RunEvent::Opened { urls } => {
-            opened(app, urls.into_iter().map(String::from), Path::new("/"));
-            // Not there yet while FlowZip starts.
-            show_window(app);
+            // It isn't there yet while FlowZip starts.
+            if !opened(app, urls.into_iter().map(String::from), Path::new("/")) {
+                show_window(app);
+            }
         }
         RunEvent::Exit => app.state::<Arc<Manager>>().close(),
         _ => {}

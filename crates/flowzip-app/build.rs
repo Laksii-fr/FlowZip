@@ -3,8 +3,22 @@
 
 use std::path::{Path, PathBuf};
 
+include!("src/filetypes.rs");
+
 fn main() {
-    tauri_build::build();
+    // The icons of archives in Windows' File Explorer, beside the program's own.
+    let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("icons/files");
+    println!("cargo:rerun-if-changed={}", icons.display());
+    println!("cargo:rerun-if-changed=src/filetypes.rs");
+    let mut windows = tauri_build::WindowsAttributes::new();
+    let types = FILE_TYPES.iter().map(|t| (t.0, t.2));
+    for (name, number) in types.chain([("archive", ARCHIVE_ICON)]) {
+        let file = icons.join(format!("{name}.ico"));
+        let file = file.display().to_string().replace('\\', "/");
+        windows = windows.append_rc_content(format!("{number} ICON \"{file}\"\n"));
+    }
+    let attributes = tauri_build::Attributes::new().windows_attributes(windows);
+    tauri_build::try_build(attributes).expect("Tauri's part of the build");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extension");
     println!("cargo:rerun-if-changed={}", root.join("src").display());
     println!(

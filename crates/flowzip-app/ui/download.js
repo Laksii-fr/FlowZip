@@ -1,10 +1,11 @@
 // A small window (`src/small.rs`): what the browser handed over is started here, and then watched. The
-// same page says that the computer is about to be turned off.
+// same page extracts the user's own archives (`extract.js`), and says that the computer is about to be turned off.
 import { drawMap } from "./map.js";
+import { extractPage } from "./extract.js";
 import { modes, queueChoice, THENS } from "./queues.js";
 import { folderOf, icon, make } from "./settings.js";
 import { windowButtons } from "./window.js";
-import { bytes, from, left, short, speedIn } from "./words.js";
+import { bytes, count, from, left, short, speedIn } from "./words.js";
 
 const { core, event } = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
@@ -12,17 +13,20 @@ const call = (name, args) => core.invoke(name, args);
 
 let view = { items: [], queues: [], settings: {}, free: null, power: null };
 let look = null, folder = null, id = null, busy = false;
+// Archives extracted from the right-click menu, all watched here: `id` is the one that is shown.
+let batch = null, leaves = null;
 
+const PAGES = ["ask", "extract", "watch", "power"];
 /** Exactly as high as what is in it. */
 let height = 0;
 function fit() {
-  const shown = ["ask", "watch", "power"].map($).find((el) => !el.hidden);
+  const shown = PAGES.map($).find((el) => !el.hidden);
   const now = shown ? Math.ceil(shown.getBoundingClientRect().bottom) : 0;
   if (now && now !== height) call("fit", { height: height = now });
 }
 
 function show(which) {
-  for (const one of ["ask", "watch", "power"]) $(one).hidden = one !== which;
+  for (const one of PAGES) $(one).hidden = one !== which;
   fit();
 }
 function wrong(e) {
@@ -146,12 +150,15 @@ let finished = false;
 let sure = 0;
 function render() {
   if (view.power) renderPower();
-  const item = view.items.find((i) => i.id === id);
+  const its = (batch ?? [id]).map((id) => view.items.find((i) => i.id === id)).filter(Boolean);
+  const bad = its.filter((i) => i.error);
+  const item = its.find((i) => !["done", "failed"].includes(i.status)) ?? bad[0] ?? its.at(-1);
   if (!item) return call("close_small");
+  id = item.id;
   finished = item.status === "done" || item.sharing;
   const queue = view.queues.find((q) => q.id === item.queue);
   type($("its-type"), item.name, item.category, item.kind);
-  set($("its-name"), item.kind === "extract" && item.own ? item.path.split(/[\\/]/).pop() : item.name);
+  set($("its-name"), item.kind === "extract" && item.own && !item.local ? item.path.split(/[\\/]/).pop() : item.name);
   $("its-name").title = item.path;
   set($("its-folder"), short(item.kind === "extract" ? item.path : item.path.replace(/[\\/][^\\/]*$/, "")));
   const percent = item.size ? Math.min(100, Math.floor((100 * item.downloaded) / item.size)) : 0;
@@ -161,28 +168,37 @@ function render() {
   $("map").setAttribute("aria-label", item.name);
   const colour = view.settings.categories.find((c) => c.id === item.category)?.colour ?? "sand";
   drawMap($("map").firstElementChild, { ...item, ...(finished && { status: "active", parts: [[0, 1]] }) }, colour);
-  $("problem").hidden = !item.error;
-  set($("problem"), item.error ? `${item.error[0].toUpperCase()}${item.error.slice(1)}.` : "");
+  // Of several archives, each that failed.
+  const problems = its.length > 1 ? bad.map((i) => `${i.name}: ${i.error}`) : item.error ? [`${item.error[0].toUpperCase()}${item.error.slice(1)}.`] : [];
+  const missed = item.local ? its.flatMap((i) => i.skipped) : [];
+  if (missed.length) problems.push(`${count(missed.length, "file")} couldn't be extracted: ${missed.slice(0, 2).join("; ")}${missed.length > 2 ? "…" : ""}`);
+  $("problem").hidden = !problems.length;
+  set($("problem"), problems.join("\n"));
   const extract = item.kind === "extract" && !(item.archive && !item.unpack), runs = item.status === "active" && !finished;
   const state = finished ? (extract ? "Extracted" : "Finished") : {
-    queued: item.tries ? "Trying again soon" : queue ? `Waits its turn in ${queue.name}` : "Waits for the others", active: item.doing ?? (extract ? "Extracting as it downloads" : "Downloading"), paused: "Paused", failed: "Failed",
+    queued: item.tries ? "Trying again soon" : item.local ? "Starting" : queue ? `Waits its turn in ${queue.name}` : "Waits for the others", active: item.doing ?? (item.local ? "Extracting" : extract ? "Extracting as it downloads" : "Downloading"), paused: "Paused", failed: "Failed",
   }[item.status];
   facts([
     ["Status", state],
-    [finished ? "Size" : "Downloaded", finished || !item.size ? bytes(item.size ?? item.downloaded) : `${bytes(item.downloaded)} of ${bytes(item.size)}`],
+    its.length > 1 && ["Archives", `${its.filter((i) => i.status === "done").length} of ${its.length} extracted`],
+    !(its.length > 1 && finished) && [finished ? "Size" : item.local ? "Extracted" : "Downloaded", finished || !item.size ? bytes(item.size ?? item.downloaded) : `${bytes(item.downloaded)} of ${bytes(item.size)}`],
     runs && ["Speed", `${speedIn(item.speed, view.settings.bits)}${item.connections ? `, ${item.connections} ${item.kind === "torrent" ? "peers" : "connections"}` : ""}`],
     runs && ["Time left", item.speed && item.size ? left((item.size - item.downloaded) / item.speed).replace(/ left$/, "") : "Working it out"],
-    extract && item.files > 0 && ["Files ready", item.files.toLocaleString("en")],
+    extract && item.files > 0 && !(its.length > 1 && finished) && [item.local ? "Files" : "Files ready", item.files.toLocaleString("en")],
     queue && ["Queue", queue.name],
   ].filter(Boolean));
-  $("then-field").hidden = finished;
+  $("then-field").hidden = finished || item.local;
   if (document.activeElement !== $("its-then")) $("its-then").value = item.then;
   set($("cancel"), finished ? "Show in folder" : Date.now() < sure ? "Really cancel?" : "Cancel");
   $("cancel").classList.toggle("red", !finished && Date.now() < sure);
   set($("hide"), finished ? "Close" : "Hide");
   set($("toggle"), finished ? "Open" : { paused: "Resume", failed: "Try again" }[item.status] ?? "Pause");
   fit();
+  // It was a click in a menu: with nothing left to say, the window goes by itself.
+  if (batch && leaves == null && its.every((i) => i.status === "done") && !problems.length) leaves = setTimeout(() => call("close_small"), 2500);
 }
+// Unless somebody is at it.
+for (const what of ["pointermove", "keydown"]) addEventListener(what, () => leaves && clearTimeout(leaves));
 
 function facts(all) {
   const list = $("facts"), names = all.map((f) => f[0]).join();
@@ -205,7 +221,9 @@ $("cancel").onclick = () => {
     setTimeout(render, 4001);
     return render();
   }
-  call("remove", { id, files: false }).then(() => call("close_small")).catch(said);
+  // Half of an archive is of no use. Of a download, its part goes by itself.
+  const ids = (batch ?? [id]).filter((id) => view.items.some((i) => i.id === id && i.status !== "done"));
+  Promise.all(ids.map((id) => call("remove", { id, files: !!view.items.find((i) => i.id === id).local }))).then(() => call("close_small")).catch(said);
 };
 $("hide").onclick = () => call("close_small");
 $("show-main").onclick = () => call("to_main", { ask: false });
@@ -234,18 +252,26 @@ addEventListener("contextmenu", (e) => { if (!e.target.closest("input, .error"))
 // The fonts come later, and change how high it is.
 document.fonts.ready.then(fit);
 
+const extract = extractPage({ $, call, set, type, fit, started: async (added) => { id = added; view = await call("view"); render(); show("watch"); $("hide").focus(); } });
 const given = await call("given");
 event.listen("view", (e) => {
   view = e.payload;
   if (!$("power").hidden) renderPower();
-  else if (id != null) render();
-  else fill();
+  else if (!$("watch").hidden) render();
+  else if (!$("ask").hidden) fill();
 });
 view = await call("view");
 if (given === "power") {
   show("power");
   renderPower();
   $("power-stop").focus();
+} else if (given?.archive) {
+  show("extract");
+  await extract(given.archive);
+} else if (given?.watch) {
+  batch = given.watch;
+  render();
+  show("watch");
 } else {
   show("ask");
   if (given?.look) found(given.look);

@@ -47,13 +47,18 @@ try {
   is("another file's", verbs("two.txt"), [zip]);
   is("a folder's", verbs("in"), [zip]);
 
+  // Extracting has a small window, which goes by itself.
+  const extracting = async () => (await fetch("http://127.0.0.1:9333/json").then((r) => r.json())).some((t) => t.url.includes("download.html"));
   click("some & all.zip", "FlowZip.2");
+  await until("its small window", extracting);
   await until("the files beside it", () => existsSync(join(dir, "in (1)/three.txt")) && existsSync(join(dir, "one (1).txt")));
   await until("no folder left over", () => !existsSync(join(dir, "some & all")) && !existsSync(join(dir, "some & all (extracting)")));
   is("what was there stays", readFileSync(join(dir, "one.txt"), "utf8"), "one.txt");
   click("some & all.zip", "FlowZip.3");
   await until("the files in a folder", () => existsSync(join(dir, "some & all/in/three.txt")));
   ok("extracted into a folder");
+  await until("the small windows to close", async () => !(await extracting()));
+  ok("the small windows close by themselves");
 
   // A program start for each of them, and one list in the end.
   shell("$all = $f.Items(); $all.Filter(0x40, '*.txt'); $all.InvokeVerbEx('FlowZip.Zip')");

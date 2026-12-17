@@ -5,5 +5,15 @@
     DeleteRegKey HKCU "Software\Classes\*\shell\FlowZip.2"
     DeleteRegKey HKCU "Software\Classes\*\shell\FlowZip.3"
     DeleteRegKey HKCU "Software\Classes\AllFilesystemObjects\shell\FlowZip.Zip"
+    ; And the types of archives (src/filetypes.rs).
+    DeleteRegKey HKCU "Software\Classes\FlowZip.Archive"
+    DeleteRegKey HKCU "Software\Classes\FlowZip.zip"
+    DeleteRegKey HKCU "Software\Classes\FlowZip.rar"
+    DeleteRegKey HKCU "Software\Classes\FlowZip.7z"
+    DeleteRegKey HKCU "Software\Classes\FlowZip.tar"
+    DeleteRegKey HKCU "Software\Classes\FlowZip.gz"
+    DeleteRegKey HKCU "Software\Classes\FlowZip.xz"
+    DeleteRegKey HKCU "Software\Classes\FlowZip.bz2"
+    DeleteRegKey HKCU "Software\Classes\FlowZip.zst"
   ${EndIf}
 !macroend

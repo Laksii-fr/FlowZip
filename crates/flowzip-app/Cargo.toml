@@ -41,6 +41,7 @@ xattr = "1"
 
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"
+windows-sys = { workspace = true, features = ["Win32_UI_Shell"] }
 
 [dev-dependencies]
 sevenz-rust2 = { version = "0.28", features = ["compress"] }

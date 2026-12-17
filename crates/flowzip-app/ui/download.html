@@ -63,6 +63,41 @@
   </footer>
 </form>
 
+<form id="extract" hidden>
+  <header class="what-it-is">
+    <span class="type" id="x-type" aria-hidden="true"></span>
+    <div><h1 id="x-title"></h1><p class="note" id="x-about"></p></div>
+    <span class="mono" id="x-size"></span>
+  </header>
+  <div class="looking" id="x-looking" hidden aria-live="polite"><span>Looking into it</span><i></i><i></i><i></i></div>
+  <p class="error" id="x-error" role="alert" hidden></p>
+  <label class="field" id="x-lock" hidden>Password
+    <input id="x-password" type="password" autocomplete="off" spellcheck="false">
+  </label>
+  <div class="kinds" id="x-into" role="radiogroup" aria-label="Where its files go">
+    <label><input type="radio" name="into" value="folder" checked><span>Into a new folder</span></label>
+    <label><input type="radio" name="into" value="here"><span>Without a folder</span></label>
+  </div>
+  <div class="where-to" id="x-where">
+    <label class="field" id="x-name-field">New folder
+      <input id="x-name" type="text" autocomplete="off" spellcheck="false">
+    </label>
+    <div class="field">Extract to
+      <button type="button" class="folder" id="x-folder"><svg class="icon"><use href="icons.svg#folder"/></svg><span class="mono"></span></button>
+    </div>
+  </div>
+  <div id="x-inside" hidden>
+    <p class="note" id="x-hint">Click a file to open it without extracting the rest.</p>
+    <ul class="files" id="x-files" aria-label="What is in it"></ul>
+    <p class="note" id="x-more" hidden></p>
+  </div>
+  <footer>
+    <button type="button" class="link" id="x-options" title="Choose which files to extract, in FlowZip's window">Choose files</button>
+    <button type="button" class="button" id="x-cancel">Cancel</button>
+    <button class="button go" id="x-start">Extract</button>
+  </footer>
+</form>
+
 <section id="watch" hidden>
   <header class="what-it-is">
     <span class="type" id="its-type" aria-hidden="true"></span>
