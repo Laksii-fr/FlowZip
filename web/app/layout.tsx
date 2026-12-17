@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { Glide } from "./Glide";
 import { SITE } from "./site";
 
 const head = localFont({ src: "./fonts/space-grotesk-latin-wght-normal.woff2", variable: "--head", weight: "300 700" });
 const body = localFont({ src: "./fonts/inter-latin-wght-normal.woff2", variable: "--body", weight: "100 900" });
 const mono = localFont({ src: "./fonts/jetbrains-mono-latin-wght-normal.woff2", variable: "--mono", weight: "100 800" });
+const hand = localFont({ src: "./fonts/caveat-latin-wght-normal.woff2", variable: "--hand", weight: "400 700" });
 
 const title = "FlowZip: free download manager, ZIP and RAR opener";
 const description =
@@ -25,8 +27,8 @@ export const viewport: Viewport = { themeColor: "#0f0f11", colorScheme: "dark" }
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${head.variable} ${body.variable} ${mono.variable}`}>
-      <body>{children}</body>
+    <html lang="en" className={`${head.variable} ${body.variable} ${mono.variable} ${hand.variable}`}>
+      <body>{children}<Glide /></body>
     </html>
   );
 }
