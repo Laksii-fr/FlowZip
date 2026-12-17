@@ -1,34 +1,141 @@
-# FlowZip
+<div align="center">
 
-One app to download, extract and install: a download manager, an archive opener, a torrent client
-and a place to get your other apps.
-It extracts ZIPs while they download. The archive itself is never saved, so a
-ZIP needs disk space for its files only, and they are ready the moment the download finishes.
+<a href="https://www.flowzip.site"><img src=".github/media/hero.gif" alt="FlowZip. The first app for a new PC. Download it, unzip it, install it, all in one place." width="100%"></a>
 
-- **Extract while downloading:** look inside a ZIP first, and take all of it or only some files.
-- **RAR and 7z** are extracted as soon as they are downloaded, then deleted. Some 7z files shrink
-  meanwhile; otherwise these need room for the archive and its files until they are done.
-- **Torrents:** magnet links and .torrent files, all of one or only some files. Everyone sharing a
-  torrent can see your IP address, unless you set a SOCKS5 proxy.
-- **Videos:** paste the address of a page with a video, and choose its quality or only the sound.
-- **Installs your apps:** choose as many as you like and press Install all. winget (Windows), Homebrew
-  (macOS) or Flatpak (Linux) gets them from their official sources and checks them.
-- **Opens archives** you have already, by double-click: ZIP, RAR, 7z, tar and more, with passwords for
-  ZIP and 7z. A file in one opens without extracting the rest. On Windows,
-  it is in the right-click menu too.
-- **Makes ZIPs** of your files and folders, with AES-256 where you set a password.
-- **From your browser:** [an extension](extension/README.md) for Chrome, Edge, Firefox, Safari and more.
-- **Fast:** several connections for each download, also for one large file in a ZIP.
-- **Safe:** every file is checked against its CRC-32, and names that would leave the folder are refused.
-- **Pause and resume**, also after a restart. Runs on Windows, macOS and Linux.
+<br><br>
 
-## Download
+<a href="https://github.com/Laksii-fr/FlowZip/releases/latest"><img src="https://img.shields.io/github/v/release/Laksii-fr/FlowZip?style=flat-square&labelColor=17171a&color=8ccaa5&label=version" alt="Latest version"></a> <a href="https://github.com/Laksii-fr/FlowZip/releases"><img src="https://img.shields.io/github/downloads/Laksii-fr/FlowZip/total?style=flat-square&labelColor=17171a&color=8fa5cf" alt="Downloads"></a> <a href="https://github.com/Laksii-fr/FlowZip/stargazers"><img src="https://img.shields.io/github/stars/Laksii-fr/FlowZip?style=flat-square&labelColor=17171a&color=cba886" alt="Stars"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-b191cf?style=flat-square&labelColor=17171a" alt="GPL 3.0 or later"></a>
 
-**[Get the latest version](https://github.com/Laksii-fr/FlowZip/releases/latest)** for Windows, macOS
-(Apple silicon and Intel) and Linux (x64 and ARM). The release says which file is for which system,
-and what to choose the first time your system asks about an app it doesn't know.
+### [⬇️ Windows](https://www.flowzip.site/download/windows-x64-setup.exe) &nbsp;·&nbsp; [🍎 Mac](https://www.flowzip.site/download/macos-universal.dmg) &nbsp;·&nbsp; [🐧 Linux](https://www.flowzip.site/#download) &nbsp;·&nbsp; [🌐 Try it in your browser](https://www.flowzip.site/#try)
 
-## Build it
+**Free and open source. No ads. No account.**
+
+</div>
+
+<br>
+
+## ⚡ Stop waiting to unzip
+
+Normally you download a ZIP, then wait again while it unpacks, with your disk holding both.
+**FlowZip unpacks it while it downloads.** The ZIP itself is never saved.
+
+<img src=".github/media/race.gif" alt="A 5.4 GB ZIP at 100 MB/s. FlowZip: 54 seconds and 7.2 GB of disk space. Downloading and then unzipping: 79 seconds and 12.6 GB." width="100%">
+
+<sub>Measured on a Mac against curl and unzip. Yours will differ with your computer, your connection and what is in the ZIP.</sub>
+
+<br>
+
+## 👀 Open files before the download is done
+
+Finished files are ready while the rest still downloads. WiFi dropped halfway? Whatever is ready
+stays ready, and FlowZip fetches only the rest.
+
+<img src=".github/media/app.gif" alt="FlowZip downloading a ZIP, a torrent and a program. A list of the ZIP's finished files is opened while it downloads." width="100%">
+
+<br>
+
+<table>
+<tr>
+<td width="46%" valign="middle">
+<h2>🪟 One small window per download</h2>
+<p>Click a download in your browser and a small window pops up. Not a whole app.</p>
+<p>Pick the name, the folder and the queue, press start, and watch it go.</p>
+<p>Going to bed? Have it <b>shut down your PC when it's done</b>.</p>
+<p><a href="extension/README.md">Get the browser extension →</a></p>
+</td>
+<td width="54%"><img src=".github/media/small-window.gif" alt="The small window: a queue is chosen, then Shut down the computer, then the download runs to its end." width="100%"></td>
+</tr>
+<tr>
+<td width="46%"><img src=".github/media/pick-files.png" alt="Choosing which files of a ZIP to download." width="100%"></td>
+<td width="54%" valign="middle">
+<h2>🎯 Take only the files you want</h2>
+<p>Look inside a ZIP <b>before</b> you download it. Need three files out of a thousand? Download three files.</p>
+<p>It works for torrents too.</p>
+</td>
+</tr>
+</table>
+
+<br>
+
+## 🌙 Queue it up and walk away
+
+Line downloads up **one by one** or run them **all at once**. When the queue is done, FlowZip can
+close, or your computer can sleep, restart or shut down.
+
+<img src=".github/media/queue.png" alt="A queue called Tonight, with three episodes, that shuts the computer down when it is done." width="100%">
+
+<br>
+
+## 🖥️ New PC? Tick, tick, tick, done
+
+Choose your apps and press **Install all**. They come from their official sources through winget on
+Windows, Homebrew on a Mac and Flatpak on Linux.
+
+<img src=".github/media/apps.png" alt="The Apps page with four apps chosen and a button to install them all." width="100%">
+
+<br>
+
+## 🧰 And all of this
+
+| | |
+|---|---|
+| 📦 **Opens almost any archive** | ZIP, RAR, 7z, tar and more. Passwords work for ZIP and 7z, and one file opens without extracting the rest |
+| 🗜️ **Makes ZIPs** | Drop your files in, and lock them with AES-256 if you like |
+| 🧲 **Torrents** | Magnet links and .torrent files, all of one or only some files |
+| 🎬 **Videos from web pages** | Choose the quality, or only the sound. For videos you are allowed to save |
+| 🚀 **Fast** | Several connections for each download, even for one large file inside a ZIP |
+| ⏸️ **Pause and resume** | Also after a restart |
+| 🖱️ **In the right-click menu** | Extract and create ZIPs from Windows' File Explorer |
+| 🛡️ **Careful** | Each file in a ZIP is checked as it comes out, and unsafe names are refused |
+
+<details>
+<summary><b>Good to know</b></summary>
+<br>
+
+- **RAR and 7z** are extracted as soon as they are downloaded, then deleted. Until that is done, they
+  need room for the archive and its files.
+- **Some servers** can't send parts of a file. A ZIP from one is still extracted as it downloads, but a
+  pause starts it over, and it can't be looked into first.
+- **Torrents:** everyone sharing one can see your IP address, unless you set a SOCKS5 proxy.
+- **The pictures here** show FlowZip's own windows with made-up downloads.
+
+</details>
+
+<br>
+
+## ⬇️ Get FlowZip
+
+| | |
+|---|---|
+| **Windows** 10 and 11 | [Installer](https://www.flowzip.site/download/windows-x64-setup.exe) · [MSI](https://www.flowzip.site/download/windows-x64.msi) |
+| **Mac**, Apple silicon and Intel | [Disk image](https://www.flowzip.site/download/macos-universal.dmg) |
+| **Linux** x64 | [AppImage](https://www.flowzip.site/download/linux-x64.AppImage) · [Debian, Ubuntu](https://www.flowzip.site/download/linux-x64.deb) · [Fedora, openSUSE](https://www.flowzip.site/download/linux-x64.rpm) |
+| **Linux** ARM | [AppImage](https://www.flowzip.site/download/linux-arm64.AppImage) · [Debian, Ubuntu](https://www.flowzip.site/download/linux-arm64.deb) · [Fedora, openSUSE](https://www.flowzip.site/download/linux-arm64.rpm) |
+
+> [!NOTE]
+> The first time you open it, your system asks whether you trust it, because FlowZip isn't signed with
+> a paid certificate yet. On Windows, choose **More info**, then **Run anyway**. On a Mac, open it once,
+> then choose **Open Anyway** under **System Settings → Privacy & Security**.
+
+<br>
+
+<div align="center">
+
+### Saved you some time? [Give it a ⭐](https://github.com/Laksii-fr/FlowZip)
+
+It's free, and it helps other people find FlowZip.
+
+[Website](https://www.flowzip.site) · [What's new](CHANGELOG.md) · [Report a problem](https://github.com/Laksii-fr/FlowZip/issues)
+
+</div>
+
+<br>
+
+## 🛠️ For developers
+
+<details>
+<summary><b>Build it</b></summary>
+<br>
 
     cargo run --release -p flowzip-app          # the app
     cargo run --release -p flowzip -- --help    # the command line
@@ -49,19 +156,29 @@ Installers: `npx @tauri-apps/cli@2 build` in `crates/flowzip-app`.
 To work on how the window looks, `python3 crates/flowzip-app/tests/preview.py` shows it in a browser
 with made-up downloads.
 
-## Tests
+</details>
+
+<details>
+<summary><b>Run the tests</b></summary>
+<br>
 
     cargo test
     cargo test -p mdm-engine --no-default-features
     python3 crates/flowzip/tests/e2e.py target/release/flowzip
 
-## Publish a version
+</details>
+
+<details>
+<summary><b>Publish a version</b></summary>
+<br>
 
 Raise `version` in [`Cargo.toml`](Cargo.toml), describe it in [`CHANGELOG.md`](CHANGELOG.md), commit, then:
 
     git tag v0.2.0 && git push origin master v0.2.0
 
 GitHub builds every system's installers and publishes the release once all of them are ready.
+
+</details>
 
 ## Credits
 
