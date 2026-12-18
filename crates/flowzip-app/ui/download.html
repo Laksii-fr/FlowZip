@@ -86,6 +86,9 @@
       <button type="button" class="folder" id="x-folder"><svg class="icon"><use href="icons.svg#folder"/></svg><span class="mono"></span></button>
     </div>
   </div>
+  <label class="check remove-archive" id="x-remove-field" title="Saves the room it takes. Only once every file in it is out; if something can't be extracted, it stays.">
+    <input type="checkbox" id="x-remove"><span>Remove the archive once extracted</span>
+  </label>
   <div id="x-inside" hidden>
     <p class="note" id="x-hint">Click a file to open it without extracting the rest.</p>
     <ul class="files" id="x-files" aria-label="What is in it"></ul>

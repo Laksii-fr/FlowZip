@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.10.0
+
+- Extracting an archive of your own can remove it afterwards, to get its room back: tick "Remove the
+  archive once extracted" in its small window or in FlowZip's, and the button says "Extract and remove".
+  ZIP, RAR, 7z, tar and the others, with every part of an archive in several (`.part2.rar`, `.r00`,
+  `.z01`, `.7z.002`). It goes only once every file in it is out. If something couldn't be extracted, or
+  you chose only some files, it stays.
+- A 7z without a password is taken apart as it is read, so its room comes back while it is extracted, and
+  your disk barely needs room for both. Stopped halfway, it goes on where it was.
+- Settings, under Archives: "Remove archives I extract myself" ticks the box for you, and makes Extract
+  in the right-click menu remove them too. Off unless you turn it on.
+- Install apps: 25 more, 60 in all. Browsers: Opera, Vivaldi. Chat and mail: Thunderbird, Signal, Microsoft
+  Teams. For developers: Python, Node.js, GitHub Desktop, Notepad++, JetBrains Toolbox. Creating: GIMP,
+  Inkscape, Krita, Blender, Audacity, HandBrake. Safety: Bitwarden, KeePassXC, Proton VPN, Malwarebytes.
+  Files: Dropbox, Google Drive. Games: GOG Galaxy, Ubisoft Connect, Battle.net.
+- The website has more colour and motion: a glow behind the top, labels for each part, FlowZip in numbers,
+  and cards for what else it does.
+
 ## 0.9.0
 
 - An archive you open from its folder has a small window of its own, not all of FlowZip: see what is in it,

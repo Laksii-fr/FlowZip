@@ -90,6 +90,9 @@ pub struct Settings {
     pub unpack: bool,
     /// Leave those where they are when their files are out.
     pub keep_archive: bool,
+    /// Delete the user's own archives once every file in them is out: ticked from the start in
+    /// the window that extracts one, and what the right-click menu does.
+    pub remove_archive: bool,
     /// Into a folder named after the ZIP, not straight into the one for saving.
     pub own_folder: bool,
     /// Leave out what macOS and Windows add for themselves (`__MACOSX`, `.DS_Store`...).
@@ -155,6 +158,7 @@ impl Default for Settings {
             extract: true,
             unpack: true,
             keep_archive: false,
+            remove_archive: false,
             own_folder: true,
             skip_junk: false,
             menu: true,

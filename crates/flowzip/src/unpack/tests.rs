@@ -381,6 +381,99 @@ fn the_users_own_archive_is_looked_into_and_only_read() {
     }
 }
 
+impl Run {
+    fn removed(&self, password: Option<&str>, picked: Option<&[&str]>) -> End {
+        let how = How {
+            local: true,
+            remove: true,
+            password: password.map(Into::into),
+            picked: picked.map(|p| p.iter().map(|n| n.to_string()).collect()),
+            ..How::default()
+        };
+        wait(&Unpacking::start(
+            self.archive.clone(),
+            self.out(),
+            how,
+            Box::new(|_| {}),
+        ))
+    }
+}
+
+#[test]
+fn the_users_own_archive_goes_once_its_files_are_out_if_asked() {
+    for (name, bytes, password) in [
+        ("a.zip", zip(None), None),
+        ("a.7z", seven(&FILES, None), None),
+        ("b.7z", seven(&FILES, Some("sesame")), Some("sesame")),
+        ("a.tar.gz", tar_gz(), None),
+    ] {
+        for some_first in [false, true] {
+            let run = Run::new(name, &bytes);
+            if some_first {
+                // Only some: it stays.
+                let end = run.removed(password, Some(&["photos/two.png"]));
+                assert!(matches!(&end, End::Done(l) if l.is_empty()), "{name}: {end:?}");
+                assert!(run.archive.exists(), "{name}");
+            }
+            let end = run.removed(password, None);
+            assert!(matches!(&end, End::Done(l) if l.is_empty()), "{name}: {end:?}");
+            let files = run.files();
+            assert_eq!(files.len(), 3, "{name}");
+            for (file, data) in FILES {
+                assert!(files[file] == data, "{name}: {file}");
+            }
+            assert!(!run.archive.exists(), "{name} stayed");
+            // Neither it nor HatchZip's notes: only what came out.
+            assert_eq!(run.beside(), 1, "{name}: something was left");
+        }
+    }
+
+    let run = Run::rar("rar5_multiple_files_solid");
+    assert!(matches!(run.removed(None, None), End::Done(l) if l.is_empty()));
+    assert_eq!(run.files().len(), 4);
+    assert!(!run.archive.exists());
+
+    // A wrong password: nothing goes.
+    let run = Run::new("a.zip", &zip(Some("sesame")));
+    assert!(matches!(run.removed(Some("wrong"), None), End::Failed(_)));
+    assert!(run.archive.exists());
+}
+
+#[test]
+fn every_volume_of_a_set_goes_together() {
+    let bytes = seven(&FILES, None);
+    let (a, b) = bytes.split_at(bytes.len() / 2);
+    let run = Run::new("a.7z.001", a);
+    let second = run.tmp.path().join("a.7z.002");
+    std::fs::write(&second, b).unwrap();
+    std::fs::write(run.tmp.path().join("other.7z.001"), b"").unwrap();
+    assert_eq!(volumes(&run.archive), [run.archive.clone(), second.clone()]);
+    // From the second, it starts with the first.
+    let run = Run { archive: second, ..run };
+    assert!(matches!(run.removed(None, None), End::Done(l) if l.is_empty()));
+    assert_eq!(run.files().len(), 3);
+    let left: Vec<_> = std::fs::read_dir(run.tmp.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    assert_eq!(left, ["other.7z.001", "out"]);
+
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["x.part1.rar", "x.part2.rar", "x.rar", "y.rar", "y.r00", "y.r01", "z.zip", "z.z01", "zz.zip"] {
+        std::fs::write(dir.path().join(name), b"").unwrap();
+    }
+    let names = |first: &str| -> Vec<String> {
+        let all = volumes(&dir.path().join(first));
+        all.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect()
+    };
+    assert_eq!(names("x.part1.rar"), ["x.part1.rar", "x.part2.rar"]);
+    assert_eq!(names("y.rar"), ["y.r00", "y.r01", "y.rar"]);
+    assert_eq!(names("z.zip"), ["z.z01", "z.zip"]);
+    assert_eq!(names("zz.zip"), ["zz.zip"]);
+}
+
 #[test]
 fn a_password_is_asked_for_and_checked() {
     for (name, bytes) in [

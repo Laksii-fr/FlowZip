@@ -98,6 +98,9 @@ pub struct Item {
     /// [`Order::here`], until that is done.
     #[serde(default)]
     here: bool,
+    /// [`Order::remove`]: the user's own archive goes once its files are out.
+    #[serde(default)]
+    pub remove: bool,
     /// What a ZIP is made of, and how hard it is pressed.
     #[serde(default)]
     pub sources: Vec<PathBuf>,
@@ -213,6 +216,10 @@ pub struct Order {
     /// Such a one's files go beside it, not into a folder.
     #[serde(default)]
     pub here: bool,
+    /// Such a one is deleted, with its other volumes, once all of its files are out. Not when
+    /// only some are picked.
+    #[serde(default)]
+    pub remove: bool,
     #[serde(default)]
     pub password: Option<String>,
     /// The one of [`Look::video`] that was chosen.
@@ -637,6 +644,7 @@ impl Manager {
                         password: inner.passwords.get(&id).cloned(),
                         picked: item.picked.clone(),
                         spill: item.here,
+                        remove: item.remove,
                     };
                     // Files are as much from the internet as their archive is.
                     let mark: Box<dyn Fn(&Path) + Send> =
@@ -805,6 +813,7 @@ impl Manager {
             torrent: look.torrent.clone(),
             local: look.local,
             here: false,
+            remove: false,
             password: None,
             quality: look.video.as_ref().map(|v| v[0].clone()),
             url: look.url.clone(),
@@ -1152,6 +1161,7 @@ impl Manager {
             unpack: local.is_some(),
             local: local.is_some(),
             here: order.here && local.is_some(),
+            remove: order.remove && local.is_some() && order.picked.is_none(),
             sources: Vec::new(),
             press: Press::default(),
             sealed: false,
@@ -1180,7 +1190,7 @@ impl Manager {
     }
 
     /// Extract the user's own archive at `path` without a question, its files beside it or in a
-    /// folder. None: it needs a password.
+    /// folder. It goes afterwards if the settings say so. None: it needs a password.
     pub async fn extract(&self, path: &Path, here: bool) -> anyhow::Result<Option<u64>> {
         let look = self.look_at_archive(path, None).await?;
         if look.locked {
@@ -1190,6 +1200,7 @@ impl Manager {
             kind: Kind::Extract,
             size: look.files.as_ref().map(|f| f.iter().map(|f| f.1).sum()),
             here,
+            remove: self.settings().remove_archive,
             ..self.usual(&look)
         };
         self.add(order).map(Some)
@@ -1277,6 +1288,7 @@ impl Manager {
             unpack: false,
             local: true,
             here: false,
+            remove: false,
             sources: order.sources,
             press: order.press,
             sealed,

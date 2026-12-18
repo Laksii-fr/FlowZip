@@ -472,6 +472,7 @@ function found_is(look) {
   $("add-category").replaceChildren(...view.settings.categories.map((c) => new Option(c.name, c.id)));
   $("add-category").value = look.category;
   $("add-extra").hidden = look.local;
+  $("remove").checked = look.local && !!view.settings.remove_archive;
   queueChoice($("add-queue"), view, false);
   $("add-queue").value = view.queues.some((q) => q.id === shown.queue) ? shown.queue : "";
   $("add-then").value = "nothing";
@@ -607,7 +608,10 @@ function fillStart() {
   const need = !found ? null : picking() ? total(picked()) : extract && found.zip ? null : found.size;
   const none = picking() && !picked().length;
   const tight = need != null && !folder && view.free != null && need > view.free;
-  $("start").textContent = !found ? "Check link" : found.local ? "Extract" : $("add-queue").value ? "Add to queue" : extract ? "Download and extract" : "Download";
+  // The user's own archive can go, once all of it is out.
+  const removable = !!found?.local && !(picking() && left_out.size > 0);
+  $("remove-field").hidden = !removable;
+  $("start").textContent = !found ? "Check link" : found.local ? (removable && $("remove").checked ? "Extract and remove" : "Extract") : $("add-queue").value ? "Add to queue" : extract ? "Download and extract" : "Download";
   $("start").disabled = none || !!found?.locked || (!found && isPath($("url").value)) || !!(found?.torrent && found.again);
   $("need").textContent = none ? "Choose at least one file" : need == null ? "" : `${extract && found.later && !picking() ? "Needs more than" : "Needs"} ${bytes(need)}${folder || view.free == null ? "" : `, ${bytes(view.free)} free`}`;
   $("need").style.color = tight ? "var(--rose)" : "";
@@ -624,7 +628,7 @@ $("open-torrent").onclick = $("open-file").onclick = async () => { const path = 
 $("unlock-it").onclick = unlock;
 $("password").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); unlock(); } };
 $("kinds").onchange = $("add-category").onchange = $("quality").onchange = fillFound;
-$("add-queue").onchange = fillStart;
+$("add-queue").onchange = $("remove").onchange = fillStart;
 $("add-then").append(...THENS.map(([id, text]) => new Option(text, id)));
 $("pick-search").oninput = fillFiles;
 $("pick-search").onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
@@ -646,6 +650,7 @@ $("add-form").onsubmit = async (e) => {
     torrent: found.torrent,
     quality: quality(),
     local: found.local,
+    remove: found.local && !some && $("remove").checked,
     password: found.password ?? null,
     picked: some ? picked().map((f) => f[0]) : null,
     queue: !found.local && $("add-queue").value ? Number($("add-queue").value) : null,

@@ -252,7 +252,7 @@ addEventListener("contextmenu", (e) => { if (!e.target.closest("input, .error"))
 // The fonts come later, and change how high it is.
 document.fonts.ready.then(fit);
 
-const extract = extractPage({ $, call, set, type, fit, started: async (added) => { id = added; view = await call("view"); render(); show("watch"); $("hide").focus(); } });
+const extract = extractPage({ $, call, set, type, fit, removes: () => !!view.settings.remove_archive, started: async (added) => { id = added; view = await call("view"); render(); show("watch"); $("hide").focus(); } });
 const given = await call("given");
 event.listen("view", (e) => {
   view = e.payload;

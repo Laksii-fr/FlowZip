@@ -460,3 +460,5 @@ input[type=checkbox]:disabled { opacity: .4; }
 #x-files .opening { color: var(--blue); }
 #problem { white-space: pre-line; }
 #power-left { height: 6px; background: linear-gradient(90deg, var(--green) var(--left, 100%), var(--line-soft) 0); }
+.check.remove-archive { color: var(--text-2); font-size: 12px; cursor: pointer; }
+.check.remove-archive:has(:checked) { color: var(--text); }
