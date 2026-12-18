@@ -22,6 +22,7 @@ const PATHS = {
   refresh: <><path d="M21 12a9 9 0 0 0-15-6.7L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 15 6.7l3-2.7" /><path d="M16 16h5v5" /></>,
   shield: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></>,
   trash: <><path d="M3 6h18" /><path d="M19 6v14H5V6" /><path d="M8 6V4h8v2" /><path d="M10 11v6" /><path d="M14 11v6" /></>,
+  clock: <><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></>,
   zap: <path d="M13 2 3 14h9l-1 8 10-12h-9z" />,
   sparkle: <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z" />,
 };

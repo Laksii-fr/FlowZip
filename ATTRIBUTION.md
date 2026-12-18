@@ -79,6 +79,8 @@ FlowZip is not made or endorsed by MDM's authors: please report its problems
 |---|---|---|
 | [Caveat](https://github.com/googlefonts/caveat) | The Caveat Project Authors | SIL OFL 1.1, `web/app/fonts/LICENSE-caveat.txt` |
 | [Lenis](https://lenis.dev), for scrolling | darkroom.engineering | MIT |
+| [React Bits](https://reactbits.dev) components in `web/app/bits/`: LightRays, BlurText, GradientText, ShinyText, LogoLoop, SpotlightCard, CountUp | David Haz | MIT + Commons Clause |
+| [Motion](https://motion.dev), for React Bits' animations | Motion Division | MIT |
 
 ## Torrents (mdm-torrent)
 
