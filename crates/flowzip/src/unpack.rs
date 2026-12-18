@@ -189,8 +189,13 @@ fn shown(path: &Path) -> String {
 pub struct How {
     /// The archive stays.
     pub keep: bool,
-    /// It is the user's own, and is only read. It stays too.
+    /// It is the user's own, and is only read. It stays too, unless it is to go ([`How::remove`]).
     pub local: bool,
+    /// The user's own archive goes once every file in it is out, with all of its volumes. A 7z in
+    /// one file and without a password is taken apart as it is read, so that its room comes back
+    /// as it goes; the others are deleted at the end. Nothing goes when only some files are
+    /// wanted ([`How::picked`]), or something couldn't be extracted.
+    pub remove: bool,
     pub password: Option<String>,
     /// Only these of its files, as [`list`] names them. For those that stay.
     pub picked: Option<Vec<String>>,
@@ -289,21 +294,112 @@ fn unpack(
     mdm_extract::clear_staging(dir)?;
     let first = how.local.then(|| first_volume(archive));
     let archive = first.as_deref().unwrap_or(archive);
-    if !is_rar(archive)? {
-        return match how.local {
-            true => only_read(archive, dir, how, on_file, shared),
-            false => seven_zip(archive, dir, keep, on_file, shared),
-        };
-    }
-    let left_out = match Rar::new(dir, how, on_file, shared).extract(archive) {
-        Err(RarEnd::Unsupported(what)) => other_program(archive, dir, &what, how, on_file, shared)?,
-        Err(RarEnd::Failed(e)) => return Err(e),
-        Ok(left_out) => left_out,
+    let remove = how.local && how.remove && how.picked.is_none();
+    let parts = match remove {
+        true => volumes(archive),
+        false => Vec::new(),
     };
-    if !keep && left_out.is_empty() {
-        std::fs::remove_file(archive).context("the archive can't be deleted")?;
+    if remove && how.password.is_none() && parts.len() <= 1 && taken_apart(archive, dir)? {
+        return seven_zip(archive, dir, false, on_file, shared);
+    }
+    let left_out = if !is_rar(archive)? {
+        match how.local {
+            true => only_read(archive, dir, how, on_file, shared)?,
+            false => return seven_zip(archive, dir, keep, on_file, shared),
+        }
+    } else {
+        let left_out = match Rar::new(dir, how, on_file, shared).extract(archive) {
+            Err(RarEnd::Unsupported(what)) => {
+                other_program(archive, dir, &what, how, on_file, shared)?
+            }
+            Err(RarEnd::Failed(e)) => return Err(e),
+            Ok(left_out) => left_out,
+        };
+        if !keep && left_out.is_empty() {
+            std::fs::remove_file(archive).context("the archive can't be deleted")?;
+        }
+        left_out
+    };
+    if remove && left_out.is_empty() {
+        for part in &parts {
+            std::fs::remove_file(part).with_context(|| {
+                format!(
+                    "every file is out, but {} can't be deleted",
+                    part.file_name().unwrap_or_default().to_string_lossy()
+                )
+            })?;
+        }
     }
     Ok(left_out)
+}
+
+/// Whether the user's own `archive`, which is to go, is a 7z that HatchZip can take apart as it
+/// reads it into `dir`: when it was being taken apart already, or `dir` is empty, as HatchZip
+/// replaces nothing there.
+fn taken_apart(archive: &Path, dir: &Path) -> anyhow::Result<bool> {
+    if session::locate(archive).is_ok_and(|(_, paths)| paths.exists()) {
+        return Ok(true);
+    }
+    let empty = std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none());
+    let mut head = [0; 6];
+    match std::fs::File::open(archive) {
+        Ok(mut f) => Ok(empty && f.read_exact(&mut head).is_ok() && head == *b"7z\xBC\xAF\x27\x1C"),
+        Err(e) => Err(e).context("it can't be opened"),
+    }
+}
+
+/// Every volume of the set that `first` begins, itself among them, as they are named beside it:
+/// `a.part1.rar` and `a.part2.rar`; `a.rar` and `a.r00`; `a.zip` and `a.z01`; `a.7z.001` and
+/// `a.7z.002`. Only `first` for an archive in one file.
+pub fn volumes(first: &Path) -> Vec<PathBuf> {
+    let name = first
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let part = name
+        .strip_suffix(".rar")
+        .and_then(|s| s.rsplit_once(".part"))
+        .filter(|(_, n)| digits(n))
+        .map(|(stem, _)| format!("{stem}.part"));
+    let split = name
+        .rsplit_once('.')
+        .filter(|(s, n)| digits(n) && (s.ends_with(".7z") || s.ends_with(".zip")))
+        .map(|(stem, _)| format!("{stem}."));
+    let same = |other: &str| -> bool {
+        if other == name {
+            return true;
+        }
+        if let Some(stem) = &part {
+            let n = other.strip_suffix(".rar").and_then(|s| s.strip_prefix(stem.as_str()));
+            return n.is_some_and(digits);
+        }
+        if let Some(stem) = &split {
+            return other.strip_prefix(stem.as_str()).is_some_and(digits);
+        }
+        for (whole, next) in [(".rar", ".r"), (".zip", ".z")] {
+            if let Some(stem) = name.strip_suffix(whole) {
+                let n = other.strip_prefix(stem).and_then(|s| s.strip_prefix(next));
+                return n.is_some_and(digits);
+            }
+        }
+        false
+    };
+    let dir = first.parent().filter(|d| !d.as_os_str().is_empty());
+    let mut all: Vec<PathBuf> = std::fs::read_dir(dir.unwrap_or(Path::new(".")))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter(|e| same(&e.file_name().to_string_lossy().to_lowercase()))
+        .map(|e| first.with_file_name(e.file_name()))
+        .collect();
+    if all.is_empty() {
+        all.push(first.to_owned());
+    }
+    all.sort();
+    all
 }
 
 /// Move what is in `dir` to where that is itself, under another name where its own is taken.

@@ -48,6 +48,7 @@ fn order(s: &LabServer, path: &str, name: &str, kind: Kind) -> Order {
         torrent: None,
         local: false,
         here: false,
+        remove: false,
         password: None,
         quality: None,
         queue: None,

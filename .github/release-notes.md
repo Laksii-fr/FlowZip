@@ -21,4 +21,4 @@ app isn't signed with a paid certificate yet:
 **The browser extension** isn't in the stores yet:
 [how to install it](https://github.com/Laksii-fr/FlowZip/blob/master/extension/README.md#install-it).
 
-`SHA256SUMS.txt` has each file's checksum.
+`SHA256SUMS.txt` has each file's checksum. [Code signing policy](https://github.com/Laksii-fr/FlowZip#code-signing-policy)

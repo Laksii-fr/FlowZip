@@ -7,7 +7,7 @@ default-members = ["crates/flowzip", "crates/flowzip-app", "crates/extract"]
 
 [workspace.package]
 # FlowZip's version, the one place it is in: release.yml publishes the tag v<version>.
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 rust-version = "1.98"
 license = "GPL-3.0-or-later"

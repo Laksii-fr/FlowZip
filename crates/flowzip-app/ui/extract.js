@@ -8,7 +8,7 @@ const beside = (path) => path.replace(/[\\/][^\\/]*$/, "") || "/";
 /** `type` draws an archive's badge, `fit` makes the window as high as it needs; `started` is called with
  * the extraction's number. Returned is what opens an archive: its path, and whether its files are to go
  * `here`, beside it. */
-export function extractPage({ $, call, set, type, fit, started }) {
+export function extractPage({ $, call, set, type, fit, started, removes = () => false }) {
   let path = "", look = null, folder = null, busy = false, looks = 0;
   const here = () => document.querySelector("[name=into]:checked").value === "here";
   function wrong(e) {
@@ -32,6 +32,7 @@ export function extractPage({ $, call, set, type, fit, started }) {
     set(document.querySelector("#x-folder span"), short(folder ?? beside(path)));
     $("x-folder").title = folder ?? beside(path);
     $("x-start").disabled = !look || busy;
+    set($("x-start"), $("x-remove").checked && !$("x-remove-field").hidden ? "Extract and remove" : "Extract");
     fit();
   }
 
@@ -94,6 +95,9 @@ export function extractPage({ $, call, set, type, fit, started }) {
   async function open(given, into = null) {
     [path, look, folder] = [given.path, null, into];
     for (const r of document.getElementsByName("into")) r.checked = r.value === (given.here ? "here" : "folder");
+    // Not for one FlowZip took out of another archive, which it keeps only for now.
+    $("x-remove").checked = !into && removes();
+    $("x-remove-field").hidden = !!into;
     $("x-inside").hidden = true;
     $("x-password").value = "";
     fill();
@@ -113,7 +117,7 @@ export function extractPage({ $, call, set, type, fit, started }) {
       if (look.locked && !(await see($("x-password").value))) return $("x-password").select();
       const order = {
         url: look.url, name: here() ? look.name : $("x-name").value, category: look.category, kind: "extract", folder,
-        size: look.files?.reduce((n, f) => n + (f[2] ? 0 : f[1]), 0) ?? null, local: true, here: here(), password: look.password ?? null,
+        size: look.files?.reduce((n, f) => n + (f[2] ? 0 : f[1]), 0) ?? null, local: true, here: here(), remove: !$("x-remove-field").hidden && $("x-remove").checked, password: look.password ?? null,
         offer: null, torrent: null, quality: null, picked: null, queue: null, start: true, then: "nothing",
       };
       await started(await call("add", { order }));
@@ -124,7 +128,7 @@ export function extractPage({ $, call, set, type, fit, started }) {
       fill();
     }
   };
-  $("x-into").onchange = fill;
+  $("x-into").onchange = $("x-remove").onchange = fill;
   $("x-folder").onclick = async () => { folder = (await call("choose_folder")) ?? folder; fill(); };
   $("x-cancel").onclick = () => call("close_small");
   $("x-options").onclick = () => call("to_main", { ask: true }).catch(wrong);

@@ -68,7 +68,7 @@ close, or your computer can sleep, restart or shut down.
 
 ## 🖥️ New PC? Tick, tick, tick, done
 
-Open **Install apps**, tick the ones you want and press **Install**. They come from their official sources through winget on
+Open **Install apps**, tick the ones you want from 60 well-known programs and press **Install**. They come from their official sources through winget on
 Windows, Homebrew on a Mac and Flatpak on Linux.
 
 <img src=".github/media/apps.png" alt="The Install apps page with four apps chosen and a button to install them all." width="100%">
@@ -80,6 +80,7 @@ Windows, Homebrew on a Mac and Flatpak on Linux.
 | | |
 |---|---|
 | 📦 **Opens almost any archive** | ZIP, RAR, 7z, tar and more. Passwords work for ZIP and 7z, and one file opens without extracting the rest |
+| 🧹 **Frees the space** | Tick *Remove the archive once extracted*, and it goes once every file in it is out, with all of its parts. A 7z gives its room back while it is extracted |
 | 🗜️ **Makes ZIPs** | Drop your files in, and lock them with AES-256 if you like |
 | 🧲 **Torrents** | Magnet links and .torrent files, all of one or only some files |
 | 🎬 **Videos from web pages** | Choose the quality, or only the sound. For videos you are allowed to save |
@@ -94,6 +95,9 @@ Windows, Homebrew on a Mac and Flatpak on Linux.
 
 - **RAR and 7z** are extracted as soon as they are downloaded, then deleted. Until that is done, they
   need room for the archive and its files.
+- **Your own archives** stay as they are unless you tick *Remove the archive once extracted*, or turn on
+  *Remove archives I extract myself* in Settings, under Archives. Nothing goes if a file couldn't be
+  extracted, or you chose only some.
 - **Some servers** can't send parts of a file. A ZIP from one is still extracted as it downloads, but a
   pause starts it over, and it can't be looked into first.
 - **Torrents:** everyone sharing one can see your IP address, unless you set a SOCKS5 proxy.
@@ -146,8 +150,8 @@ Installers: `npx @tauri-apps/cli@2 build` in `crates/flowzip-app`.
 | Folder | What it is |
 |---|---|
 | `crates/flowzip-app` | The app: its window (`ui/`, plain HTML, CSS and JavaScript) and the download list |
-| `crates/flowzip` | Extraction as a library, and the command line |
-| `crates/engine`, `crates/extract` | MDM's download engine and archive writer, extended here |
+| `crates/flowzip` | FlowZip's own extraction and ZIP making, as a library, and the command line |
+| `crates/engine`, `crates/extract` | MDM's download engine and archive writer. Extracting a ZIP while it downloads (`src/remotezip*`) was rewritten here |
 | `crates/tools`, `crates/ipc` | MDM's tools for videos: yt-dlp, ffmpeg and Node.js, fetched and checked |
 | `crates/torrent` | MDM's torrent engine, on [librqbit](https://github.com/ikatson/rqbit) |
 | `extension` | The browser extension, for every browser |
@@ -179,6 +183,25 @@ Raise `version` in [`Cargo.toml`](Cargo.toml), describe it in [`CHANGELOG.md`](C
 GitHub builds every system's installers and publishes the release once all of them are ready.
 
 </details>
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
+Only FlowZip's own builds are signed: the Windows installers that GitHub Actions builds from this
+repository's source when a version is tagged. Each release is approved by hand before it is signed.
+
+| Role | Who |
+|---|---|
+| Committers and reviewers | [Laksii-fr](https://github.com/Laksii-fr) |
+| Approvers | [Laksii-fr](https://github.com/Laksii-fr) |
+
+Changes from anyone else come in as pull requests, which a reviewer reads before they are merged.
+
+**Privacy:** FlowZip sends no statistics or crash reports. It connects only to the servers of what you
+download, and to what [its privacy policy](https://www.flowzip.site/privacy) lists, such as the
+makers of the video tools it fetches when you want a video.
 
 ## Credits
 

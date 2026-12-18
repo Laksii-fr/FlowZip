@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { Glide } from "./Glide";
+import { Reveal } from "./Reveal";
 import { SITE } from "./site";
 
 const head = localFont({ src: "./fonts/space-grotesk-latin-wght-normal.woff2", variable: "--head", weight: "300 700" });
@@ -28,7 +29,7 @@ export const viewport: Viewport = { themeColor: "#0f0f11", colorScheme: "dark" }
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${head.variable} ${body.variable} ${mono.variable} ${hand.variable}`}>
-      <body>{children}<Glide /></body>
+      <body>{children}<Glide /><Reveal /></body>
     </html>
   );
 }

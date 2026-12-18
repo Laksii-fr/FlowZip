@@ -17,6 +17,7 @@ const SECTIONS = [
     { key: "extract", name: "Extract ZIPs while downloading", hint: "Chosen for you when you add a ZIP. You can change it each time." },
     { key: "own_folder", name: "Put each ZIP's files in a folder of its own", hint: "The folder is named after the ZIP. Off: the files go straight into the save folder." },
     { key: "unpack", name: "Extract RAR and 7z files after downloading", hint: "Also chosen for you, and yours to change each time. Each one gets a folder of its own." },
+    { key: "remove_archive", name: "Remove archives I extract myself", hint: "Ticks Remove the archive for you when you open one, and the right-click menu's Extract deletes it too. Only once every file is out. A 7z is taken apart as it is read, so it needs little extra room." },
     { key: "keep_archive", name: "Keep RAR and 7z files after extracting", hint: "Off: each one is deleted once all of its files are out. Until then, your disk needs room for both." },
     { key: "skip_junk", name: "Leave out system clutter", hint: "Skips __MACOSX, .DS_Store, Thumbs.db and desktop.ini inside ZIPs." },
   ]],

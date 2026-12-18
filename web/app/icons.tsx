@@ -14,6 +14,16 @@ const PATHS = {
   person: <><circle cx="12" cy="8" r="4" /><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" /></>,
   close: <><path d="M18 6 6 18" /><path d="m6 6 12 12" /></>,
   replay: <><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></>,
+  lock: <><rect width="18" height="11" x="3" y="11" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></>,
+  eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
+  pointer: <><path d="M4 4l7 17 2.5-7.5L21 11z" /><path d="m13.5 13.5 5 5" /></>,
+  globe: <><circle cx="12" cy="12" r="10" /><path d="M2 12h20" /><path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20" /></>,
+  video: <><rect width="14" height="12" x="2" y="6" /><path d="m22 8-6 4 6 4z" /></>,
+  refresh: <><path d="M21 12a9 9 0 0 0-15-6.7L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 15 6.7l3-2.7" /><path d="M16 16h5v5" /></>,
+  shield: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></>,
+  trash: <><path d="M3 6h18" /><path d="M19 6v14H5V6" /><path d="M8 6V4h8v2" /><path d="M10 11v6" /><path d="M14 11v6" /></>,
+  zap: <path d="M13 2 3 14h9l-1 8 10-12h-9z" />,
+  sparkle: <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z" />,
 };
 
 export const Icon = ({ name }: { name: keyof typeof PATHS }) => (

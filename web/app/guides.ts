@@ -218,7 +218,7 @@ export const GUIDES: Guide[] = [
         ["Price", "Free, open source", "Free for use at home"],
         ["Windows", "Yes", "Yes"],
         ["Mac and Linux", "Yes", "No"],
-        ["Programs to choose from", "35", "More"],
+        ["Programs to choose from", "60", "More"],
         ["Shows what is installed and what is new", "Yes", "Updates when you run it again"],
         ["Removes programs", "Yes", "No"],
         ["Also opens archives and downloads files", "Yes", "No"],
@@ -226,7 +226,7 @@ export const GUIDES: Guide[] = [
       { h: "A good first hour with a new PC", steps: ["Install the system’s own updates first.", "Install FlowZip, then your programs from its Apps page.", "Make FlowZip the app for ZIP, RAR and 7z files, in Settings under Archives.", "Add its extension to your browser.", "Copy your files back, and set up a backup."] },
     ],
     asked: [
-      ["Which apps can it install?", "Chrome, Firefox, Brave, Edge, VS Code, Git, Docker, Discord, Slack, Telegram, Zoom, VLC, OBS Studio, Spotify, Steam, Notion, Obsidian, LibreOffice, 7-Zip, PowerToys and others. A few are only for Windows."],
+      ["Which apps can it install?", "Chrome, Firefox, Brave, Edge, VS Code, Git, Docker, Discord, Slack, Telegram, Zoom, VLC, OBS Studio, Spotify, Steam, GOG Galaxy, Notion, Obsidian, LibreOffice, 7-Zip, PowerToys, Python, Node.js, GIMP, Blender, Bitwarden, Signal and others, 60 in all. A few are only for Windows."],
       ["Does it install toolbars or other extras?", "No. It runs each program’s own installer, silently, and adds nothing."],
       ["Can it update my apps later?", "Yes. The Updates tab shows what has a newer version, and updates all of it at once."],
     ],

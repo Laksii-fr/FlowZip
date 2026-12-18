@@ -26,6 +26,7 @@ export const Foot = () => (
           <li><a href={`${REPO}/blob/master/extension/README.md`}>Browser extension</a></li>
           <li><a href={`${REPO}/issues`}>Report a problem</a></li>
           <li><Link href="/privacy">Privacy</Link></li>
+          <li><a href={`${REPO}#code-signing-policy`}>Code signing policy</a></li>
           <li><a href={`${REPO}/blob/master/ATTRIBUTION.md`}>Credits</a></li>
         </ul>
       </nav>

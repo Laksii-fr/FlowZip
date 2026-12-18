@@ -30,7 +30,7 @@ FlowZip is not made or endorsed by MDM's authors: please report its problems
 | [Inter](https://github.com/rsms/inter) | The Inter Project Authors | SIL OFL 1.1, `crates/flowzip-app/ui/fonts/LICENSE-inter.txt` |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | The JetBrains Mono Project Authors | SIL OFL 1.1, `crates/flowzip-app/ui/fonts/LICENSE-jetbrains-mono.txt` |
 | Most logos on the Apps page (`crates/flowzip-app/ui/logos`), from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) | Homarr Labs and contributors | Apache-2.0 |
-| Intel's, from [Simple Icons](https://simpleicons.org) | Simple Icons contributors | CC0 1.0 |
+| Those of Intel, Notepad++, Inkscape, Krita, KeePassXC, Proton VPN, Malwarebytes, GOG Galaxy, Ubisoft Connect and Battle.net, from [Simple Icons](https://simpleicons.org) | Simple Icons contributors | CC0 1.0 |
 | [Lucide](https://lucide.dev) icons | Lucide Icons and Contributors | ISC |
 | [Tauri](https://tauri.app) | The Tauri Programme within the Commons Conservancy | MIT or Apache-2.0 |
 
@@ -115,7 +115,8 @@ them as programs of their own.
 The names and logos on the Apps page belong to their owners, and are there only to say which program
 is meant. None of these companies and projects makes, sponsors or endorses FlowZip. The logos of
 VLC, OBS Studio, Cursor, LM Studio, ShareX, Everything, PowerToys and EA come from their makers' own
-sites, projects or Flathub pages. An owner who wants one removed can say so
+sites, projects or Flathub pages. GitHub's, Inkscape's and Ubisoft's are drawn in light grey instead of
+black, to be seen on a dark page. An owner who wants one removed can say so
 [here](https://github.com/Laksii-fr/FlowZip/issues).
 
 ## Libraries
