@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { Cursor } from "./Cursor";
 import { Glide } from "./Glide";
 import { Reveal } from "./Reveal";
 import { SITE } from "./site";
@@ -29,7 +30,7 @@ export const viewport: Viewport = { themeColor: "#0f0f11", colorScheme: "dark" }
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${head.variable} ${body.variable} ${mono.variable} ${hand.variable}`}>
-      <body>{children}<Glide /><Reveal /></body>
+      <body>{children}<Glide /><Reveal /><Cursor /></body>
     </html>
   );
 }
