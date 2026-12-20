@@ -226,6 +226,7 @@ details p { padding: 0 40px 22px 0; max-width: 68ch; }
 .say .button { margin-top: 18px; }
 .quotes { --shown: 3; position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 20px * (var(--shown) - 1)) / var(--shown)); gap: 20px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .quotes::-webkit-scrollbar { display: none; }
+.quotes.gliding { scroll-snap-type: none; scroll-behavior: auto; }
 .quotes li { display: flex; flex-direction: column; scroll-snap-align: start; padding: 22px 22px 20px; border: 1px solid var(--line-soft); background: var(--panel); }
 .quotes blockquote { margin: 0; color: var(--text); font-size: 16px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
 .quotes p { margin-top: auto; padding-top: 16px; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
