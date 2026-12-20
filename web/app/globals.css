@@ -417,3 +417,7 @@ details summary, details p { padding-left: 14px; }
 }
 @media (prefers-reduced-motion: no-preference) { .quotes { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
+
+/* The blob in place of the pointer (Cursor.tsx): above the page, never in the way of a click. */
+.blob-layer { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
+html.blob-on:not(:has(dialog[open])), html.blob-on:not(:has(dialog[open])) * { cursor: none !important; }
