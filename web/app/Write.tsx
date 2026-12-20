@@ -8,7 +8,7 @@ export function Write() {
   const [sent, action, sending] = useActionState<Sent, FormData>(send, {});
   return (
     <>
-      <button className="button" type="button" onClick={() => dialog.current?.showModal()}>Write one</button>
+      <button className="button glow" type="button" onClick={() => dialog.current?.showModal()}>Write one</button>
       <dialog ref={dialog} className="write" aria-labelledby="write-title" onPointerDown={(e) => e.target === e.currentTarget && dialog.current?.close()}>
         {sent.done ? (
           <div className="thanks">
