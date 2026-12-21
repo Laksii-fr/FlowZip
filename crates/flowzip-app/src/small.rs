@@ -17,6 +17,8 @@ use crate::manager::{Look, Manager};
 
 /// What FlowZip is started with by a browser's download.
 pub const QUIETLY: &str = "--quietly";
+/// What it is started with at login: no window, only its icon, ready for the browser.
+pub const BACKGROUND: &str = "--background";
 /// How long FlowZip stays without a window and without anything to do.
 const PATIENCE: Duration = Duration::from_secs(120);
 
@@ -71,9 +73,35 @@ pub fn set_quiet(app: &AppHandle, on: bool) {
     if let Some(quiet) = app.try_state::<Quiet>() {
         quiet.0.store(on, Relaxed);
     }
-    if let Some(manager) = app.try_state::<Arc<Manager>>() {
-        crate::show_tray(app, on || manager.settings().keep_running);
+    if app.try_state::<Arc<Manager>>().is_some() {
+        crate::show_tray(app, on || stays(app));
     }
+}
+
+/// FlowZip stays running in the background, as a browser's downloads want it: started at login or
+/// by a browser, or asked for something by one since. The next download is then taken at once,
+/// with no FlowZip to start first.
+#[derive(Default)]
+pub struct Resident(AtomicBool);
+
+impl Resident {
+    pub fn new(on: bool) -> Resident {
+        Resident(AtomicBool::new(on))
+    }
+
+    pub fn set(&self) {
+        self.0.store(true, Relaxed);
+    }
+}
+
+/// Whether FlowZip goes on running without its window: the settings say so, or it is
+/// [`Resident`].
+pub fn stays(app: &AppHandle) -> bool {
+    let resident = app
+        .try_state::<Resident>()
+        .is_some_and(|r| r.0.load(Relaxed));
+    let keep = app.try_state::<Arc<Manager>>();
+    resident || keep.is_some_and(|m| m.settings().keep_running)
 }
 
 /// Whether one is open for a download or an archive.
@@ -201,8 +229,7 @@ impl Idle {
     /// Whether it is time to go.
     pub fn over(&mut self, app: &AppHandle, busy: bool) -> bool {
         let quiet = app.state::<Quiet>().is_on();
-        let stays = app.state::<Arc<Manager>>().settings().keep_running;
-        if !quiet || stays || busy || any(app) {
+        if !quiet || stays(app) || busy || any(app) {
             self.0 = None;
             return false;
         }

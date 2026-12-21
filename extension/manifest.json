@@ -2,20 +2,19 @@
   "manifest_version": 3,
   "name": "FlowZip",
   "version": "0.0.0",
-  "description": "Sends your downloads, torrents and page links to the free FlowZip app on your computer.",
+  "description": "Sends your downloads, videos, torrents and page links to the free FlowZip app on your computer.",
   "homepage_url": "https://www.flowzip.site",
   "permissions": [
     "activeTab",
     "contextMenus",
+    "cookies",
     "downloads",
     "nativeMessaging",
     "scripting",
-    "storage"
+    "storage",
+    "webRequest"
   ],
-  "optional_permissions": [
-    "cookies"
-  ],
-  "optional_host_permissions": [
+  "host_permissions": [
     "<all_urls>"
   ],
   "background": {

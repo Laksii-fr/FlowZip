@@ -31,6 +31,7 @@ const server = createServer(async (req, res) => {
     <a id="magnet" href="magnet:?xt=urn:btih:${"a".repeat(40)}&dn=x" style="position:absolute;left:10px;top:10px">magnet</a>
     <a href="${zips}/gen/20K/one.mp3">One</a> <a href="${zips}/gen/21K/two.mp3">Two</a> <a href="${zips}/zip/files.zip#x">ZIP</a> <a href="/about">About</a> <a href="javascript:1">No</a>
     <video style="position:absolute;left:100px;top:100px;width:400px;height:240px;background:#333"></video>`);
+  if (pathname === "/clip.m3u8") return res.setHeader("content-type", "application/vnd.apple.mpegurl").end("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8\n");
   res.writeHead(404).end();
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -65,15 +66,9 @@ tell();
 // Where its own downloads go: set as a person would, as DevTools' way keeps extensions out of it.
 mkdirSync(join(profile, "Default"));
 writeFileSync(join(profile, "Default/Preferences"), JSON.stringify({ download: { default_directory: browserDownloads, prompt_for_download: false } }));
-// The extension with the sign-ins allowed: the question for them can't be answered here.
+// The extension as it is installed: its access to sites and cookies comes with it.
 const loaded = join(tmp, "extension");
 cpSync(join(root, "extension/dist/chromium"), loaded, { recursive: true });
-const its = JSON.parse(readFileSync(join(loaded, "manifest.json"), "utf8"));
-its.permissions.push(...its.optional_permissions);
-its.host_permissions = its.optional_host_permissions;
-delete its.optional_permissions;
-delete its.optional_host_permissions;
-writeFileSync(join(loaded, "manifest.json"), JSON.stringify(its));
 let browser;
 const startBrowser = () => spawn(process.argv[2], [`--user-data-dir=${profile}`, "--headless=new", "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0",
   `--load-extension=${loaded}`, "--disable-features=DisableLoadExtensionCommandLineSwitch", "about:blank"], { env, stdio: "ignore" });
@@ -128,7 +123,7 @@ try {
   await wait(400);
   is("and the browser keeps nothing of it", [theirs(), await run(back, "ext.downloads.search({}).then((d) => d.length)")], [[], 0]);
 
-  await run(back, "globalThis.allowed = ext.permissions.contains; ext.permissions.contains = async () => false; 1");
+  await run(back, "ext.storage.local.set({ signins: false }).then(() => 1)");
   // Without the sign-in FlowZip is refused: the browser goes on with it.
   await download(`${site}/private.pdf.bin`);
   await until("the browser's own", () => theirs().some((f) => f.startsWith("private")));
@@ -136,7 +131,7 @@ try {
   is("and the popup can say why", /403/.test((await run(back, "settings()")).problem.why), true);
 
   // The same with it.
-  await run(back, "ext.permissions.contains = allowed; 1");
+  await run(back, "ext.storage.local.set({ signins: true }).then(() => 1)");
   await download(`${site}/private.pdf.bin`);
   await until("the signed-in file", () => items().find((i) => i.name.startsWith("private") && i.status === "done"));
   ok("a file behind a sign-in comes with it");
@@ -190,6 +185,13 @@ try {
   const at = await until("the button", () => run(page, "(() => { const b = document.querySelector('flowzip-button')?.getBoundingClientRect(); return b?.width ? [b.x + b.width / 2, b.y + b.height / 2] : null; })()"));
   await click(...at);
   is("a video has a button that sends its page", (await until("the video", () => run(back, "said[1]"))), { show: `${site}/page` });
+  // A player that plays a stream: the extension sees the page load its playlist.
+  await run(page, "fetch('/clip.m3u8').then((r) => r.text())");
+  const seenNow = () => run(back, "ext.tabs.query({}).then(async (t) => (await Promise.all(t.map((x) => seenIn(x.id)))).flat().map((v) => [v.kind, v.url]))");
+  is("a stream the page plays is seen", await until("the stream", async () => (await seenNow()).length && seenNow()), [["stream", `${site}/clip.m3u8`]]);
+  await mouse("mouseMoved", 310, 230);
+  await click(...(await until("the button again", () => run(page, "(() => { const b = document.querySelector('flowzip-button')?.getBoundingClientRect(); return b?.width ? [b.x + b.width / 2, b.y + b.height / 2] : null; })()"))));
+  is("and the button sends the stream", (await until("the stream sent", () => run(back, "said[2]"))), { show: `${site}/clip.m3u8` });
   await run(back, "flowzip = really; ext.storage.local.set({ pages: false })");
   await until("no pages.js", () => run(back, "ext.scripting.getRegisteredContentScripts().then((s) => s.length === 0)"));
   ok("and it leaves the pages when it is turned off");

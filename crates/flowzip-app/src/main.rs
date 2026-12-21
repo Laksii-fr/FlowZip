@@ -31,7 +31,7 @@ use menu::{Click, Clicks};
 use queues::{Mode, Queue, Then};
 use serde_json::json;
 use settings::Settings;
-use small::{Given, Idle, Quiet, Small};
+use small::{Given, Idle, Quiet, Resident, Small};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter as _, Manager as _, RunEvent, State, WindowEvent};
@@ -172,7 +172,7 @@ fn set(app: AppHandle, manager: Shared, data: State<Data>, settings: Settings) -
         let _ = manager.set(before);
         return Err(format!("Windows' right-click menu can't be changed: {e}"));
     }
-    show_tray(&app, now.keep_running || app.state::<Quiet>().is_on());
+    show_tray(&app, small::stays(&app) || app.state::<Quiet>().is_on());
     Ok(())
 }
 
@@ -563,6 +563,13 @@ async fn choose_folder(app: AppHandle) -> Option<PathBuf> {
 
 /// Do what the browser's extension asks.
 async fn serve(app: AppHandle, manager: Arc<Manager>, inbox: Inbox, id: String, what: Request) {
+    // A browser that uses FlowZip finds it running the next time, as MDM does.
+    if !matches!(what, Request::List) {
+        app.state::<Resident>().set();
+        if app.state::<Quiet>().is_on() {
+            show_tray(&app, true);
+        }
+    }
     let ok = json!({ "ok": true });
     let answer = match what {
         Request::Download(ask) => take_over(&app, &manager, ask).await,
@@ -630,7 +637,10 @@ fn main() {
     if real {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             // A browser that didn't find FlowZip awake: its request is seen to all the same.
-            if args.iter().any(|a| a == small::QUIETLY) {
+            if args
+                .iter()
+                .any(|a| a == small::QUIETLY || a == small::BACKGROUND)
+            {
                 return;
             }
             if !opened(app, args.into_iter().skip(1), Path::new(&cwd)) {
@@ -642,8 +652,18 @@ fn main() {
         // Before the setup: a Mac may say what to open first.
         .manage(Opened::default())
         .manage(Small::default())
-        .manage(Quiet::new(std::env::args().any(|a| a == small::QUIETLY)))
-        .plugin(tauri_plugin_autostart::Builder::new().build())
+        .manage(Quiet::new(
+            std::env::args().any(|a| a == small::QUIETLY || a == small::BACKGROUND),
+        ))
+        .manage(Resident::new(
+            std::env::args().any(|a| a == small::QUIETLY || a == small::BACKGROUND),
+        ))
+        // At login FlowZip waits in the background for the browser, without its window.
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .args([small::BACKGROUND])
+                .build(),
+        )
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -667,6 +687,18 @@ fn main() {
             }
             if real && let Err(e) = menu::show(manager.settings().menu) {
                 eprintln!("FlowZip isn't in the right-click menu: {e}");
+            }
+            // What opens at login is as the settings say, and starts FlowZip as this version does.
+            if real {
+                let login = app.autolaunch();
+                let done = match manager.settings().open_at_login {
+                    true => login.enable(),
+                    false if login.is_enabled().unwrap_or(false) => login.disable(),
+                    false => Ok(()),
+                };
+                if let Err(e) = done {
+                    eprintln!("What opens at login is unchanged: {e}");
+                }
             }
             app.manage(manager.clone());
             extension::refresh(&data);
@@ -712,7 +744,7 @@ fn main() {
             }
             tray.build(app)?;
             let quiet = app.state::<Quiet>().is_on();
-            show_tray(app.handle(), quiet || manager.settings().keep_running);
+            show_tray(app.handle(), quiet || small::stays(app.handle()));
             // Not made by Tauri itself ("create": false), which can't know whether it is to be seen.
             let main = app.config().app.windows[0].clone();
             tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
@@ -720,6 +752,27 @@ fn main() {
                 .decorations(framed())
                 .build()?;
 
+            // The browser's requests: looked for often, and from the start, not once the window
+            // is there. The browser's download waits meanwhile.
+            {
+                let (app, manager, inbox) = (app.handle().clone(), manager.clone(), inbox.clone());
+                app.manage(inbox.clone());
+                std::thread::spawn(move || {
+                    let mut beat: Option<std::time::Instant> = None;
+                    loop {
+                        if beat.is_none_or(|b| b.elapsed() >= browser::BEAT) {
+                            inbox.beat();
+                            beat = Some(std::time::Instant::now());
+                        }
+                        for (id, ask) in inbox.take() {
+                            let (app, manager) = (app.clone(), manager.clone());
+                            let work = serve(app, manager, inbox.clone(), id, ask);
+                            tauri::async_runtime::spawn(work);
+                        }
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                });
+            }
             let app = app.handle().clone();
             std::thread::spawn(move || {
                 let mut awake = None;
@@ -749,13 +802,8 @@ fn main() {
                         let work = clicked(app.clone(), manager.clone(), clicks);
                         tauri::async_runtime::spawn(work);
                     }
-                    // Once the window listens: a request waits until then.
+                    // Once the window listens: what is to be opened waits until then.
                     if app.state::<Ready>().0.load(Relaxed) {
-                        for (id, ask) in inbox.take() {
-                            let (app, manager) = (app.clone(), manager.clone());
-                            let work = serve(app, manager, inbox.clone(), id, ask);
-                            tauri::async_runtime::spawn(work);
-                        }
                         let files =
                             std::mem::take(&mut *state.0.lock().unwrap_or_else(|e| e.into_inner()));
                         for file in files {
@@ -839,7 +887,7 @@ fn main() {
             event: WindowEvent::CloseRequested { api, .. },
             ..
         } if label == "main" => {
-            let stays = app.state::<Arc<Manager>>().settings().keep_running;
+            let stays = small::stays(app);
             // A download that has a window of its own goes on.
             if stays || small::any(app) {
                 api.prevent_close();
@@ -863,7 +911,13 @@ fn main() {
                 show_window(app);
             }
         }
-        RunEvent::Exit => app.state::<Arc<Manager>>().close(),
+        RunEvent::Exit => {
+            // The browser starts FlowZip again for its next download.
+            if let Some(inbox) = app.try_state::<Inbox>() {
+                inbox.asleep();
+            }
+            app.state::<Arc<Manager>>().close()
+        }
         _ => {}
     });
 }

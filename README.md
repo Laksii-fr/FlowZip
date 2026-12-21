@@ -38,7 +38,7 @@ stays ready, and FlowZip fetches only the rest.
 <tr>
 <td width="46%" valign="middle">
 <h2>🪟 One small window per download</h2>
-<p>Click a download in your browser and a small window pops up. Not a whole app.</p>
+<p>Click a download in your browser and a small window pops up at once. Not a whole app.</p>
 <p>Pick the name, the folder and the queue, press start, and watch it go.</p>
 <p>Going to bed? Have it <b>shut down your PC when it's done</b>.</p>
 <p><a href="extension/README.md">Get the browser extension →</a></p>
@@ -83,7 +83,7 @@ Windows, Homebrew on a Mac and Flatpak on Linux.
 | 🧹 **Frees the space** | Tick *Remove the archive once extracted*, and it goes once every file in it is out, with all of its parts. A 7z gives its room back while it is extracted |
 | 🗜️ **Makes ZIPs** | Drop your files in, and lock them with AES-256 if you like |
 | 🧲 **Torrents** | Magnet links and .torrent files, all of one or only some files |
-| 🎬 **Videos from web pages** | Choose the quality, or only the sound. For videos you are allowed to save |
+| 🎬 **Videos from web pages** | The extension finds what a page plays, streams too. Choose the quality, or only the sound. For videos you are allowed to save |
 | 🚀 **Fast** | Several connections for each download, even for one large file inside a ZIP |
 | ⏸️ **Pause and resume** | Also after a restart |
 | 🖱️ **In the right-click menu** | Extract and create ZIPs from Windows' File Explorer |

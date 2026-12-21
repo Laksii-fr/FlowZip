@@ -174,7 +174,7 @@ export const GUIDES: Guide[] = [
     ],
     asked: [
       ["Does a download manager make downloads faster?", "Sometimes. It helps when the server gives each connection only so much. When your own connection is the limit, nothing can."],
-      ["Can it download videos?", "Yes, from YouTube and many other sites: paste the page’s address and choose the quality. Only download videos that are yours or that you are allowed to save."],
+      ["Can it download videos?", "Yes, from YouTube and many other sites: paste the page’s address and choose the quality, or let the extension find what the page plays, streams too. Only download videos that are yours or that you are allowed to save."],
       ["Is there a download manager for Mac?", "Yes: FlowZip runs on Macs with Apple silicon and with Intel, from macOS 11 on."],
     ],
   },
@@ -201,7 +201,7 @@ export const GUIDES: Guide[] = [
     asked: [
       ["Are torrents legal?", "The technique is. Whether a download is depends on what it is and on the law where you live."],
       ["Why does my torrent not start?", "Somebody has to be sharing it. Old torrents may have no one left. Leave it for a while, or look for a newer one."],
-      ["Does it open magnet links from my browser?", "Yes. Choose FlowZip for magnet links in your system, or turn on Work on web pages in the browser extension."],
+      ["Does it open magnet links from my browser?", "Yes. Choose FlowZip for magnet links in your system, or click them with the browser extension added: it takes them from the start."],
     ],
   },
   {

@@ -69,11 +69,9 @@
     if (!e.isTrusted || !video) return;
     e.stopPropagation();
     clearTimeout(hiding);
-    const src = video.currentSrc;
-    const file = /^https?:/i.test(src) && !/\.(m3u8|mpd)(\?|$)/i.test(src) && !/(^|\.)(youtube|vimeo|tiktok|facebook|instagram|x|twitter)\.com$/.test(location.hostname);
     say("Asking FlowZip…");
-    // A plain file is one; anything else is found by its page.
-    const ok = await ask(file ? { file: src } : { show: location.href });
+    // The extension knows what the page loaded: the file, or the stream a player puts together.
+    const ok = await ask({ video: video.currentSrc || null });
     say(ok ? "Sent to FlowZip" : "FlowZip didn't answer");
     later(2500);
   };

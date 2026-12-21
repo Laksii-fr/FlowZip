@@ -54,7 +54,7 @@ const SECTIONS = [
     { key: "notify", name: "Notify me when a download ends" },
     { key: "keep_awake", name: "Keep the computer awake while downloading" },
     { key: "keep_running", name: "Keep running when I close the window", hint: "Downloads go on. Open FlowZip again from its icon in the menu bar or the notification area." },
-    { key: "open_at_login", name: "Open FlowZip when I log in" },
+    { key: "open_at_login", name: "Open FlowZip when I log in", hint: "Without its window: it waits by its icon, so what the browser hands over comes up at once." },
     { key: "quit_when_done", name: "Quit when every download has finished", hint: "Stays open if one of them failed." },
     { is: "updates", name: "Updates" },
     { key: "updates", name: "Look for updates by itself", hint: "Twice a day. Nothing is installed until you say so." },
