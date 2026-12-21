@@ -52,6 +52,15 @@ Var FlowW
 Var FlowH
 Var FlowLogo
 Var FlowLogoImage
+; The progress page's own buttons, and the lines round them
+Var FlowNextButton
+Var FlowNextEdge
+Var FlowCancelButton
+Var FlowCancelEdge
+; Whether the page's own button was pressed
+Var FlowPressed
+; When the page came up, in milliseconds since Windows started
+Var FlowShownAt
 
 ; What is installed already: "" for nothing, nsis, or wix (FlowZip from the .msi)
 Var FlowFound
@@ -214,19 +223,28 @@ Var DeleteAppDataCheckboxState
     System::Call "user32::SetWindowPos(p $HWNDPARENT, p 0, i r3, i r4, i r5, i r6, i 0x14)"
     System::Free $1
     System::Free $2
-    ; The stock buttons: dark, and where the pages have theirs. Only the progress page shows
-    ; one, Cancel, and Back comes back if something stops the setup.
-    !insertmacro FlowNative 1 420
-    !insertmacro FlowNative 2 420
-    !insertmacro FlowNative 3 300
+    ; The stock buttons, which can't take FlowZip's colours, out of sight: NSIS shows and hides
+    ; them as it goes, but off the window it doesn't matter. Enter and Esc still go to them.
+    !insertmacro FlowAway 1
+    !insertmacro FlowAway 2
+    !insertmacro FlowAway 3
+    ; The progress page's own Next and Cancel, drawn like the app's, on the window itself and
+    ; with the stock buttons' numbers: a click on one is a click on those, which NSIS only
+    ; takes while they are on. Next is greyed out until it is done (FlowInstalled).
+    !insertmacro FlowOwn $FlowNextButton $FlowNextEdge 1 "Next" 420 112
+    !insertmacro FlowOwn $FlowCancelButton $FlowCancelEdge 2 "Cancel" 300 108
+    Push 0
+    Call ${UN}FlowButtonsDone
     ; Every page fills it: they are put where this one is.
     GetDlgItem $0 $HWNDPARENT 1018
     System::Call "user32::SetWindowPos(p r0, p 0, i 0, i 0, i r7, i r8, i 0x14)"
   FunctionEnd
 
-  ; The standard wizard's buttons, header, lines and branding, hidden again on each page:
-  ; the pages have their own. Enter and Esc still go to the hidden Next and Cancel.
+  ; The standard wizard's header, lines and branding, hidden again on each page, and the
+  ; progress page's buttons until that page shows them.
   Function ${UN}FlowChrome
+    Push 0
+    Call ${UN}FlowShowButtons
     !insertmacro FlowHide 1
     !insertmacro FlowHide 2
     !insertmacro FlowHide 3
@@ -266,6 +284,9 @@ Var DeleteAppDataCheckboxState
     Pop $FlowLogo
     ${NSD_SetImage} $FlowLogo "$PLUGINSDIR\logo-$0.bmp" $FlowLogoImage
 
+    System::Call "kernel32::GetTickCount() i .s"
+    Pop $FlowShownAt
+    StrCpy $FlowPressed 0
     !insertmacro FlowText 112 36 400 44 $1 $FlowFontHead ${FLOW_TEXT} ${FLOW_GROUND}
     !insertmacro FlowText 113 80 400 20 $2 $FlowFontText ${FLOW_TEXT3} ${FLOW_GROUND}
   FunctionEnd
@@ -279,25 +300,94 @@ Var DeleteAppDataCheckboxState
     SetCtlColors $FlowLast ${FLOW_TEXT} ${FLOW_LINE}
   FunctionEnd
 
+  ; A click that began on the page before is not one for this page: a quick install puts
+  ; Finish where Install was, under the mouse, and it would take that click too.
+  Function ${UN}FlowSettled
+    System::Call "kernel32::GetTickCount() i .r0"
+    IntOp $0 $0 - $FlowShownAt
+    ${If} $0 < 500
+      Push 0
+    ${Else}
+      Push 1
+    ${EndIf}
+  FunctionEnd
+
   Function ${UN}FlowNext
-    SendMessage $HWNDPARENT 0x408 1 0
+    Call ${UN}FlowSettled
+    Pop $0
+    ${If} $0 = 1
+      StrCpy $FlowPressed 1
+      SendMessage $HWNDPARENT 0x408 1 0
+    ${EndIf}
+  FunctionEnd
+
+  ; A page only goes on when its button was pressed, or Enter: something else sometimes tells
+  ; the setup to go on by itself, and so went past the finish page with what was ticked.
+  Function ${UN}FlowMeant
+    ${If} $FlowPressed <> 1
+      System::Call "user32::GetKeyState(i 0x0D) i .r0"
+      IntOp $0 $0 & 0x8000
+      ${IfThen} $0 = 0 ${|} Abort ${|}
+    ${EndIf}
+    StrCpy $FlowPressed 0
   FunctionEnd
 
   Function ${UN}FlowCancel
-    SendMessage $HWNDPARENT ${WM_COMMAND} 2 0
+    Call ${UN}FlowSettled
+    Pop $0
+    ${IfThen} $0 = 1 ${|} SendMessage $HWNDPARENT ${WM_COMMAND} 2 0 ${|}
   FunctionEnd
 
   Function ${UN}FlowFreeLogo
     ${NSD_FreeImage} $FlowLogoImage
   FunctionEnd
 
+  ; Shows the progress page's buttons (1) or hides them (0)
+  Function ${UN}FlowShowButtons
+    Pop $0
+    ${If} $0 = 1
+      StrCpy $0 ${SW_SHOW}
+    ${Else}
+      StrCpy $0 ${SW_HIDE}
+    ${EndIf}
+    ShowWindow $FlowNextButton $0
+    ShowWindow $FlowNextEdge $0
+    ShowWindow $FlowCancelButton $0
+    ShowWindow $FlowCancelEdge $0
+  FunctionEnd
+
+  ; Next on and Cancel greyed out (1), as NSIS has its buttons once it is done, or the other
+  ; way round (0) while it works
+  Function ${UN}FlowButtonsDone
+    Pop $0
+    ${If} $0 = 1
+      SetCtlColors $FlowNextButton ${FLOW_ON} ${FLOW_GREEN}
+      SetCtlColors $FlowNextEdge ${FLOW_TEXT} ${FLOW_GREEN}
+      SetCtlColors $FlowCancelButton ${FLOW_TEXT3} ${FLOW_GROUND}
+      SetCtlColors $FlowCancelEdge ${FLOW_TEXT} ${FLOW_LINESOFT}
+    ${Else}
+      SetCtlColors $FlowNextButton ${FLOW_TEXT3} ${FLOW_RAISED}
+      SetCtlColors $FlowNextEdge ${FLOW_TEXT} ${FLOW_RAISED}
+      SetCtlColors $FlowCancelButton ${FLOW_TEXT} ${FLOW_PANEL}
+      SetCtlColors $FlowCancelEdge ${FLOW_TEXT} ${FLOW_LINE}
+    ${EndIf}
+    System::Call "user32::InvalidateRect(p $FlowNextButton, p 0, i 1)"
+    System::Call "user32::InvalidateRect(p $FlowNextEdge, p 0, i 1)"
+    System::Call "user32::InvalidateRect(p $FlowCancelButton, p 0, i 1)"
+    System::Call "user32::InvalidateRect(p $FlowCancelEdge, p 0, i 1)"
+  FunctionEnd
+
   ; The page with the progress bar: the stock one, its list hidden and the rest restyled.
   Function ${UN}FlowProgress
     Pop $1 ; heading
     Call ${UN}FlowChrome
-    ; Cancel stays: greyed out while it works, and the way out if something stops it
-    GetDlgItem $0 $HWNDPARENT 2
-    ShowWindow $0 ${SW_SHOW}
+    ; Next, once it is done, goes on to the last page; Cancel is the way out if something
+    ; stops it. (Moving on by itself raced a quick install: the last page could close as it
+    ; came up.) Passive mode has no use for them: it closes by itself.
+    ${If} $PassiveMode <> 1
+      Push 1
+      Call ${UN}FlowShowButtons
+    ${EndIf}
     FindWindow $FlowPage "#32770" "" $HWNDPARENT
     SetCtlColors $FlowPage ${FLOW_TEXT} ${FLOW_GROUND}
     GetDlgItem $0 $FlowPage 1016
@@ -352,14 +442,27 @@ Var DeleteAppDataCheckboxState
   FunctionEnd
 !macroend
 
-!macro FlowNative id x
+!macro FlowAway id
   GetDlgItem $0 $HWNDPARENT ${id}
-  System::Call 'uxtheme::SetWindowTheme(p r0, w "DarkMode_Explorer", p 0)'
+  System::Call "user32::SetWindowPos(p r0, p 0, i -3000, i -3000, i 0, i 0, i 0x15)"
+!macroend
+
+; A button of the app's on the window itself, for the progress page: the words on top, then
+; the line round them (made later, so under them). Hidden until that page shows it.
+!macro FlowOwn button edge id text x w
   !insertmacro FlowScale $1 ${x}
   !insertmacro FlowScale $2 ${FLOW_BUTTON_Y}
-  !insertmacro FlowScale $3 112
+  !insertmacro FlowScale $3 ${w}
   !insertmacro FlowScale $4 32
-  System::Call "user32::SetWindowPos(p r0, p 0, i r1, i r2, i r3, i r4, i 0x14)"
+  System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w "${text}", i 0x44000301, i r1, i r2, i r3, i r4, p $HWNDPARENT, p ${id}, p 0, p 0) p .r0'
+  StrCpy ${button} $0
+  SendMessage $0 ${WM_SETFONT} $FlowFontStrong 1
+  IntOp $1 $1 - 1
+  IntOp $2 $2 - 1
+  IntOp $3 $3 + 2
+  IntOp $4 $4 + 2
+  System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w "", i 0x44000000, i r1, i r2, i r3, i r4, p $HWNDPARENT, p 0, p 0, p 0) p .r0'
+  StrCpy ${edge} $0
 !macroend
 
 !macro FlowHide id
@@ -371,6 +474,14 @@ Var DeleteAppDataCheckboxState
 !insertmacro FlowFunctions "un."
 
 ; --- The setup ---
+
+; The last thing the install and uninstall sections do (installer.nsi): Next comes on
+!macro FlowInstalled UN
+  ${If} $FlowNextButton != ""
+    Push 1
+    Call ${UN}FlowButtonsDone
+  ${EndIf}
+!macroend
 
 
 ; What is there already, the way Tauri's page that asks whether to reinstall looks for it
@@ -484,6 +595,7 @@ Function FlowChangeDir
 FunctionEnd
 
 Function FlowWelcomeLeave
+  Call FlowMeant
   ${If} $FlowDirBox != ""
     ${NSD_GetText} $FlowDirBox $INSTDIR
   ${EndIf}
@@ -542,6 +654,7 @@ Function FlowToggleDesktop
 FunctionEnd
 
 Function FlowFinishLeave
+  Call FlowMeant
   ${NSD_GetState} $FlowLaunch $FlowLaunchState
   ${NSD_GetState} $FlowDesktop $FlowDesktopState
   ${If} $FlowDesktopState == ${BST_CHECKED}
@@ -581,6 +694,7 @@ Function un.FlowToggleAppData
 FunctionEnd
 
 Function un.FlowConfirmLeave
+  Call un.FlowMeant
   ${NSD_GetState} $DeleteAppDataCheckbox $0
   ${If} $0 == ${BST_CHECKED}
     StrCpy $DeleteAppDataCheckboxState 1
