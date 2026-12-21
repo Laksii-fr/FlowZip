@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.1
+
+- The Windows setup has FlowZip's own look: dark, in its colours and fonts, with its logo and its flat
+  buttons, in place of the standard grey wizard. It says what is installed already and offers to update
+  or reinstall it; the uninstaller asks the same way, with "Delete my settings, queues and download
+  history too" left unticked. Updates from inside FlowZip show only its progress page, as before.
+
 ## 0.11.0
 
 - A download from the browser comes up at once. FlowZip waits in the background, by its icon, once the
