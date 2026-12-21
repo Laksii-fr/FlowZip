@@ -6,3 +6,5 @@ crates/*/tests/fixtures/** -text
 *.icns binary
 *.ico binary
 *.png binary
+*.ttf binary
+*.bmp binary
