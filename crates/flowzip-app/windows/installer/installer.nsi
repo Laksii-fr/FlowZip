@@ -255,7 +255,7 @@ Page custom FlowWelcome FlowWelcomeLeave
 !endif
 !insertmacro MUI_PAGE_STARTMENU Application $AppStartMenuFolder
 
-; 5. Installation page, in FlowZip's colours; on to the next page by itself once it is done
+; 5. Installation page, in FlowZip's colours; Next goes on to the finish page once it is done
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW FlowInstalling
 !insertmacro MUI_PAGE_INSTFILES
 
@@ -485,8 +485,13 @@ Section Install
     !insertmacro NSIS_HOOK_POSTINSTALL
   !endif
 
-  ; Auto close this page: in passive mode, and on to FlowZip's finish page otherwise
-  SetAutoClose true
+  ; Auto close this page for passive mode
+  ${If} $PassiveMode = 1
+    SetAutoClose true
+  ${EndIf}
+
+  ; FlowZip: its Next on the progress page comes on
+  !insertmacro FlowInstalled ""
 SectionEnd
 
 ; Arguments passed with the `/ARGS` flag,
@@ -655,8 +660,14 @@ Section Uninstall
     !insertmacro NSIS_HOOK_POSTUNINSTALL
   !endif
 
-  ; Auto close: on to FlowZip's last page, which passive mode and updating skip
-  SetAutoClose true
+  ; Auto close if passive mode or updating
+  ${If} $PassiveMode = 1
+  ${OrIf} $UpdateMode = 1
+    SetAutoClose true
+  ${EndIf}
+
+  ; FlowZip: its Next on the progress page comes on
+  !insertmacro FlowInstalled "un."
 SectionEnd
 
 !if "${INSTALLMODE}" == "both"
