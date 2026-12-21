@@ -27,8 +27,13 @@ const FIREFOX_ID: &str = "flowzip@laksii-fr.github.io";
 const LONGEST: u32 = 1 << 20;
 /// How long the app may take to look at a download before the browser keeps it.
 const PATIENCE: Duration = Duration::from_secs(25);
-/// How long until the app is taken not to be running, and started.
+/// How long until the app is taken not to be running, and started, though it says it is.
 const ASLEEP: Duration = Duration::from_millis(1500);
+/// The file the running app touches now and again ([`Inbox::beat`]), beside the inbox.
+const AWAKE: &str = "awake";
+/// How often it does, and how old the file may be while the app still runs.
+pub const BEAT: Duration = Duration::from_millis(1000);
+const FRESH: Duration = Duration::from_millis(3500);
 
 /// A download as the browser has it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -184,6 +189,30 @@ impl Inbox {
         asks
     }
 
+    fn awake_file(&self) -> PathBuf {
+        self.0.with_file_name(AWAKE)
+    }
+
+    /// Say that the app runs and takes requests: done every [`BEAT`] while it does.
+    pub fn beat(&self) {
+        let _ = std::fs::write(self.awake_file(), std::process::id().to_string());
+    }
+
+    /// Say that it no longer does.
+    pub fn asleep(&self) {
+        let _ = std::fs::remove_file(self.awake_file());
+    }
+
+    /// Whether the app has said lately that it runs.
+    fn awake(&self) -> bool {
+        let at = std::fs::metadata(self.awake_file()).and_then(|m| m.modified());
+        at.is_ok_and(|at| {
+            SystemTime::now()
+                .duration_since(at)
+                .is_ok_and(|d| d < FRESH)
+        })
+    }
+
     pub fn answer(&self, id: &str, answer: &Value) {
         if let Err(e) = self.leave(&format!("{id}.answer"), answer) {
             eprintln!("No answer to the browser: {e}");
@@ -203,6 +232,13 @@ impl Inbox {
         let answer = self.0.join(format!("{id}.answer"));
         let (began, mut start) = (Instant::now(), start);
         let wakes = start.is_some();
+        // Not running: started now, not after waiting to see whether it is.
+        if !self.awake() {
+            if !wakes && std::fs::remove_file(&request).is_ok() {
+                return Ok(json!({ "ok": false, "why": "asleep" }));
+            }
+            start.take().into_iter().for_each(|start| start());
+        }
         loop {
             if let Ok(bytes) = std::fs::read(&answer) {
                 let _ = std::fs::remove_file(&answer);
@@ -219,7 +255,7 @@ impl Inbox {
                 let _ = std::fs::remove_file(&request);
                 return Ok(json!({ "ok": false, "why": "FlowZip didn't answer" }));
             }
-            std::thread::sleep(Duration::from_millis(40));
+            std::thread::sleep(Duration::from_millis(15));
         }
     }
 }
@@ -585,6 +621,8 @@ mod tests {
     fn a_request_is_taken_once_and_answered() {
         let tmp = tempfile::tempdir().unwrap();
         let inbox = Inbox::new(tmp.path()).unwrap();
+        // It runs, and isn't started again.
+        inbox.beat();
         let app = inbox.clone();
         let running = std::thread::spawn(move || {
             loop {
@@ -604,6 +642,27 @@ mod tests {
             std::fs::read_dir(tmp.path().join("inbox")).unwrap().count(),
             0
         );
+    }
+
+    #[test]
+    fn a_running_app_is_known_at_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let inbox = Inbox::new(tmp.path()).unwrap();
+        assert!(!inbox.awake());
+        inbox.beat();
+        assert!(inbox.awake());
+        inbox.asleep();
+        assert!(!inbox.awake());
+        // Not running: started at once, without the wait for it to take the request.
+        let app = inbox.clone();
+        let began = Instant::now();
+        let start = move || {
+            let (id, _) = app.take().pop().unwrap();
+            app.answer(&id, &json!({ "ok": true }));
+        };
+        let answer = inbox.hand_over(&Request::Show("https://a.test/".into()), Some(start));
+        assert_eq!(answer.unwrap(), json!({ "ok": true }));
+        assert!(began.elapsed() < ASLEEP);
     }
 
     #[test]

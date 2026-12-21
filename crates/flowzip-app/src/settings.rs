@@ -183,7 +183,7 @@ impl Default for Settings {
             notify: true,
             keep_awake: true,
             keep_running: false,
-            open_at_login: false,
+            open_at_login: true,
             quit_when_done: false,
             bits: false,
             updates: true,

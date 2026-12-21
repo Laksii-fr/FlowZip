@@ -19,10 +19,17 @@ there, the browser simply goes on. Downloads in private windows always stay with
   torrents, no small files, or never from certain sites.
 - **Its button** takes a pasted link, and shows your downloads to pause and resume.
 - **All links on this page** lists them by kind, to download many at once. Also in the right-click menu.
-- **Work on web pages**, off until you allow it: magnet links you click go to FlowZip, and videos have
-  a button to get them. The package for Chrome's store has no video button yet
+- **Videos** the pages play are noticed as the browser loads them, as files or as streams (HLS,
+  DASH): the button's number says how many, and its list gets each one. Videos have a button of
+  their own too, which gets the one playing. The package for Chrome's store has neither yet
   ([why](store/STORES.md)).
-- **Use my sign-ins**, off until you allow it: for files on sites you are signed in to.
+- **Work on web pages**, on unless you turn it off: magnet links you click go to FlowZip, and the
+  button on videos.
+- **Use my sign-ins**, on unless you turn it off: your cookies go with a download, for files on sites
+  you are signed in to. Only to the app on this computer.
+
+It asks for access to every site when it is installed, as other download managers' extensions do:
+it needs it to see the videos pages load and to send your sign-ins along.
 
 Only download videos that are yours or that you are allowed to save.
 

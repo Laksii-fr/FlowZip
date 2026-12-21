@@ -1,17 +1,17 @@
 const $ = (id) => document.getElementById(id);
 const store = (change) => ext.storage.local.set(change);
-const EVERY_PAGE = { origins: [EVERYWHERE] }, COOKIES = { permissions: ["cookies"], origins: [EVERYWHERE] };
+const EVERY_PAGE = { origins: [EVERYWHERE] };
 
 async function show() {
-  const { on, kinds, sites, least, pages, problem } = await settings();
+  const { on, kinds, sites, least, pages, signins, problem } = await settings();
   $("on").checked = on;
   $("archives").checked = kinds === "archives";
   $("archives").disabled = $("least").disabled = $("sites").disabled = !on;
   $("least").value = least;
   $("sites").value = sites;
   $("pages").checked = pages && (await may(EVERY_PAGE));
-  $("sign-ins").checked = await may(COOKIES);
-  $("pages-hint").textContent = `${VIDEO ? "Puts a button on videos, and takes the magnet links you click." : "Takes the magnet links you click."} Your browser asks for permission first.`;
+  $("sign-ins").checked = signins;
+  $("pages-hint").textContent = VIDEO ? "Puts a button on videos, and takes the magnet links you click." : "Takes the magnet links you click.";
   // Safari tells no extension of its downloads.
   for (const row of document.querySelectorAll("[data-downloads]")) row.hidden = !ext.downloads;
   const recent = problem && !["missing", "asleep"].includes(problem.why) && Date.now() - problem.at < 10 * 60_000;
@@ -51,6 +51,34 @@ function row(i) {
   return li;
 }
 
+/** The videos the extension saw `tab` load, each to be got. */
+async function videos(tab) {
+  const key = `seen-${tab.id}`;
+  const seen = (await ext.storage.session?.get(key).catch(() => ({})))?.[key] ?? [];
+  $("videos").hidden = seen.length === 0;
+  $("videos").replaceChildren(...seen.map((v) => {
+    const li = document.createElement("li");
+    const [about, name, what, get] = ["div", "b", "small", "button"].map((n) => document.createElement(n));
+    const path = parsed(v.url)?.pathname ?? "";
+    name.textContent = name.title = decodeURIComponent(path.split("/").filter(Boolean).pop() ?? "") || tab.title || v.url;
+    what.textContent = v.kind === "stream" ? `Stream, ${/\.mpd/i.test(path) ? "DASH" : "HLS"}` : v.size ? `Video file, ${bytes(v.size)}` : "Video file";
+    about.append(name, what);
+    get.className = "small";
+    get.textContent = "Get";
+    get.setAttribute("aria-label", `Get ${name.textContent}`);
+    get.onclick = async () => {
+      get.disabled = true;
+      get.textContent = "Asking…";
+      if (await ext.runtime.sendMessage({ seen: v, tab: tab.id }).catch(() => false)) window.close();
+      else { get.textContent = "Didn't work"; get.disabled = false; }
+    };
+    li.append(about, get);
+    return li;
+  }));
+}
+
+const parsed = (url) => { try { return new URL(url); } catch { return null; } };
+
 /** What FlowZip is doing. "asleep": it is installed and doesn't run. */
 async function refresh() {
   const got = await flowzip({ list: true, browser: BROWSER });
@@ -81,21 +109,14 @@ $("on").onchange = async (e) => { await store({ on: e.target.checked }); show();
 $("archives").onchange = (e) => store({ kinds: e.target.checked ? "archives" : "all" });
 $("least").onchange = (e) => { const n = Math.min(10000, Math.max(0, Math.round(+e.target.value || 0))); e.target.value = n; store({ least: n }); };
 $("sites").onchange = (e) => store({ sites: e.target.value.trim() });
-// Asked for at once: a browser only lets a click do that.
+// Firefox lets the user take the extension's access to sites back: asked for again here, which
+// only a click may do.
 $("pages").onchange = async (e) => {
-  const on = e.target.checked && (await ext.permissions.request(EVERY_PAGE).catch(() => false));
+  const on = e.target.checked && (await may(EVERY_PAGE) || (await ext.permissions.request(EVERY_PAGE).catch(() => false)));
   await store({ pages: on });
-  if (!on && !(await may(COOKIES))) await ext.permissions.remove(EVERY_PAGE).catch(() => {});
   show();
 };
-$("sign-ins").onchange = async (e) => {
-  if (e.target.checked) await ext.permissions.request(COOKIES).catch(() => {});
-  else {
-    await ext.permissions.remove({ permissions: ["cookies"] }).catch(() => {});
-    if (!(await settings()).pages) await ext.permissions.remove(EVERY_PAGE).catch(() => {});
-  }
-  show();
-};
+$("sign-ins").onchange = async (e) => { await store({ signins: e.target.checked }); show(); };
 $("open").onclick = async () => { await flowzip({ open: true }); window.close(); };
 
 (async () => {
@@ -107,6 +128,7 @@ $("open").onclick = async () => { await flowzip({ open: true }); window.close();
   $("video").hidden = !web || !VIDEO;
   $("links").onclick = () => pickLinks(tab).then(() => window.close(), () => { $("links").textContent = "Not on this page"; $("links").disabled = true; });
   $("video").onclick = async () => { if ((await flowzip({ show: tab.url })).ok) window.close(); };
+  if (web && VIDEO) videos(tab);
   // For as long as it is open.
   for (;;) { const on = await refresh(); await new Promise((r) => setTimeout(r, on ? 1000 : 3000)); }
 })();

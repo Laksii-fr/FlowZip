@@ -28,6 +28,10 @@ input:is([type=text], [type=search], [type=number]):focus { border-color: var(--
 .page .button { flex: 1; padding: 0 8px; }
 ul { list-style: none; padding: 0; }
 #list { max-height: 250px; margin: 10px 0 0; overflow-y: auto; }
+#videos { max-height: 170px; margin: 10px 0 0; overflow-y: auto; }
+#videos li { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid #2a2a2f; }
+#videos div { flex: 1; min-width: 0; }
+#videos b, #videos small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #list li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid #2a2a2f; }
 #list div { flex: 1; min-width: 0; }
 #list b, #list small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

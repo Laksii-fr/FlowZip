@@ -372,7 +372,9 @@ pub fn volumes(first: &Path) -> Vec<PathBuf> {
             return true;
         }
         if let Some(stem) = &part {
-            let n = other.strip_suffix(".rar").and_then(|s| s.strip_prefix(stem.as_str()));
+            let n = other
+                .strip_suffix(".rar")
+                .and_then(|s| s.strip_prefix(stem.as_str()));
             return n.is_some_and(digits);
         }
         if let Some(stem) = &split {

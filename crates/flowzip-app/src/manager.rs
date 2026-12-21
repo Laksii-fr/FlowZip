@@ -950,12 +950,19 @@ impl Manager {
         }
         let url = address(url)?;
         let settings = self.settings();
+        // A player's stream, as the extension saw the page load it: the video tools get it.
+        if is_stream(url.path()) {
+            return self.look_at_video(&url, &settings).await;
+        }
         let mut opts = self.options(&settings, &url);
         let headers = as_the_browser(ask, &mut opts);
         let again = self.lock().items.iter().any(|i| i.url == url);
         let info = mdm_engine::probe(url.clone(), headers.clone(), &opts)
             .await
             .map_err(|e| anyhow::anyhow!(said(&e)))?;
+        if is_stream(&info.file_name) {
+            return self.look_at_video(&url, &settings).await;
+        }
         if info.web_page {
             // A download of the browser's that is a page here, such as one to sign in on.
             if ask.is_some() {
@@ -1903,6 +1910,13 @@ fn free_name(folder: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> PathBu
         .chain((1..).map(|n| folder.join(format!("{stem} ({n}){ext}"))))
         .find(|p| !p.exists() && !taken(p))
         .expect("a free name")
+}
+
+/// Whether `path` (an address's, or a file's name) is an HLS or DASH stream's playlist, which only
+/// the video tools put together into a video.
+fn is_stream(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
+    path.ends_with(".m3u8") || path.ends_with(".mpd")
 }
 
 /// An address as typed or pasted.

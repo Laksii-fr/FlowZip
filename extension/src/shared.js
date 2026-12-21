@@ -12,7 +12,9 @@ const DEFAULTS = {
   /** Smaller files stay with it too, in MB. */
   least: 0,
   /** It works on web pages: takes magnet links that are clicked, and has a button on videos. */
-  pages: false,
+  pages: true,
+  /** The browser's cookies go with a download, for files on sites the user is signed in to. */
+  signins: true,
   problem: null,
 };
 

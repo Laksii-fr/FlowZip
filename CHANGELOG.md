@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.0
+
+- A download from the browser comes up at once. FlowZip waits in the background, by its icon, once the
+  browser has handed it something, and the browser no longer waits to find out whether it runs. It used
+  to start FlowZip anew for each download, after a second and a half.
+- "Open FlowZip when I log in" starts it without its window, ready for the browser. On for new installs;
+  if you had it off, turn it on in Settings.
+- The extension sees the videos pages play, as files or as streams (HLS, DASH): its button counts them,
+  and its list gets each one. The button on a video gets the one playing, also when the player puts it
+  together from pieces.
+- The extension works on web pages and sends your sign-ins along from the start, as other download
+  managers' do, so downloads from sites you are signed in to go to FlowZip too. Both can be turned off.
+
 ## 0.10.0
 
 - Extracting an archive of your own can remove it afterwards, to get its room back: tick "Remove the

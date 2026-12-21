@@ -1888,7 +1888,7 @@ dependencies = [
 
 [[package]]
 name = "flowzip"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1912,7 +1912,7 @@ dependencies = [
 
 [[package]]
 name = "flowzip-app"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "flowzip",
@@ -3871,7 +3871,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-engine"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "base64 0.23.1",
  "brotli 9.1.3",
@@ -3930,7 +3930,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-extract"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -3944,7 +3944,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-ipc"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "craft-atomic",
  "dirs 7.0.0",
@@ -3958,7 +3958,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-labserver"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -3990,7 +3990,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-tools"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -4025,7 +4025,7 @@ dependencies = [
 
 [[package]]
 name = "mdm-torrent"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "flate2",

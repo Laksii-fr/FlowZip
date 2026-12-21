@@ -22,6 +22,7 @@
 <div id="main">
   <form id="paste"><input id="url" type="text" inputmode="url" placeholder="Paste a link" aria-label="Link to download" autocomplete="off" spellcheck="false"><button class="button go">Add</button></form>
   <div class="page"><button class="button" id="video" hidden>Get this page's video</button><button class="button" id="links" hidden>All links on this page</button></div>
+  <ul id="videos" aria-label="Videos on this page" hidden></ul>
   <ul id="list" aria-label="Downloads"></ul>
 </div>
 <details id="settings">
@@ -29,7 +30,7 @@
   <label class="row" data-downloads><span><b>Send downloads to FlowZip</b>Off: your browser downloads as usual.</span><input type="checkbox" class="switch" id="on"></label>
   <label class="row" data-downloads><span><b>Only archives and torrents</b>ZIP, RAR, 7z and .torrent. Everything else stays with the browser.</span><input type="checkbox" class="switch" id="archives"></label>
   <label class="row"><span><b>Work on web pages</b><span id="pages-hint"></span></span><input type="checkbox" class="switch" id="pages"></label>
-  <label class="row"><span><b>Use my sign-ins</b>For files on sites where you're signed in. Your browser asks for permission to read cookies. They only go to the app on this computer.</span><input type="checkbox" class="switch" id="sign-ins"></label>
+  <label class="row"><span><b>Use my sign-ins</b>For files on sites where you're signed in: your cookies go with them, only to the app on this computer.</span><input type="checkbox" class="switch" id="sign-ins"></label>
   <label class="row" data-downloads><span><b>Skip small files</b>Smaller ones stay with the browser. 0: none.</span><span class="unit"><input type="number" id="least" min="0" max="10000" step="1"> MB</span></label>
   <label class="row tall" data-downloads><span><b>Never from these sites</b>Their downloads stay with the browser.</span><input type="text" id="sites" placeholder="example.com, other.org" autocomplete="off" spellcheck="false"></label>
 </details>

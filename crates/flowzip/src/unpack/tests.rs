@@ -412,11 +412,17 @@ fn the_users_own_archive_goes_once_its_files_are_out_if_asked() {
             if some_first {
                 // Only some: it stays.
                 let end = run.removed(password, Some(&["photos/two.png"]));
-                assert!(matches!(&end, End::Done(l) if l.is_empty()), "{name}: {end:?}");
+                assert!(
+                    matches!(&end, End::Done(l) if l.is_empty()),
+                    "{name}: {end:?}"
+                );
                 assert!(run.archive.exists(), "{name}");
             }
             let end = run.removed(password, None);
-            assert!(matches!(&end, End::Done(l) if l.is_empty()), "{name}: {end:?}");
+            assert!(
+                matches!(&end, End::Done(l) if l.is_empty()),
+                "{name}: {end:?}"
+            );
             let files = run.files();
             assert_eq!(files.len(), 3, "{name}");
             for (file, data) in FILES {
@@ -449,7 +455,10 @@ fn every_volume_of_a_set_goes_together() {
     std::fs::write(run.tmp.path().join("other.7z.001"), b"").unwrap();
     assert_eq!(volumes(&run.archive), [run.archive.clone(), second.clone()]);
     // From the second, it starts with the first.
-    let run = Run { archive: second, ..run };
+    let run = Run {
+        archive: second,
+        ..run
+    };
     assert!(matches!(run.removed(None, None), End::Done(l) if l.is_empty()));
     assert_eq!(run.files().len(), 3);
     let left: Vec<_> = std::fs::read_dir(run.tmp.path())
@@ -461,12 +470,24 @@ fn every_volume_of_a_set_goes_together() {
     assert_eq!(left, ["other.7z.001", "out"]);
 
     let dir = tempfile::tempdir().unwrap();
-    for name in ["x.part1.rar", "x.part2.rar", "x.rar", "y.rar", "y.r00", "y.r01", "z.zip", "z.z01", "zz.zip"] {
+    for name in [
+        "x.part1.rar",
+        "x.part2.rar",
+        "x.rar",
+        "y.rar",
+        "y.r00",
+        "y.r01",
+        "z.zip",
+        "z.z01",
+        "zz.zip",
+    ] {
         std::fs::write(dir.path().join(name), b"").unwrap();
     }
     let names = |first: &str| -> Vec<String> {
         let all = volumes(&dir.path().join(first));
-        all.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect()
+        all.iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
     };
     assert_eq!(names("x.part1.rar"), ["x.part1.rar", "x.part2.rar"]);
     assert_eq!(names("y.rar"), ["y.r00", "y.r01", "y.rar"]);
