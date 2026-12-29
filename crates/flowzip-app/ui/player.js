@@ -1,3 +1,4 @@
+// The player's controls (`src/player.rs`). The picture and the panels under them are the window's own.
 const { core, event, window: win } = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
 const SIGNS = {
@@ -11,7 +12,10 @@ const SIGNS = {
 };
 const TEN = '<text x="14" y="18.1" text-anchor="middle" font-size="8.6" font-weight="700" fill="currentColor" stroke="none">10</text>';
 const draw = (el, name) => { const ten = name === "back" || name === "fwd"; if (el.sign !== name) el.innerHTML = `<svg viewBox="0 0 ${ten ? "28 28" : "24 24"}" aria-hidden="true">${SIGNS[(el.sign = name)]}${ten ? TEN : ""}</svg>`; };
-const call = (what, value = "") => core.invoke("player", { what, value: String(value) });
+// The panels are frosted by a Mac only; elsewhere the page has them darker.
+const mac = navigator.userAgent.includes("Mac"), FONT = mac ? "Helvetica Neue" : "Segoe UI";
+document.documentElement.classList.toggle("plain", !mac);
+const call = (what, value = "") => core.invoke("player_do", { what, value: String(value) });
 const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); const p = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600); return h ? `${h}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
 for (const [id, sign] of [["back", "back"], ["fwd", "fwd"], ["mute", "sound"], ["open-tracks", "tracks"], ["open-speed", "speed"], ["full", "full"], ["play", "pause"]]) draw($(id), sign);
 
@@ -19,6 +23,7 @@ for (const [id, sign] of [["back", "back"], ["fwd", "fwd"], ["mute", "sound"], [
 const told = {};
 function glass() {
   lift();
+  if (!mac) return;
   for (const el of document.querySelectorAll("[data-glass]")) {
     const shown = !el.hidden && !(el.id === "bar" && document.body.classList.contains("idle"));
     const r = el.hidden ? told[el.id]?.r : (({ x, width, height }) => ({ x, y: innerHeight - parseFloat(getComputedStyle(el).bottom) - height, width, height }))(el.getBoundingClientRect());
@@ -26,7 +31,7 @@ function glass() {
     const key = JSON.stringify([r, shown]);
     if (told[el.id]?.key === key) continue;
     told[el.id] = { key, r };
-    core.invoke("glass", { id: el.id, x: r.x, y: r.y, w: r.width, h: r.height, r: Number(el.dataset.glass), shown });
+    core.invoke("player_panel", { id: el.id, at: [r.x, r.y, r.width, r.height], r: Number(el.dataset.glass), shown });
   }
 }
 /** Subtitles stay clear of the controls while those are there. */
@@ -39,7 +44,7 @@ addEventListener("resize", glass);
 let now = {}, holding = false, idle;
 const fill = (el) => el.style.setProperty("--at", `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
 async function look() {
-  now = await core.invoke("state");
+  now = await core.invoke("player_state");
   const all = now.duration || 0, at = now["time-pos"] || 0;
   draw($("play"), now.pause || now["eof-reached"] ? "play" : "pause");
   $("play").setAttribute("aria-label", now.pause ? "Play" : "Pause");
@@ -48,7 +53,7 @@ async function look() {
   const empty = !now.error && !now["media-title"] && !now.duration;
   $("wrong").hidden = !now.error && !empty; $("wrong").textContent = now.error ?? "Drop a video or a song here";
   // The next film's subtitles are on time until somebody says otherwise.
-  if (look.opened !== now.opened) { look.opened = now.opened; delay = now["sub-delay"] ?? 0; timing(); }
+  if (look.opened !== now.opened) { look.opened = now.opened; delay = now["sub-delay"] ?? 0; timing(); awake(); }
   $("add-subs").hidden = $("timing").hidden = now.engine !== "mpv";
   const tracks = JSON.parse(now["track-list"] ?? "[]"), key = JSON.stringify(tracks.map((t) => [t.id, t.type, t.selected]));
   if (key !== look.key) { look.key = key; choices(tracks); }
@@ -90,19 +95,19 @@ $("delay").ondblclick = () => shift(0);
 $("delay").title = "Double-click to set it back";
 const SUBTITLES = /\.(srt|ass|ssa|vtt|sub|sup|txt)$/i;
 async function add(path) {
-  const name = path.split("/").pop(), there = JSON.parse(now["track-list"] ?? "[]").find((t) => t["external-filename"] === path);
+  const name = path.split(/[\\/]/).pop(), there = JSON.parse(now["track-list"] ?? "[]").find((t) => t["external-filename"] === path);
   if (there) { call("sid", there.id); return say(`Subtitles: ${name}`); }
-  try { await core.invoke("add_subtitles", { path }); say(`Subtitles: ${name}`); }
+  try { await core.invoke("player_subtitles", { path }); say(`Subtitles: ${name}`); }
   catch (e) { say(`${name} can't be used. ${e}`, true); }
 }
 $("add-subs").onclick = async () => { const path = await core.invoke("choose_subtitles"); if (path) add(path); };
 // A font that is chosen is used for every kind of subtitles; else those with a look of their own keep it.
 function font(name) {
-  call("sub-font", name || "Helvetica Neue");
+  call("sub-font", name || FONT);
   call("sub-ass-override", name ? "force" : "scale");
 }
 const kept = (key, value) => { try { return value === undefined ? localStorage[key] ?? "" : (localStorage[key] = value); } catch { return ""; } };
-core.invoke("fonts").then((all) => {
+core.invoke("player_fonts").then((all) => {
   $("font").replaceChildren(new Option("As the subtitles have it", ""), ...all.map((name) => new Option(name, name)));
   $("font").value = all.includes(kept("font")) ? kept("font") : "";
   font($("font").value);
@@ -127,7 +132,8 @@ const toggle = () => { if (now["eof-reached"]) call("seek", 0); call("pause", no
 $("play").onclick = toggle;
 $("back").onclick = () => call("skip", -10);
 $("fwd").onclick = () => call("skip", 10);
-$("full").onclick = async () => { const w = win.getCurrentWindow(); w.setFullscreen(!(await w.isFullscreen())); };
+const full = async (on) => { const w = win.getCurrentWindow(), is = await w.isFullscreen(); if (is !== (on ?? !is)) w.setFullscreen(!is); };
+$("full").onclick = () => full();
 function pop(id) {
   for (const [button, box] of [["open-tracks", "tracks"], ["open-speed", "speed"]]) { const on = box === id && $(box).hidden; $(box).hidden = !on; $(button).setAttribute("aria-expanded", on); }
   glass();
@@ -144,14 +150,13 @@ document.body.onclick = (e) => { if (e.target === document.body || e.target === 
 document.body.ondblclick = (e) => { if (e.target === document.body) $("full").click(); };
 addEventListener("keydown", (e) => {
   if (e.target.tagName === "SELECT") return;
-  const run = { " ": toggle, ArrowLeft: () => call("skip", -10), ArrowRight: () => call("skip", 10), f: () => $("full").click(), m: () => $("mute").click(), ".": () => call("frame"), g: () => shift(-0.1), h: () => shift(0.1), Escape: () => pop(null) }[e.key];
+  const run = { " ": toggle, ArrowLeft: () => call("skip", -10), ArrowRight: () => call("skip", 10), f: () => $("full").click(), m: () => $("mute").click(), ".": () => call("frame"), g: () => shift(-0.1), h: () => shift(0.1), Escape: () => ($("tracks").hidden && $("speed").hidden ? full(false) : pop(null)) }[e.key];
   if (run && !(e.target.type === "range" && e.key.startsWith("Arrow"))) { e.preventDefault(); run(); }
 });
 event.listen("tauri://drag-drop", (e) => {
   const subs = e.payload.paths.filter((p) => SUBTITLES.test(p)), film = e.payload.paths.find((p) => !SUBTITLES.test(p));
   if (film) call("open", film);
   setTimeout(() => subs.forEach(add), film ? 600 : 0);
-});
+}, { target: "player" });
 fill($("volume")); choices([]); awake();
 setInterval(look, 200);
-if (location.hash === "") setTimeout(async () => core.invoke("log", { text: JSON.stringify({ body: document.body.className, bar: getComputedStyle($("bar")).opacity, title: $("title").textContent, size: [innerWidth, innerHeight], state: await core.invoke("state") }) }), 2000);

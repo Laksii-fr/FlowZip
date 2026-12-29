@@ -10,6 +10,7 @@ authors = ["Lakshay Sharma"]
 publish.workspace = true
 
 [build-dependencies]
+cc = "1"
 serde_json.workspace = true
 tauri-build = { version = "2", features = [] }
 
@@ -26,7 +27,7 @@ mdm-torrent.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
@@ -41,6 +42,7 @@ url.workspace = true
 xattr = "1"
 
 [target.'cfg(windows)'.dependencies]
+libloading = "0.9"
 windows-registry = "0.6"
 windows-sys = { workspace = true, features = ["Win32_UI_Shell"] }
 

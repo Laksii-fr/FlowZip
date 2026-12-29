@@ -1,5 +1,9 @@
 // How things are said, the same in every window.
 
+/** Whether FlowZip's player is for the finished download `item` (`src/player.rs`). */
+const PLAYS = /\.(mp4|m4v|mov|mkv|webm|avi|wmv|mpe?g|m?2?ts|flv|3gp|ogv|mp3|m4a|aac|flac|wav|ogg|opus|wma|aiff?)$/i;
+export const plays = (item) => /Mac|Windows/.test(navigator.userAgent) && (PLAYS.test(item.path) || (item.kind === "torrent" && ["video", "music"].includes(item.category)));
+
 export function bytes(n) {
   if (n == null) return "size unknown";
   let unit = 0;

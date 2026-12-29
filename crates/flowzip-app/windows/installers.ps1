@@ -15,12 +15,14 @@ function Run([string]$Program, [string[]]$With) {
 }
 function Try-It([string]$Kind, [string]$Program, [scriptblock]$Remove) {
   Until "$Kind installs it" { Test-Path $Program }
+  $mpv = Join-Path (Split-Path $Program) 'libmpv-2.dll'
+  Until "$($Kind): and the player's mpv" { Test-Path $mpv }
   $app = Start-Process $Program -PassThru
   Until "$($Kind): it is in the right-click menu" { (Entries) -eq 4 }
   Stop-Process -Id $app.Id -Force
   Start-Sleep 2
   & $Remove
-  Until "$Kind uninstalls it" { -not (Test-Path $Program) }
+  Until "$Kind uninstalls it" { -not (Test-Path $Program) -and -not (Test-Path $mpv) }
   Until "$($Kind): and out of the menu again" { (Entries) -eq 0 }
 }
 $setup = (Get-ChildItem "$Dist\*-setup.exe").FullName

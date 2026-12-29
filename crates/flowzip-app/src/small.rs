@@ -228,6 +228,8 @@ impl Idle {
     /// Whether it is time to go.
     pub fn over(&mut self, app: &AppHandle, busy: bool) -> bool {
         let quiet = app.state::<Quiet>().is_on();
+        #[cfg(any(windows, target_os = "macos"))]
+        let busy = busy || crate::player::is_open(app);
         if !quiet || stays(app) || busy || any(app) {
             self.0 = None;
             return false;
