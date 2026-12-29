@@ -8,7 +8,7 @@ export const EXTENSION = `${REPO}/blob/master/extension/README.md`;
 export const Nav = () => (
   <header className="nav wrap">
     <Link className="brand" href="/"><Mark />FlowZip</Link>
-    <nav aria-label="Page"><Link href="/#try">Pull it open</Link><Link href="/#what">What it does</Link><Link href="/#questions">Questions</Link><a href={REPO}>GitHub</a></nav>
+    <nav aria-label="Page"><Link href="/#try">Pull it open</Link><Link href="/#player">Player</Link><Link href="/#what">What it does</Link><Link href="/#questions">Questions</Link><a href={REPO}>GitHub</a></nav>
     <Link className="nav-get" href="/#download">Download</Link>
   </header>
 );
@@ -21,7 +21,7 @@ export const Top = () => <><div className="top"><Nav /></div><Teeth /></>;
 
 const compare = GUIDES.filter((g) => g.name.startsWith("FlowZip or"));
 const LINKS: [string, [string, string][]][] = [
-  ["FlowZip", [["Pull it open", "/#try"], ["What it does", "/#what"], ["Questions", "/#questions"], ["Download", "/#download"]]],
+  ["FlowZip", [["Pull it open", "/#try"], ["Player", "/#player"], ["What it does", "/#what"], ["Questions", "/#questions"], ["Download", "/#download"]]],
   ["Guides", GUIDES.filter((g) => !compare.includes(g)).map((g) => [g.name, `/${g.slug}`])],
   ["Compare", compare.map((g) => [g.name, `/${g.slug}`])],
   ["Project", [["GitHub", REPO], ["Releases", `${REPO}/releases`], ["Browser extension", EXTENSION], ["Report a problem", `${REPO}/issues`], ["Code signing policy", `${REPO}#code-signing-policy`], ["Credits", `${REPO}/blob/master/ATTRIBUTION.md`], ["Privacy", "/privacy"]]],
