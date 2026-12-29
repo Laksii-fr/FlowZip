@@ -40,7 +40,7 @@ try {
     return (expression) => new Promise((r) => { waiting.set(++n, (d) => r(d.result.value)); ws.send(JSON.stringify({ id: n, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } })); });
   };
   const run = await look(page);
-  await until("its list", () => run("!!document.querySelector('#categories li')"));
+  await until("its list", () => run("!!document.querySelector('#statuses li')"));
 
   const zip = "Create ZIP with FlowZip";
   is("an archive's menu", verbs("some & all.zip").sort(), [zip, "Extract here with FlowZip", "Extract to a folder with FlowZip", "Open with FlowZip"]);

@@ -18,8 +18,7 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, GetClientRect, HWND_BOTTOM, RegisterClassW, SWP_NOACTIVATE,
-    SetWindowPos, WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS, WS_DISABLED, WS_EX_NOPARENTNOTIFY,
-    WS_VISIBLE,
+    SetWindowPos, WNDCLASSW, WS_CHILD, WS_DISABLED, WS_EX_NOPARENTNOTIFY, WS_VISIBLE,
 };
 
 use super::mpv;
@@ -69,7 +68,8 @@ pub fn attach(window: &WebviewWindow) -> tauri::Result<()> {
             WS_EX_NOPARENTNOTIFY,
             class.as_ptr(),
             null(),
-            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_DISABLED,
+            // Without WS_CLIPSIBLINGS: the page lies over all of it, and nothing would be left to see.
+            WS_CHILD | WS_VISIBLE | WS_DISABLED,
             0,
             0,
             1,
