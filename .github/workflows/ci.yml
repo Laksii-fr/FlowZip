@@ -65,10 +65,15 @@ jobs:
           python crates/flowzip-app/player/fetch.py windows
           cp crates/flowzip-app/player/lib/libmpv-2.dll target/debug/
           node crates/flowzip-app/tests/player.mjs player.png
+      - name: The player on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y xvfb libmpv1 imagemagick
+          xvfb-run -a -s "-screen 0 1280x800x24" node crates/flowzip-app/tests/player-linux.mjs player.png
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && runner.os == 'Windows'
+        if: always() && runner.os != 'macOS'
         with:
-          name: player-on-windows
+          name: player-on-${{ runner.os }}
           path: player.png
           if-no-files-found: ignore
       - name: Safari's extension, in the Mac app

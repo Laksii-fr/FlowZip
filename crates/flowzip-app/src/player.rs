@@ -1,8 +1,6 @@
-//! The player: a window of its own for videos and music, on a Mac and on Windows. On Linux they are
-//! opened with what the user has for them. The window is the picture, which mpv draws, and over it
-//! `ui/player.html`, which is transparent. On a Mac there are frosted panels between them, and the
-//! page says where they go.
-#![cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+//! The player: a window of its own for videos and music. The window is the picture, which mpv draws,
+//! and over it `ui/player.html`, which is transparent. On a Mac there are frosted panels between them,
+//! and the page says where they go.
 
 use std::path::{Path, PathBuf};
 
@@ -52,20 +50,25 @@ fn film(path: &Path) -> Option<PathBuf> {
     largest.or_else(|| songs.into_iter().min())
 }
 
-#[cfg(any(windows, target_os = "macos"))]
 pub use window::*;
 
+#[cfg(not(target_os = "macos"))]
+#[path = "player/mpv.rs"]
+mod mpv;
 #[cfg(target_os = "macos")]
 #[path = "player/mac.rs"]
 mod system;
 #[cfg(windows)]
 #[path = "player/windows.rs"]
 mod system;
+#[cfg(target_os = "linux")]
+#[path = "player/linux.rs"]
+mod system;
 
-#[cfg(any(windows, target_os = "macos"))]
 mod window {
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
     use tauri::{AppHandle, Manager as _, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
     use tauri_plugin_dialog::DialogExt as _;
@@ -75,7 +78,8 @@ mod window {
     pub const LABEL: &str = "player";
     const SUBTITLES: [&str; 7] = ["srt", "ass", "ssa", "vtt", "sub", "sup", "txt"];
 
-    /// Keeps the screen on while something plays.
+    /// Whether the screen is to stay on, and what keeps it.
+    static PLAYS: AtomicBool = AtomicBool::new(false);
     static AWAKE: Mutex<Option<keepawake::KeepAwake>> = Mutex::new(None);
 
     fn said(e: impl std::fmt::Display) -> String {
@@ -84,23 +88,25 @@ mod window {
 
     fn awake(on: bool) {
         // On Windows mpv sees to it itself.
-        if cfg!(windows) {
+        if cfg!(windows) || PLAYS.swap(on, SeqCst) == on {
             return;
         }
-        let mut awake = AWAKE.lock().unwrap_or_else(|e| e.into_inner());
-        if on != awake.is_some() {
-            *awake = on
-                .then(|| {
-                    keepawake::Builder::default()
-                        .display(true)
-                        .reason("A video is playing")
-                        .app_name("FlowZip")
-                        .app_reverse_domain("io.github.laksii-fr.flowzip")
-                        .create()
-                        .ok()
-                })
-                .flatten();
-        }
+        // On Linux another program is asked, which may take its time.
+        std::thread::spawn(|| {
+            let mut awake = AWAKE.lock().unwrap_or_else(|e| e.into_inner());
+            let on = PLAYS.load(SeqCst);
+            if on && awake.is_none() {
+                *awake = keepawake::Builder::default()
+                    .display(true)
+                    .reason("A video is playing")
+                    .app_name("FlowZip")
+                    .app_reverse_domain("io.github.laksii-fr.flowzip")
+                    .create()
+                    .ok();
+            } else if !on {
+                *awake = None;
+            }
+        });
     }
 
     /// Have `ask` answer on the main thread, where the window's parts live.
@@ -116,13 +122,13 @@ mod window {
         told.recv().map_err(said)
     }
 
-    /// Have the system's player answer: on the main thread where it has to be, and never there on
-    /// Windows, as mpv may itself be waiting for that thread.
+    /// Have the system's player answer: on the main thread on a Mac, and never there
+    /// elsewhere, as mpv may itself be waiting for that thread.
     fn asked<T: Send + 'static>(
         app: &AppHandle,
         ask: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, String> {
-        if cfg!(windows) {
+        if cfg!(not(target_os = "macos")) {
             Ok(ask())
         } else {
             on_main(app, ask)
@@ -204,7 +210,14 @@ mod window {
         if !asked(app, system::has_mpv)? && !alone {
             return tauri_plugin_opener::open_path(&film, None::<&str>).map_err(said);
         }
-        let window = window(app).map_err(said)?;
+        let window = match window(app) {
+            Ok(window) => window,
+            // It can't be here, but maybe elsewhere.
+            Err(e) => {
+                eprintln!("{e}");
+                return tauri_plugin_opener::open_path(&film, None::<&str>).map_err(said);
+            }
+        };
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
