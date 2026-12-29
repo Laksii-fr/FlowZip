@@ -2,17 +2,19 @@
 import { icon, make } from "./settings.js";
 
 const CATEGORIES = [
-  ["all", "All apps", "layers", "text-2"],
-  ["browsers", "Browsers", "globe", "blue"],
-  ["development", "Development", "code", "teal"],
-  ["ai", "AI", "sparkle", "purple"],
-  ["communication", "Communication", "chat", "green"],
-  ["media", "Media", "video", "rose"],
-  ["utilities", "Utilities", "wrench", "sand"],
-  ["gaming", "Gaming", "gamepad", "tan"],
-  ["productivity", "Productivity", "document", "blue"],
-  ["drivers", "Drivers", "chip", "teal"],
+  ["all", "All apps", "layers"],
+  ["browsers", "Browsers", "globe"],
+  ["development", "Development", "code"],
+  ["ai", "AI", "sparkle"],
+  ["communication", "Communication", "chat"],
+  ["media", "Media", "video"],
+  ["utilities", "Utilities", "wrench"],
+  ["gaming", "Gaming", "gamepad"],
+  ["productivity", "Productivity", "document"],
+  ["drivers", "Drivers", "chip"],
 ];
+// Logos of one colour, which would be lost on a ground like it.
+const PALE = /^(amd|chatgpt|inkscape|libreoffice|ollama|options|ubisoft)\./, INK = /^(epic|github)\./;
 const TOOLS = { winget: "winget", brew: "Homebrew", flatpak: "Flatpak" };
 const DOING = { install: "Installing", update: "Updating", uninstall: "Uninstalling" };
 const windows = navigator.userAgent.includes("Windows"), mac = navigator.userAgent.includes("Mac");
@@ -65,7 +67,7 @@ export function appsPage({ $, call, bytes, count }) {
     const about = [version, facts.size && bytes(facts.size)].filter(Boolean).join("  ·  ");
     const tick = free ? make("input", { type: "checkbox", checked: picked.has(a.id), "aria-label": `Choose ${a.name}`, onchange: (e) => { picked[e.target.checked ? "add" : "delete"](a.id); draw(); } }) : null;
     // The same picture each time, so that it doesn't blink.
-    if (!logos.has(a.id)) logos.set(a.id, make("img", { className: "logo", src: `logos/${a.logo}`, alt: "", draggable: false }));
+    if (!logos.has(a.id)) logos.set(a.id, make("img", { className: `logo${PALE.test(a.logo) ? " pale" : INK.test(a.logo) ? " ink" : ""}`, src: `logos/${a.logo}`, alt: "", draggable: false }));
     const acts = make("div", { className: "do" });
     if (running(a)) acts.append(make("span", { className: "busy", textContent: task.stage === "waiting" ? "Waiting" : DOING[task.act] }));
     else if (asking === a.id) acts.append(button("Uninstall", () => run("uninstall", [a.id]), "button red"), button("Cancel", () => { asking = null; draw(); }));
@@ -100,11 +102,9 @@ export function appsPage({ $, call, bytes, count }) {
     const of = TABS.find((t) => t[0] === tab)[2];
     const shown = view.apps.filter((a) => of(a) && (category === "all" || a.category === category) && `${a.name} ${a.by} ${a.about}`.toLowerCase().includes(search));
     const focus = document.activeElement?.closest?.(".app")?.dataset.id, top = $("apps-list").scrollTop;
-    $("apps-categories").replaceChildren(...CATEGORIES.map(([id, name, sign, colour]) => {
-      const n = view.apps.filter((a) => id === "all" || a.category === id).length, i = icon(sign);
-      i.style.color = `var(--${colour})`;
-      return make("li", {}, make("button", { type: "button", "aria-pressed": category === id, onclick: () => { category = id; draw(); $("apps-list").scrollTop = 0; } }, i, make("span", { textContent: name }), make("span", { className: "mono", textContent: n })));
-    }));
+    const kinds = $("apps-categories");
+    kinds.replaceChildren(...CATEGORIES.map(([id, name]) => new Option(`${name} (${view.apps.filter((a) => id === "all" || a.category === id).length})`, id)));
+    kinds.value = category;
     $("apps-tabs").replaceChildren(...TABS.map(([id, name, is]) => {
       const n = view.apps.filter(is).length;
       return make("li", {}, make("button", { type: "button", "aria-pressed": tab === id, onclick: () => { tab = id; draw(); } }, name, make("span", { className: "mono", textContent: n })));
@@ -113,13 +113,11 @@ export function appsPage({ $, call, bytes, count }) {
     $("apps-note").hidden = !said;
     if (said) $("apps-note").replaceChildren(said[0], " ", said[1]);
     // All of them: each category under its name.
-    $("apps-rows").replaceChildren(...CATEGORIES.flatMap(([id, name, sign, colour]) => {
+    $("apps-rows").replaceChildren(...CATEGORIES.flatMap(([id, name, sign]) => {
       const its = shown.filter((a) => a.category === id);
       if (!its.length) return [];
-      const i = icon(sign);
-      i.style.color = `var(--${colour})`;
       const grid = make("ul", { className: "cards" }, ...its.map(card));
-      return category === "all" ? [make("h2", {}, i, name), grid] : [grid];
+      return category === "all" ? [make("h2", {}, icon(sign), name), grid] : [grid];
     }));
     $("apps-none").hidden = shown.length > 0;
     $("apps-none").textContent = !view.looked || looking ? "Looking at what is installed…" : tab === "updates" ? "Everything is up to date." : tab === "installed" && !search ? "None of these apps is installed." : "No apps match.";
@@ -142,7 +140,7 @@ export function appsPage({ $, call, bytes, count }) {
     const source = view.tool === "flatpak" ? "From Flathub, by Flatpak" : view.tool ? `From each maker, by ${TOOLS[view.tool]}` : "";
     $("apps-terms").textContent = some.length && doing ? doing : source && `${source}. Installing accepts each app's licence.`;
     const faces = some.length ? some : tasks;
-    $("apps-chosen").replaceChildren(...faces.slice(0, 5).map((a) => make("img", { src: `logos/${a.logo}`, alt: "", title: a.name })), faces.length > 5 ? make("span", { className: "mono", textContent: `+${faces.length - 5}` }) : "");
+    $("apps-chosen").replaceChildren(...faces.slice(0, 5).map((a) => Object.assign(logos.get(a.id)?.cloneNode() ?? make("img", { src: `logos/${a.logo}`, alt: "" }), { title: a.name })), faces.length > 5 ? make("span", { className: "mono", textContent: `+${faces.length - 5}` }) : "");
     if (now && waits && !some.length) acts.push(button("Stop after this one", () => call("apps_stop")));
     if (some.length) acts.push(button("Clear", () => { picked.clear(); draw(); }));
     else if (ups.length > 1 && !now) acts.push(button(`Update all ${ups.length}`, () => run("update", ups.map((a) => a.id))));
@@ -159,6 +157,7 @@ export function appsPage({ $, call, bytes, count }) {
   }
 
   $("apps-search").oninput = draw;
+  $("apps-categories").onchange = (e) => { category = e.target.value; draw(); $("apps-list").scrollTop = 0; };
   $("apps-again").onclick = look;
   return { refresh, open: async () => { draw(); await refresh(); if (!view.looked) look(); } };
 }

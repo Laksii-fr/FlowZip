@@ -8,72 +8,69 @@
 <script type="module" src="app.js"></script>
 </head>
 <body>
-<header class="titlebar" data-tauri-drag-region="deep">
-  <svg class="mark" viewBox="0 0 96 96" role="img" aria-label="FlowZip"><path class="tile" d="M22 0H74A22 22 0 0 1 96 22V74A22 22 0 0 1 74 96H22A22 22 0 0 1 0 74V22A22 22 0 0 1 22 0z"/><path class="inside" d="M27 0C28 24 41 36 48 52C55 36 68 24 69 0z"/><path class="pull" d="M42 48H54A4 4 0 0 1 58 52V57A4 4 0 0 1 54 61V78A4 4 0 0 1 50 82H46A4 4 0 0 1 42 78V61A4 4 0 0 1 38 57V52A4 4 0 0 1 42 48z"/></svg>
-  <b class="name">FlowZip</b>
-  <nav class="places" aria-label="FlowZip" data-under>
-    <button id="open-home" aria-current="page"><svg class="icon"><use href="icons.svg#arrow-down-to-line"/></svg>Downloads</button>
-    <button id="open-apps" title="Choose several apps and install them all at once"><svg class="icon"><use href="icons.svg#layout-grid"/></svg>Install apps<span class="mono" id="apps-busy" hidden></span></button>
-  </nav>
-  <div class="tools" data-under>
-    <button class="button blue" id="open-update" hidden><svg class="icon"><use href="icons.svg#arrow-down-to-line"/></svg>Update</button>
-    <button class="gear" id="open-settings" aria-pressed="false" aria-label="Settings" title="Settings"><svg class="icon"><use href="icons.svg#settings"/></svg></button>
+<aside class="side" data-under>
+  <div class="brand" data-tauri-drag-region="deep">
+    <svg class="mark" viewBox="0 0 96 96" role="img" aria-label="FlowZip"><path class="tile" d="M22 0H74A22 22 0 0 1 96 22V74A22 22 0 0 1 74 96H22A22 22 0 0 1 0 74V22A22 22 0 0 1 22 0z"/><path class="inside" d="M27 0C28 24 41 36 48 52C55 36 68 24 69 0z"/><path class="pull" d="M42 48H54A4 4 0 0 1 58 52V57A4 4 0 0 1 54 61V78A4 4 0 0 1 50 82H46A4 4 0 0 1 42 78V61A4 4 0 0 1 38 57V52A4 4 0 0 1 42 48z"/></svg>
+    <b>FlowZip</b>
+    <button class="act" id="fold" aria-label="Hide the sidebar"><svg class="icon"><use href="icons.svg#panel-left"/></svg></button>
   </div>
-</header>
+  <nav aria-label="Downloads">
+    <ul id="statuses"></ul>
+    <div class="queues-head"><h2>Queues</h2><button class="act" id="new-queue" aria-label="New queue" title="New queue"><svg class="icon"><use href="icons.svg#plus"/></svg></button></div>
+    <ul id="queues" aria-label="Queues"></ul>
+  </nav>
+  <nav class="places" aria-label="FlowZip">
+    <button class="button blue" id="open-update" hidden><svg class="icon"><use href="icons.svg#arrow-down-to-line"/></svg>Update</button>
+    <button id="open-apps" title="Choose several apps and install them all at once"><svg class="icon"><use href="icons.svg#layout-grid"/></svg><span>Install apps</span><span class="mono" id="apps-busy" hidden></span></button>
+    <button id="open-settings"><svg class="icon"><use href="icons.svg#settings"/></svg><span>Settings</span></button>
+  </nav>
+</aside>
+
+<div class="pages">
+<header class="titlebar" data-tauri-drag-region="deep" hidden></header>
+<button class="act" id="unfold" aria-label="Show the sidebar" data-under><svg class="icon"><use href="icons.svg#panel-left"/></svg></button>
 
 <div class="body" id="settings" data-under hidden>
-  <nav class="side" aria-label="Settings">
-    <button class="link" id="close-settings">Back to downloads</button>
-    <ul id="sections"></ul>
-  </nav>
+  <header class="lead" data-tauri-drag-region="deep"><h1>Settings</h1></header>
+  <ul class="tabs" id="sections" aria-label="Settings"></ul>
   <main id="settings-page"></main>
 </div>
 
 <div class="body" id="apps" data-under hidden>
-  <nav class="side types" aria-label="Kinds of apps">
-    <ul id="apps-categories"></ul>
-  </nav>
-  <div class="body column">
-    <header class="apps-head">
-      <div><h1>Install many apps at once</h1><p>Tick the ones you want and press Install. FlowZip does the rest.</p></div>
-      <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="apps-search" type="search" placeholder="Search apps" aria-label="Search apps" title="Press / to search" autocomplete="off" spellcheck="false"></label>
-    </header>
-    <div class="bar">
-      <ul class="tabs" id="apps-tabs" aria-label="Show"></ul>
-      <button class="link" id="apps-again"></button>
-    </div>
-    <p class="notice" id="apps-note" hidden></p>
-    <main id="apps-list">
-      <div id="apps-rows"></div>
-      <p class="nothing" id="apps-none" hidden></p>
-    </main>
-    <footer class="tray"><span class="chosen" id="apps-chosen" aria-hidden="true"></span><div class="said-of"><b id="apps-said" role="status"></b><small id="apps-terms"></small></div><span class="pair" id="apps-do"></span></footer>
+  <header class="lead" data-tauri-drag-region="deep">
+    <h1>Install apps</h1>
+    <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="apps-search" type="search" placeholder="Search apps" aria-label="Search apps" title="Press / to search" autocomplete="off" spellcheck="false"></label>
+  </header>
+  <p class="apps-about">Tick the ones you want and press Install. FlowZip does the rest.</p>
+  <div class="bar">
+    <ul class="tabs" id="apps-tabs" aria-label="Show"></ul>
+    <button class="link" id="apps-again"></button>
+    <label class="select"><select id="apps-categories" aria-label="Kind of app"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></label>
   </div>
+  <p class="notice" id="apps-note" hidden></p>
+  <main id="apps-list">
+    <div id="apps-rows"></div>
+    <p class="nothing" id="apps-none" hidden></p>
+  </main>
+  <footer class="tray"><span class="chosen" id="apps-chosen" aria-hidden="true"></span><div class="said-of"><b id="apps-said" role="status"></b><small id="apps-terms"></small></div><span class="pair" id="apps-do"></span></footer>
 </div>
 
-<div class="body column" id="home" data-under>
-<div class="top">
-  <form class="paste" id="paste">
-    <input id="link" type="text" inputmode="url" placeholder="Paste a link to download, or drop an archive to open it" aria-label="Link to download" autocomplete="off" spellcheck="false">
-    <button class="button go"><svg class="icon"><use href="icons.svg#plus"/></svg>Add</button>
-  </form>
-  <button class="button" id="open-pack"><svg class="icon"><use href="icons.svg#archive"/></svg>Create ZIP</button>
-</div>
-<div class="body">
-  <nav class="side types" id="types" aria-label="Types">
-    <button class="fold" id="fold"><svg class="icon"><use href="icons.svg#panel-left"/></svg><span>Types</span></button>
-    <ul id="categories"></ul>
-    <div class="queues-head"><h2>Queues</h2><button class="act" id="new-queue" aria-label="New queue" title="New queue"><svg class="icon"><use href="icons.svg#plus"/></svg></button></div>
-    <ul id="queues" aria-label="Queues"></ul>
-  </nav>
-  <div class="body column">
+<div class="body" id="home" data-under>
+  <div class="lead" data-tauri-drag-region="deep">
+    <form class="paste" id="paste">
+      <input id="link" type="text" inputmode="url" placeholder="Paste a link to download" title="You can also drop an archive on the window to open it" aria-label="Link to download" autocomplete="off" spellcheck="false">
+      <button class="button blue">Download</button>
+    </form>
+    <button class="button" id="open-pack">Create ZIP</button>
+  </div>
   <div class="strip" id="queue-strip" hidden></div>
   <div class="bar" id="bar">
-    <ul class="tabs" id="statuses" aria-label="Status"></ul>
-    <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="search" type="search" placeholder="Search" aria-label="Search downloads" title="Press / to search" autocomplete="off" spellcheck="false"></label>
+    <h1 id="shown"></h1>
+    <label class="select"><select id="types" aria-label="Type of download"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></label>
     <label class="select"><select id="sort" aria-label="Sort by">
       <option value="added">Newest</option><option value="name">Name</option><option value="size">Largest</option>
     </select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></label>
+    <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="search" type="search" placeholder="Search" aria-label="Search downloads" title="Press / to search" autocomplete="off" spellcheck="false"></label>
   </div>
   <main>
     <div id="downloads"></div>
@@ -90,11 +87,10 @@
     <p class="nothing" id="nothing" hidden>No downloads match. <button class="link" id="clear">Show all</button></p>
   </main>
   <footer class="status">
-    <button class="link" id="all"></button>
     <span class="mono" id="speed"></span>
-    <span class="disk"><span class="mono" id="disk-folder"></span><span id="disk-free"></span></span>
+    <button class="link" id="all"></button>
+    <span class="disk"><span class="mono" id="disk-folder"></span><span class="mono" id="disk-free"></span></span>
   </footer>
-  </div>
 </div>
 </div>
 
@@ -127,10 +123,12 @@
             <button type="button" class="folder" id="add-folder"><svg class="icon"><use href="icons.svg#folder"/></svg><span class="mono"></span></button>
           </div>
         </div>
-        <fieldset id="kinds" class="kinds">
+        <fieldset id="kinds">
           <legend>What to save</legend>
-          <label><input type="radio" name="kind" value="extract"><span id="kind-extract"></span></label>
-          <label><input type="radio" name="kind" value="file"><span id="kind-file"></span></label>
+          <div class="kinds">
+            <label><input type="radio" name="kind" value="extract"><span id="kind-extract"></span></label>
+            <label><input type="radio" name="kind" value="file"><span id="kind-file"></span></label>
+          </div>
           <p class="note" id="kind-hint"></p>
         </fieldset>
         <label class="field" id="quality-field" hidden>Quality
@@ -261,22 +259,23 @@
 
 <template id="card">
   <article class="item">
-    <span class="type" aria-hidden="true"></span>
+    <span class="sign" aria-hidden="true"></span>
     <div class="what">
       <h3></h3>
-      <div class="line">
-        <p class="numbers"></p>
-        <button class="ready-toggle" aria-expanded="false" title="Show the files that are ready to open" hidden><span></span><svg class="icon"><use href="icons.svg#chevron-down"/></svg></button>
-      </div>
-      <div class="map" role="progressbar" aria-valuemin="0" aria-valuemax="100"><canvas></canvas></div>
+      <p class="numbers problem" hidden></p>
+      <button class="ready-toggle" aria-expanded="false" title="Show the files that are ready to open" hidden><span></span><svg class="icon"><use href="icons.svg#chevron-down"/></svg></button>
     </div>
-    <span class="rate mono"></span>
+    <div class="progress">
+      <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <p class="far"><span></span><span class="rate"></span></p>
+    </div>
+    <span class="size"></span>
     <div class="acts">
+      <button class="act remove" aria-label="Remove" title="Remove"><svg class="icon"><use href="icons.svg#x"/></svg></button>
       <button class="act options" aria-label="Queue and when done" title="Queue and when done" aria-expanded="false"><svg class="icon"><use href="icons.svg#list"/></svg></button>
-      <button class="act toggle"><svg class="icon"><use/></svg></button>
       <button class="act open" aria-label="Open" title="Open"><svg class="icon"><use href="icons.svg#external"/></svg></button>
       <button class="act reveal" aria-label="Show in folder" title="Show in folder"><svg class="icon"><use href="icons.svg#folder-open"/></svg></button>
-      <button class="act remove" aria-label="Remove" title="Remove"><svg class="icon"><use href="icons.svg#x"/></svg></button>
+      <button class="act toggle"><svg class="icon"><use/></svg></button>
     </div>
     <div class="opts" hidden>
       <label>Queue <span class="select"><select class="its-queue"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span></label>

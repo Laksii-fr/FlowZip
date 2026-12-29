@@ -6,7 +6,7 @@ import pathlib, sys
 
 here = pathlib.Path(__file__).parent
 sys.path.insert(0, str(here.parent))
-from draw import Picture, box, ico, moved, path, stroke
+from draw import Picture, box, ico, moved, path, png, stroke
 
 WHITE = (255, 255, 255)
 TYPES = {  # name: (what is written on it, the colour)
@@ -60,3 +60,8 @@ def draw(n, name, text, colour):
 if __name__ == "__main__":
     for name, (text, colour) in TYPES.items():
         (here / f"{name}.ico").write_bytes(ico([(n, draw(n, name, text, colour)) for n in SIZES]))
+    # What goes with the pointer while a download is dragged out of the window (`src/main.rs`).
+    page = Picture(64, 64)
+    page.fill(path(PAGE), (86, 92, 107))
+    page.fill(path(FOLD), WHITE, .38)
+    (here / "dragged.png").write_bytes(png(page.pixels()))

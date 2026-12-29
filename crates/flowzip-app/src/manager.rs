@@ -1572,6 +1572,16 @@ impl Manager {
         Some(item.path.clone())
     }
 
+    /// What the finished download `id` left, to be dragged out of the window: a file, or a folder
+    /// that is all its own.
+    pub fn whole(&self, id: u64) -> Option<PathBuf> {
+        let inner = self.lock();
+        let item = inner.items.iter().find(|i| i.id == id)?;
+        let sharing = inner.jobs.get(&id).is_some_and(|j| j.work.sharing());
+        let own = item.kind != Kind::Extract || item.own;
+        (own && (item.status == Status::Done || sharing)).then(|| item.path.clone())
+    }
+
     /// The folder of a ZIP that is extracted as it downloads, when all there is in it is this
     /// one's: its finished files can be told then, also without the server ([`flowzip::ready`]).
     pub fn ready_in(&self, id: u64) -> Option<PathBuf> {

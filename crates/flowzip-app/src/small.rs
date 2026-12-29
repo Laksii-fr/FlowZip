@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::window::Color;
 use tauri::{AppHandle, Emitter as _, LogicalSize, Manager as _, State, WebviewWindow};
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
@@ -147,8 +146,7 @@ pub fn open(app: &AppHandle, given: Given) -> tauri::Result<()> {
             .resizable(false)
             .maximizable(false)
             .decorations(crate::framed())
-            .theme(Some(tauri::Theme::Dark))
-            .background_color(Color(15, 15, 17, 255))
+            .theme(crate::theme(&app.state::<Arc<Manager>>().settings()))
             .center()
             // Else it would come up behind the browser.
             .always_on_top(true)
@@ -165,6 +163,7 @@ pub fn open(app: &AppHandle, given: Given) -> tauri::Result<()> {
             return Err(e);
         }
     };
+    crate::ground(&window);
     // Not one right over the other.
     if others > 0
         && let Ok(mut at) = window.outer_position()

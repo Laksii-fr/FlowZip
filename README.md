@@ -207,5 +207,5 @@ makers of the video tools it fetches when you want a video.
 
 FlowZip is built on [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager) by
 Ahmed Nefzaoui and contributors (see [ATTRIBUTION.md](ATTRIBUTION.md)), without its interface. It is
-free software under the [GNU GPL, version 3 or later](LICENSE), without any warranty. Fonts: Space Grotesk, Inter and
-JetBrains Mono (SIL OFL). Icons: [Lucide](https://lucide.dev) (ISC).
+free software under the [GNU GPL, version 3 or later](LICENSE), without any warranty. Fonts: Inter and
+Space Grotesk (SIL OFL). Icons: [Lucide](https://lucide.dev) (ISC).

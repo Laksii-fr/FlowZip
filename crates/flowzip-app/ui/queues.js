@@ -68,7 +68,7 @@ export function queuesPage({ $, call, get, shown, choose }) {
       modes("queue-mode", q.mode, (mode) => set({ mode })),
       make("label", { className: "when" }, "When done", drop({ onchange: (e) => set({ then: e.target.value }) }, QUEUE_THENS, q.then)),
       make("span", { className: "pair" },
-        make("button", { type: "button", className: q.running ? "button" : "button go", onclick: () => call("queue_run", { id: q.id, on: !q.running }) }, icon(q.running ? "pause" : "play"), q.running ? "Stop queue" : "Start queue"),
+        make("button", { type: "button", className: q.running ? "button" : "button blue", onclick: () => call("queue_run", { id: q.id, on: !q.running }) }, icon(q.running ? "pause" : "play"), q.running ? "Stop queue" : "Start queue"),
         make("button", { type: "button", className: "square", title: "Delete the queue. Its downloads stay in the list.", "aria-label": "Delete the queue", onclick: () => { call("queue_remove", { id: q.id }); choose(null); } }, icon("trash-2"))),
     ];
   }
@@ -81,8 +81,7 @@ export function queuesPage({ $, call, get, shown, choose }) {
     $("queues").replaceChildren(...queues.map((q) => {
       const n = items.filter((i) => i.queue === q.id && waits(i)).length;
       const sign = icon(q.running ? "play" : "list");
-      sign.style.color = q.running ? "var(--green)" : "";
-      return make("li", {}, make("button", { type: "button", "aria-pressed": q.id === chosen?.id, title: `${q.name}: ${q.running ? "running" : "stopped"}, ${count(n, "download")} to go`, onclick: () => choose(q.id === chosen?.id ? null : q.id) },
+      return make("li", {}, make("button", { type: "button", className: q.running ? "on" : "", "aria-pressed": q.id === chosen?.id, title: `${q.name}: ${q.running ? "running" : "stopped"}, ${count(n, "download")} to go`, onclick: () => choose(q.id === chosen?.id ? null : q.id) },
         sign, make("span", {}, q.name), make("span", { className: "mono" }, n || "")));
     }));
     $("queue-strip").hidden = !chosen;
