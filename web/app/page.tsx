@@ -36,7 +36,7 @@ const QUESTIONS = [
   ["Does it work with my browser?", "FlowZip has an extension for Chrome, Edge, Brave, Opera, Vivaldi, Firefox and Safari. In Safari you right-click a link instead. It isn’t in the browsers’ stores yet: FlowZip’s settings have an Add to Chrome button that shows you the three steps. It also works on sites you are signed in to, and FlowZip waits by its icon so the download comes up at once."],
   ["Is there a command line version?", "Yes, for downloading and extracting ZIPs. It is under All downloads."],
   ["Which videos can it download?", "Those on YouTube and many other sites, when they are yours or you are allowed to save them: the sites’ own terms may say more. Protected ones, such as Netflix’s, can’t be downloaded."],
-  ["Can I play videos and music in FlowZip?", "On a Mac, yes: press Play on a finished download. It plays MP4, MKV, WebM, AVI, MOV, MP3, FLAC and WAV, with subtitles you can move, enlarge and add yourself. On Windows and Linux, files open in the player you already use, until FlowZip’s comes there too."],
+  ["Can I play videos and music in FlowZip?", "Yes, on Windows, Mac and Linux: press Play on a finished download. It plays MP4, MKV, WebM, AVI, MOV, MP3, FLAC and WAV, with subtitles you can move, enlarge and add yourself."],
   ["What does it cost?", "Nothing. FlowZip is free and open source, under the GNU GPL 3. There are no ads and no account."],
 ];
 
@@ -124,15 +124,15 @@ export default async function Page() {
           </div>
         </section>
 
-        <section className="dark" id="player">
+        <section className="dark cinema" id="player">
           <div className="wrap">
-            <div className="head"><h2>Finished? Press Play</h2><p>FlowZip has a player of its own for videos and music, in its own window. On Mac first. Windows and Linux to follow: until then, files open in your usual player there.</p></div>
+            <div className="head"><h2>Finished? Press Play</h2><p>Videos and music open in FlowZip’s own player, on Windows, Mac and Linux.</p></div>
             <Player />
             <dl className="plays">
-              <div><dt>Subtitles of your own</dt><dd>Choose one of the film’s, or open or drop in an SRT, ASS or VTT file.</dd></div>
-              <div><dt>As you like to read them</dt><dd>Earlier or later by 0.1 seconds, from 50 to 300% in size, and in the font you choose.</dd></div>
-              <div><dt>Sound, speed and keys</dt><dd>Choose the sound track, play at 0.5x to 2x, skip 10 seconds or fill the screen. Pausing, skipping and full screen have keys too.</dd></div>
-              <div><dt>What it plays</dt><dd>MP4, MKV, WebM, AVI, MOV, MP3, FLAC and WAV.</dd></div>
+              <div><dt>Your own subtitles</dt><dd>Drop in an SRT, ASS or VTT file, or choose one of the film’s.</dd></div>
+              <div><dt>Easy to read</dt><dd>Any size from 50 to 300%, in the font you choose, moved by 0.1 seconds.</dd></div>
+              <div><dt>Sound and speed</dt><dd>Choose the sound track, and play at 0.5x to 2x.</dd></div>
+              <div><dt>Most files</dt><dd>MP4, MKV, WebM, AVI, MOV, MP3, FLAC and WAV.</dd></div>
             </dl>
           </div>
         </section>

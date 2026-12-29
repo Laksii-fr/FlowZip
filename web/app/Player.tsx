@@ -1,20 +1,18 @@
 "use client";
 
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { Launch, LENGTH, LINES } from "./Launch";
+import { Fireworks, LENGTH, LINES } from "./Fireworks";
 import "./player.css";
 
 /** The film's subtitles come this much too late, in seconds. */
 const LATE = 0.8;
-/** The moment shown while it stands still: the rocket leaves, and the subtitles still count. */
-const STILL = 6.7;
+/** The moment shown while it stands still: all of them burn, and the subtitles are still at three. */
+const STILL = 8.5;
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const FONTS = [["As the subtitles have it", "inherit"], ["Georgia", "Georgia, serif"], ["Trebuchet MS", "'Trebuchet MS', sans-serif"], ["Courier New", "'Courier New', monospace"]];
 
 const tenths = (n: number) => Math.round(n * 10) / 10;
 const clock = (s: number) => `0:${String(Math.floor(s)).padStart(2, "0")}`;
-const moved = (d: number) => (d ? `${Math.abs(d).toFixed(1)} s ${d < 0 ? "earlier" : "later"}` : "Not moved yet");
-const place = (from: number, to: number) => ({ left: `${(from / LENGTH) * 100}%`, width: `${((to - from) / LENGTH) * 100}%` });
 
 /** The app's own signs (crates/flowzip-app/ui, the player). */
 const SIGNS: Record<string, ReactNode> = {
@@ -112,9 +110,10 @@ export function Player() {
 
   return (
     <div className="player" ref={root} tabIndex={-1} onKeyDown={key} role="group" aria-label="FlowZip’s player, to try">
+      <Fireworks t={t} />
       <div className={`stage${hidden ? " idle" : ""}${menu === "tracks" ? " choosing" : ""}`} ref={stage} onPointerMove={(e) => e.pointerType === "mouse" && wake()} onPointerDown={press} onFocus={wake}>
-        <div className="film" onClick={tap}><Launch t={t} /></div>
-        <p className="film-name" aria-hidden="true"><span><i /><i /><i /></span>Night launch</p>
+        <div className="film" onClick={tap} />
+        <p className="film-name" aria-hidden="true">Over the bay</p>
         {line && <p className="subtitle" style={{ fontSize: `${scale}em`, fontFamily: font }}><span>{line}</span></p>}
         <div className="film-bar glass">
           <div>
@@ -136,18 +135,13 @@ export function Player() {
         {menu === "speed" && <div className="film-menu thin glass" role="group" aria-label="Speed">{SPEEDS.map((s) => <button key={s} type="button" aria-pressed={s === speed} onClick={() => { setSpeed(s); setMenu(null); }}>{s}x</button>)}</div>}
       </div>
 
-      <div className="timing">
-        <div className={fits ? "lanes fit" : "lanes"} aria-hidden="true">
-          <span>Picture</span><div>{LINES.map(([from, to]) => <i key={from} style={place(from, to)} />)}</div>
-          <span>Subtitles</span><div>{LINES.map(([from, to]) => <i key={from} style={place(from + off, to + off)} />)}</div>
-          <b><i style={{ left: `${(t / LENGTH) * 100}%` }} /></b>
+      <div className={fits ? "timing fits" : "timing"}>
+        <p role="status">{fits ? "On time. That is all it takes in FlowZip, too." : off > 0 ? "The subtitles come too late. Bring them back in time." : "Now they come too early."}</p>
+        <div>
+          <Held run={() => { move(-0.1); wake(); }}><kbd>G</kbd>Earlier</Held>
+          <output>{shift ? `${shift > 0 ? "+" : "−"}${Math.abs(shift).toFixed(1)} s` : "0.0 s"}</output>
+          <Held run={() => { move(0.1); wake(); }}>Later<kbd>H</kbd></Held>
         </div>
-        <div className="timing-row">
-          <Held className="button" run={() => { move(-0.1); wake(); }}>Earlier<kbd>G</kbd></Held>
-          <output>{moved(shift)}</output>
-          <Held className="button" run={() => { move(0.1); wake(); }}>Later<kbd>H</kbd></Held>
-        </div>
-        <p role="status">{fits ? <><b>That fits.</b> In FlowZip it takes the same two keys.</> : off > 0 ? "These subtitles come too late. Press Earlier until the two rows close." : "Now they come too early. Press Later."}</p>
       </div>
     </div>
   );
