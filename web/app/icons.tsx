@@ -12,9 +12,6 @@ const PATHS = {
   apps: <><rect width="7" height="7" x="3" y="3" rx="1" /><rect width="7" height="7" x="14" y="3" rx="1" /><rect width="7" height="7" x="14" y="14" rx="1" /><rect width="7" height="7" x="3" y="14" rx="1" /></>,
   settings: <><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /><circle cx="12" cy="12" r="3" /></>,
   folder: <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />,
-  archive: <><rect width="20" height="5" x="2" y="3" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /><path d="M10 12h4" /></>,
-  magnet: <><path d="m12 15 4 4" /><path d="M2.352 10.648a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.029-6.029a1 1 0 1 1 3 3l-6.029 6.029a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.365-6.367A1 1 0 0 0 8.716 4.282z" /><path d="m5 8 4 4" /></>,
-  program: <><rect width="20" height="16" x="2" y="4" rx="2" /><path d="M2 9h20" /><path d="M6 6.5h.01" /></>,
   image: <><rect width="18" height="18" x="3" y="3" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-5-5L5 21" /></>,
   music: <><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></>,
   video: <><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M7 3v18" /><path d="M17 3v18" /><path d="M3 8h4" /><path d="M3 12h18" /><path d="M3 16h4" /><path d="M17 8h4" /><path d="M17 16h4" /></>,
@@ -35,7 +32,7 @@ export const Mark = () => (
   </svg>
 );
 
-const COLOURS = { ZIP: "#a85f00", RAR: "#7a3fb0", "7Z": "#3f434d", TAR: "#85552f", GZ: "#bf3a2e", XZ: "#0c7570", ZST: "#2c7a3a", image: "#0c7570", music: "#7a3fb0", video: "#b03a68", document: "#2a5fc7" };
+const COLOURS = { ZIP: "#a85f00", RAR: "#7a3fb0", "7Z": "#565c6b", TAR: "#85552f", GZ: "#bf3a2e", XZ: "#0c7570", ZST: "#2c7a3a", image: "#0c7570", music: "#7a3fb0", video: "#b03a68", document: "#2a5fc7" };
 export type FileKind = keyof typeof COLOURS;
 
 /** The app's file icons, solid pages (crates/flowzip-app/icons/files). */

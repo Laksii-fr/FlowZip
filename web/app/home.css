@@ -67,6 +67,7 @@ section .head > p { flex: 0 1 460px; color: var(--grey); font-size: 19px; }
 /* FlowZip's own windows */
 .window { margin-top: 48px; border: 1px solid #dcdce1; border-radius: 12px; background: #fff; box-shadow: 0 1px 2px #14161e0f, 0 18px 48px -12px #14161e2e; color: #1d1d1f; font-size: 13px; line-height: 1.45; overflow: hidden; }
 .window .icon { width: 16px; height: 16px; color: #63636a; }
+.window .kind { flex: none; width: 17px; height: 22px; }
 .window small { font-size: 12px; color: #63636a; }
 .window .btn, .window .field { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid #dcdce1; border-radius: 8px; font-weight: 500; white-space: nowrap; }
 .window .field { flex: 1; justify-content: flex-start; padding: 0 12px; color: #63636a; font-weight: 400; }
@@ -101,7 +102,7 @@ section .head > p { flex: 0 1 460px; color: var(--grey); font-size: 19px; }
 .small-window { display: none; max-width: 460px; margin-inline: auto; color: #63636a; }
 .small-window .in { display: grid; gap: 10px; padding: 20px 20px 26px; }
 .small-window .what { display: flex; align-items: center; gap: 13px; margin-bottom: 6px; }
-.small-window .what > span:first-child { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 9px; background: #e4e4e8; }
+.small-window .what .kind { width: 29px; height: 38px; }
 .small-window b { display: block; color: #1d1d1f; font-size: 16px; font-weight: 600; line-height: 1.35; }
 .small-window strong { font-size: 26px; font-weight: 600; line-height: 1.1; }
 .small-window .progress { height: 6px; }
