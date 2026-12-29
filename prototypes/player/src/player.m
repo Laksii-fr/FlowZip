@@ -207,12 +207,20 @@ void fz_glass(const char *id, double x, double y, double w, double h, double r, 
         glass.style = clear ? NSGlassEffectViewStyleClear : NSGlassEffectViewStyleRegular;
     } else one.layer.cornerRadius = r;
     NSRect to = NSMakeRect(x, y, w, h);
-    if (new || one.alphaValue == 0) one.frame = to;
+    static NSMutableSet *wanted;
+    if (!wanted) wanted = [NSMutableSet new];
+    if (shown) [wanted addObject:name];
+    else [wanted removeObject:name];
+    if (new || one.hidden) one.frame = to;
+    if (shown) one.hidden = NO;
     [NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) {
-        c.duration = shown ? .18 : .32;
+        c.duration = shown ? .18 : .15;
         c.allowsImplicitAnimation = YES;
         if (shown) one.animator.frame = to;
         one.animator.alphaValue = shown ? 1 : 0;
+    } completionHandler:^{
+        // Glass that is only transparent is still seen. It may have been asked for again meanwhile.
+        if (![wanted containsObject:name]) one.hidden = YES;
     }];
 }
 
@@ -270,7 +278,7 @@ char *fz_state(void) {
         now[@"media-title"] = [[(AVURLAsset *)apple.currentItem.asset URL] lastPathComponent] ?: @"";
     }
     NSMutableArray *g = [NSMutableArray new];
-    for (NSString *k in glasses) [g addObject:[NSString stringWithFormat:@"%@ %@ %@ %.1f", k, glasses[k].className, NSStringFromRect(glasses[k].frame), glasses[k].alphaValue]];
+    for (NSString *k in glasses) [g addObject:[NSString stringWithFormat:@"%@ %@ %@ %.1f", k, glasses[k].className, NSStringFromRect(glasses[k].frame), glasses[k].hidden ? 0 : glasses[k].alphaValue]];
     now[@"glass"] = g;
     NSData *said = [NSJSONSerialization dataWithJSONObject:now options:0 error:nil];
     return strndup(said.bytes, said.length);
