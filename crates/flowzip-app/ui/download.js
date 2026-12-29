@@ -2,7 +2,7 @@
 // same page extracts the user's own archives (`extract.js`), and says that the computer is about to be turned off.
 import { extractPage } from "./extract.js";
 import { modes, queueChoice, THENS } from "./queues.js";
-import { folderOf, icon, make } from "./settings.js";
+import { folderOf, icon, make, wear } from "./settings.js";
 import { windowButtons } from "./window.js";
 import { bytes, count, from, left, short, speedIn } from "./words.js";
 
@@ -347,11 +347,13 @@ const extract = extractPage({ $, call, set, type, fit, removes: () => !!view.set
 const given = await call("given");
 event.listen("view", (e) => {
   view = e.payload;
+  wear(view.settings);
   if (!$("power").hidden) renderPower();
   else if (!$("watch").hidden) render();
   else if (!$("ask").hidden) fill();
 });
 view = await call("view");
+wear(view.settings);
 if (given === "power") {
   show("power");
   renderPower();

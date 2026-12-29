@@ -6,6 +6,7 @@
   The sidebar shows downloads by how far they are, each is one line of a table with its own speed, and
   what can be done with it comes up when you point at it, or in a menu with the right mouse button.
   File types are in a list beside the search.
+- Settings can be searched, and have an accent colour to choose.
 - The small window shows how much is done and how long it still takes; the rest is under Details.
 - Once a download is finished, drag it out of the small window into a folder or another program.
 - The small window is as high as what is in it on a Mac: its title bar used to hide a part of it.
