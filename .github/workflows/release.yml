@@ -44,13 +44,17 @@ jobs:
       - name: Both kinds of Mac
         if: runner.os == 'macOS'
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - name: The player's mpv
+        run: |
+          system=$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')
+          python3 crates/flowzip-app/player/fetch.py "$system" || python crates/flowzip-app/player/fetch.py "$system"
       - name: The app and its installers
         working-directory: crates/flowzip-app
         env:
           # FlowZip installs no update that isn't signed with this.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx --yes @tauri-apps/cli@2.13.1 build --target ${{ matrix.target }} --config '{"bundle":{"createUpdaterArtifacts":true}}' -- --locked
+        run: npx --yes @tauri-apps/cli@2.13.1 build --target ${{ matrix.target }} --config '{"bundle":{"createUpdaterArtifacts":true}}' --config player/bundle.json -- --locked
       - name: The command line
         run: |
           if [ "$RUNNER_OS" = macOS ]; then

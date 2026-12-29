@@ -4,7 +4,7 @@ import { extractPage } from "./extract.js";
 import { modes, queueChoice, THENS } from "./queues.js";
 import { folderOf, icon, make, wear } from "./settings.js";
 import { windowButtons } from "./window.js";
-import { bytes, count, from, left, short, speedIn } from "./words.js";
+import { bytes, count, from, left, plays, short, speedIn } from "./words.js";
 
 const { core, event } = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
@@ -266,7 +266,7 @@ function render() {
   $("cancel").classList.toggle("sure", !finished && Date.now() < sure);
   set($("hide"), finished ? "Show in folder" : "Hide");
   $("hide").title = finished ? "" : "It goes on without this window";
-  set($("toggle"), finished ? "Open" : { paused: "Resume", failed: "Try again" }[item.status] ?? "Pause");
+  set($("toggle"), finished ? (plays(item) ? "Play" : "Open") : { paused: "Resume", failed: "Try again" }[item.status] ?? "Pause");
   $("toggle").classList.toggle("blue", finished || failed || item.status === "paused");
   fit();
   // It was a click in a menu: with nothing left to say, the window goes by itself.
@@ -286,8 +286,8 @@ function facts(all) {
 
 const said = (e) => { $("problem").textContent = String(e); $("problem").hidden = false; fit(); };
 $("toggle").onclick = () => {
-  const { status } = view.items.find((i) => i.id === id) ?? {};
-  (finished ? call("open", { id, reveal: false }).then(() => call("close_small")) : call(["paused", "failed"].includes(status) ? "resume" : "pause", { id })).catch(said);
+  const item = view.items.find((i) => i.id === id), { status } = item ?? {};
+  (finished ? (item && plays(item) ? call("play", { id }) : call("open", { id, reveal: false })).then(() => call("close_small")) : call(["paused", "failed"].includes(status) ? "resume" : "pause", { id })).catch(said);
 };
 $("cancel").onclick = () => {
   if (finished) return call("close_small");

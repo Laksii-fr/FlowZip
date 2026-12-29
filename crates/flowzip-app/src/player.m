@@ -1,4 +1,5 @@
-// The picture and the glass, below the page. See README.md.
+// The player's picture and frosted panels, below its page: see player.rs. All of it is called on the
+// main thread.
 #import <AVFoundation/AVFoundation.h>
 #import <AppKit/AppKit.h>
 #import <OpenGL/gl3.h>
@@ -33,14 +34,19 @@ static struct {
     int (*render)(mpv_render_context *, mpv_render_param *);
     void (*render_callback)(mpv_render_context *, void (*)(void *), void *);
     void (*swapped)(mpv_render_context *);
+    void (*render_free)(mpv_render_context *);
     uint64_t (*update)(mpv_render_context *);
 } mpv;
 static mpv_handle *engine;
 
 static BOOL find_mpv(void) {
-    const char *said = getenv("FLOWZIP_MPV");
-    void *lib = said ? dlopen(said, RTLD_NOW) : NULL;
-    if (!lib && !(said && !*said)) lib = dlopen("/opt/homebrew/lib/libmpv.2.dylib", RTLD_NOW);
+    static int found = -1;
+    if (found >= 0) return found;
+    found = 0;
+    // FlowZip's own, in the app; else the user's.
+    NSString *own = [NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:@"libmpv.dylib"];
+    void *lib = own ? dlopen(own.fileSystemRepresentation, RTLD_NOW) : NULL;
+    for (const char **at = (const char *[]){"/opt/homebrew/lib/libmpv.2.dylib", "/usr/local/lib/libmpv.2.dylib", NULL}; !lib && *at; at++) lib = dlopen(*at, RTLD_NOW);
     if (!lib) return NO;
 #define GET(field, name) if (!(*(void **)&mpv.field = dlsym(lib, "mpv_" name))) return NO
     GET(create, "create"); GET(set_option_string, "set_option_string"); GET(initialize, "initialize");
@@ -48,12 +54,13 @@ static BOOL find_mpv(void) {
     GET(get_property, "get_property"); GET(get_property_string, "get_property_string"); GET(free, "free");
     GET(render_create, "render_context_create"); GET(render, "render_context_render");
     GET(render_callback, "render_context_set_update_callback"); GET(swapped, "render_context_report_swap");
-    GET(update, "render_context_update");
+    GET(update, "render_context_update"); GET(render_free, "render_context_free");
 #undef GET
-    return YES;
+    return found = 1;
 }
 
 static void *gl_function(void *unused, const char *name) {
+    (void)unused;
     return dlsym(RTLD_DEFAULT, name);
 }
 
@@ -66,7 +73,7 @@ static void new_frame(void *layer) {
     MpvLayer *l = (__bridge MpvLayer *)layer;
     // mpv has to be asked what is new, or it draws nothing that changes while it is paused.
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (mpv.update(l.render) & 1) [l setNeedsDisplay];
+        if (l.render && mpv.update(l.render) & 1) [l setNeedsDisplay];
     });
 }
 
@@ -91,7 +98,7 @@ static void new_frame(void *layer) {
 }
 - (CGLPixelFormatObj)copyCGLPixelFormatForDisplayMask:(uint32_t)mask { return CGLRetainPixelFormat(format); }
 - (CGLContextObj)copyCGLContextForPixelFormat:(CGLPixelFormatObj)f { return CGLRetainContext(context); }
-- (void)drawInCGLContext:(CGLContextObj)context pixelFormat:(CGLPixelFormatObj)format forLayerTime:(CFTimeInterval)t displayTime:(const CVTimeStamp *)at {
+- (void)drawInCGLContext:(CGLContextObj)gl pixelFormat:(CGLPixelFormatObj)pixels forLayerTime:(CFTimeInterval)t displayTime:(const CVTimeStamp *)at {
     GLint fbo = 0, view[4] = {0};
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo);
     glGetIntegerv(GL_VIEWPORT, view);
@@ -104,7 +111,7 @@ static void new_frame(void *layer) {
         glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT);
     }
-    [super drawInCGLContext:context pixelFormat:format forLayerTime:t displayTime:at];
+    [super drawInCGLContext:gl pixelFormat:pixels forLayerTime:t displayTime:at];
     if (self.render) mpv.swapped(self.render);
 }
 @end
@@ -116,7 +123,7 @@ static WKWebView *page;
 static MpvLayer *drawn;
 static AVPlayer *apple;
 static AVPlayerLayer *apple_layer;
-static NSMutableDictionary<NSString *, NSView *> *glasses;
+static NSMutableDictionary<NSString *, NSView *> *frosted;
 
 @interface Flipped : NSView
 @end
@@ -134,13 +141,17 @@ static WKWebView *web_in(NSView *view) {
     return nil;
 }
 
+bool fz_has_mpv(void) {
+    return find_mpv();
+}
+
 void fz_attach(void *w) {
     NSWindow *window = (__bridge NSWindow *)w;
     page = web_in(window.contentView);
     window.backgroundColor = NSColor.blackColor;
     window.opaque = YES;
     NSView *in = page.superview;
-    glasses = [NSMutableDictionary new];
+    frosted = [NSMutableDictionary new];
     video = [[Flipped alloc] initWithFrame:in.bounds];
     video.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     video.wantsLayer = YES;
@@ -151,9 +162,13 @@ void fz_attach(void *w) {
     [in addSubview:inner positioned:NSWindowBelow relativeTo:page];
     panes = inner;
 
-    if (getenv("FLOWZIP_SHOW")) for (NSView *v in in.subviews) NSLog(@"%@ %@ z%.0f hidden%d alpha%.1f", v.className, NSStringFromRect(v.frame), v.layer.zPosition, v.hidden, v.alphaValue);
 
-    if (find_mpv()) {
+    // A window before this one took the engine's picture with it.
+    if (engine && drawn.render) {
+        mpv.render_free(drawn.render);
+        drawn.render = NULL;
+    }
+    if (!engine && find_mpv()) {
         setlocale(LC_NUMERIC, "C");
         engine = mpv.create();
         const char *options[][2] = {{"vo", "libmpv"}, {"hwdec", "auto-safe"}, {"keep-open", "yes"}, {"osc", "no"}, {"input-default-bindings", "no"}, {"ytdl", "no"}, {"config", "no"}, {"volume-max", "200"}, {"sub-auto", "fuzzy"}, {"reset-on-next-file", "sub-delay"}, {"sub-font", "Helvetica Neue"}};
@@ -180,9 +195,9 @@ void fz_attach(void *w) {
 }
 
 // The frosted panel behind the controls, as macOS has it on its own players.
-void fz_glass(const char *id, double x, double y, double w, double h, double r, bool shown) {
+void fz_panel(const char *id, double x, double y, double w, double h, double r, bool shown) {
     NSString *name = @(id);
-    NSView *one = glasses[name];
+    NSView *one = frosted[name];
     BOOL new = !one;
     if (new) {
         NSVisualEffectView *frost = [NSVisualEffectView new];
@@ -197,7 +212,7 @@ void fz_glass(const char *id, double x, double y, double w, double h, double r, 
         frost.layer.borderWidth = 1;
         frost.layer.borderColor = [NSColor colorWithWhite:1 alpha:.14].CGColor;
         frost.alphaValue = 0;
-        one = glasses[name] = frost;
+        one = frosted[name] = frost;
         [panes addSubview:one];
     }
     NSRect to = NSMakeRect(x, y, w, h);
@@ -243,7 +258,7 @@ static NSString *wrong_with(NSString *path) {
     NSFileManager *files = NSFileManager.defaultManager;
     if (![files fileExistsAtPath:path isDirectory:&folder]) return @"The file was moved or deleted.";
     if (folder) return @"This is a folder, not a video or a song.";
-    if (![files isReadableFileAtPath:path]) return @"The Mac doesn't let FlowZip read this file.";
+    if (![files isReadableFileAtPath:path]) return @"FlowZip isn't allowed to read this file.";
     if ([files attributesOfItemAtPath:path error:nil].fileSize == 0) return @"This file is empty.";
     return nil;
 }
@@ -274,6 +289,12 @@ void fz_do(const char *what_, const char *value) {
         }
     }
     hear();
+    if ([what isEqual:@"stop"]) {
+        trouble = nil;
+        if (engine) ask("stop", NULL, NULL);
+        else [apple replaceCurrentItemWithPlayerItem:nil];
+        return;
+    }
     if (engine) {
         if ([what isEqual:@"open"]) ask("loadfile", value, NULL);
         else if ([what isEqual:@"seek"]) ask("seek", value, "absolute");
@@ -312,7 +333,7 @@ char *fz_state(void) {
         for (NSString *name in @[@"time-pos", @"duration", @"volume", @"speed", @"sub-delay", @"sub-scale", @"audio-delay", @"container-fps", @"estimated-vf-fps", @"frame-drop-count"])
             if (mpv.get_property(engine, name.UTF8String, FORMAT_DOUBLE, &d) >= 0 && isfinite(d)) now[name] = @(d);
         for (NSString *name in @[@"pause", @"eof-reached", @"seeking"])
-            if (mpv.get_property(engine, name.UTF8String, FORMAT_FLAG, &flag) >= 0) now[name] = @(flag == 1);
+            if (mpv.get_property(engine, name.UTF8String, FORMAT_FLAG, &flag) >= 0) now[name] = flag == 1 ? @YES : @NO;
         for (NSString *name in @[@"media-title", @"track-list", @"sub-text", @"sub-font", @"sub-ass-override", @"hwdec-current", @"video-codec", @"audio-codec-name", @"file-format", @"width", @"height"]) {
             char *said = mpv.get_property_string(engine, name.UTF8String);
             if (said) now[name] = @(said);
@@ -323,15 +344,15 @@ char *fz_state(void) {
         now[@"engine"] = @"AVFoundation";
         now[@"time-pos"] = isfinite(t) ? @(t) : @0;
         now[@"duration"] = isfinite(all) ? @(all) : @0;
-        now[@"pause"] = @(apple.rate == 0);
+        now[@"pause"] = apple.rate == 0 ? @YES : @NO;
         now[@"volume"] = @(apple.volume * 100);
         if (apple.currentItem.error) now[@"error"] = unplayable;
         now[@"media-title"] = [[(AVURLAsset *)apple.currentItem.asset URL] lastPathComponent] ?: @"";
     }
     if (trouble) now[@"error"] = trouble;
     NSMutableArray *g = [NSMutableArray new];
-    for (NSString *k in glasses) [g addObject:[NSString stringWithFormat:@"%@ %@ %@ %.1f", k, glasses[k].className, NSStringFromRect(glasses[k].frame), glasses[k].hidden ? 0 : glasses[k].alphaValue]];
-    now[@"glass"] = g;
+    for (NSString *k in frosted) [g addObject:[NSString stringWithFormat:@"%@ %@ %@ %.1f", k, frosted[k].className, NSStringFromRect(frosted[k].frame), frosted[k].hidden ? 0 : frosted[k].alphaValue]];
+    now[@"panels"] = g;
     NSData *said = [NSJSONSerialization dataWithJSONObject:now options:0 error:nil];
     return strndup(said.bytes, said.length);
 }

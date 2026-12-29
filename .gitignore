@@ -24,3 +24,6 @@ node_modules/
 /.claude/
 /web/AGENTS.md
 /web/CLAUDE.md
+# The player's mpv, fetched (crates/flowzip-app/player/fetch.py)
+/crates/flowzip-app/player/lib/
+/crates/flowzip-app/player/bundle.json

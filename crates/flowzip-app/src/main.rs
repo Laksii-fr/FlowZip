@@ -10,6 +10,7 @@ mod manager;
 mod mark;
 mod menu;
 mod peek;
+mod player;
 mod queues;
 mod settings;
 mod small;
@@ -294,6 +295,22 @@ fn open(manager: Shared, id: u64, reveal: bool) -> Said<()> {
     if reveal {
         tauri_plugin_opener::reveal_item_in_dir(path).map_err(said)
     } else {
+        tauri_plugin_opener::open_path(path, None::<&str>).map_err(said)
+    }
+}
+
+/// Play a finished download: in FlowZip's player where there is one.
+#[tauri::command]
+async fn play(app: AppHandle, manager: Shared<'_>, id: u64) -> Said<()> {
+    let path = manager.whole(id).ok_or("It isn't finished.")?;
+    if !path.exists() {
+        return Err(format!("{} was moved or deleted.", path.display()));
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    return player::play(&app, &path);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = app;
         tauri_plugin_opener::open_path(path, None::<&str>).map_err(said)
     }
 }
@@ -918,6 +935,19 @@ fn main() {
             ready,
             open_ready,
             drag_out,
+            play,
+            #[cfg(any(windows, target_os = "macos"))]
+            player::player_do,
+            #[cfg(any(windows, target_os = "macos"))]
+            player::player_state,
+            #[cfg(any(windows, target_os = "macos"))]
+            player::player_fonts,
+            #[cfg(any(windows, target_os = "macos"))]
+            player::player_subtitles,
+            #[cfg(any(windows, target_os = "macos"))]
+            player::player_panel,
+            #[cfg(any(windows, target_os = "macos"))]
+            player::choose_subtitles,
             peek,
             stop_peek,
             update,
@@ -944,14 +974,36 @@ fn main() {
             ..
         } if label == "main" => {
             let stays = small::stays(app);
-            // A download that has a window of its own goes on.
-            if stays || small::any(app) {
+            #[cfg(any(windows, target_os = "macos"))]
+            let plays = player::is_open(app);
+            #[cfg(not(any(windows, target_os = "macos")))]
+            let plays = false;
+            // A download that has a window of its own goes on, and so does a film.
+            if stays || plays || small::any(app) {
                 api.prevent_close();
                 if let Some(w) = app.get_webview_window(&label) {
                     let _ = w.hide();
                 }
                 small::set_quiet(app, !stays);
+            } else {
+                #[cfg(any(windows, target_os = "macos"))]
+                player::end(app);
             }
+        }
+        #[cfg(any(windows, target_os = "macos"))]
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Resized(_),
+            ..
+        } if label == player::LABEL => player::resized(app),
+        #[cfg(any(windows, target_os = "macos"))]
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::CloseRequested { api, .. },
+            ..
+        } if label == player::LABEL => {
+            api.prevent_close();
+            player::put_away(app);
         }
         RunEvent::WindowEvent {
             label,

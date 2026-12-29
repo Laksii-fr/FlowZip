@@ -5,7 +5,35 @@ use std::path::{Path, PathBuf};
 
 include!("src/filetypes.rs");
 
+/// The player's picture (`src/player.rs`).
+fn player() {
+    println!("cargo:rerun-if-changed=src/player.m");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
+        return;
+    }
+    cc::Build::new()
+        .file("src/player.m")
+        .flag("-fobjc-arc")
+        .flag("-Wno-deprecated-declarations")
+        .flag("-mmacosx-version-min=11.0")
+        .compile("player");
+    let frameworks = [
+        "AppKit",
+        "AVFoundation",
+        "CoreMedia",
+        "OpenGL",
+        "QuartzCore",
+        "WebKit",
+    ];
+    for name in frameworks {
+        println!("cargo:rustc-link-lib=framework={name}");
+    }
+    // The libraries in the app find each other there.
+    println!("cargo:rustc-link-arg-bins=-Wl,-rpath,@executable_path/../Frameworks");
+}
+
 fn main() {
+    player();
     // The icons of archives in Windows' File Explorer, beside the program's own.
     let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("icons/files");
     println!("cargo:rerun-if-changed={}", icons.display());

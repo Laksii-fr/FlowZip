@@ -111,6 +111,12 @@ them as programs of their own.
 | [ffmpeg](https://ffmpeg.org), [MDM's build](https://github.com/anefzaoui/mdm-ffmpeg) | the FFmpeg developers; Ahmed Nefzaoui | LGPL-2.1-or-later |
 | [Node.js](https://nodejs.org), unless the computer has a JavaScript runtime | the OpenJS Foundation and contributors | MIT, and its parts' |
 
+The player on a Mac and on Windows comes with FlowZip, in its installers (`crates/flowzip-app/player/fetch.py`):
+
+| What | By | Licence |
+|---|---|---|
+| [mpv](https://mpv.io) as a library, with FFmpeg, libass and what they need; built by [media-kit](https://github.com/media-kit/libmpv-darwin-build) for the Mac and by [shinchiro](https://github.com/shinchiro/mpv-winbuild-cmake) for Windows | the mpv, FFmpeg and libass developers, and others | GPL-2.0-or-later and LGPL-2.1-or-later, and its parts' |
+
 ## Product names and logos
 
 The names and logos on the Apps page belong to their owners, and are there only to say which program

@@ -87,6 +87,7 @@ const calls = { "plugin:window|is_maximized": () => !!window.full, "plugin:windo
   install_update: async () => { for (let got = 0; got < 1; got += .2) await say({ stage: "getting", got }, 250); await say({ stage: "installing", got: 1 }, 600); await say({ stage: "found", why: "The update couldn't be installed: FlowZip is on a disk that can't be written to" }, 0); },
   ready: async ({ id, search }) => { await wait(60); const n = view.items.find((i) => i.id == id).files, all = Array.from({ length: n }, (_, i) => [`${["beach", "city", "hills"][i % 3]}/photo-${String(i).padStart(4, "0")}.jpg`, (i % 9 + 1) * MB]).sort().filter((f) => f[0].includes(search.toLowerCase())); return [all.slice(0, 300), all.length]; },
   open_ready: ({ name }) => { window.opened = name; return null; },
+  play: ({ id }) => { window.played = id; },
   drag_out: ({ id }) => { window.dragged = id; setTimeout(() => heard.dragged?.({}), 1500); },
   open: () => { throw "/Users/me/Downloads/opening-keynote-2026.mp4 was moved or deleted."; } };
 window.offer = async (url) => heard.offer({ payload: { ...(await calls.look({ url })), offer: 1 } });
