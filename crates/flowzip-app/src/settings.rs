@@ -144,6 +144,8 @@ pub struct Settings {
     pub quit_when_done: bool,
     /// Speeds in Mbit/s.
     pub bits: bool,
+    /// `system`, `light` or `dark`.
+    pub theme: String,
     /// Look for new versions of FlowZip now and then.
     pub updates: bool,
 }
@@ -186,6 +188,7 @@ impl Default for Settings {
             open_at_login: true,
             quit_when_done: false,
             bits: false,
+            theme: "system".into(),
             updates: true,
         }
     }
@@ -234,6 +237,9 @@ impl Settings {
     pub fn checked(mut self) -> anyhow::Result<Settings> {
         if !self.folder.is_absolute() {
             bail!("Choose a folder to save into.");
+        }
+        if !["system", "light", "dark"].contains(&self.theme.as_str()) {
+            self.theme = "system".into();
         }
         self.connections = self.connections.clamp(1, 32);
         self.at_once = self.at_once.clamp(1, 20);
@@ -440,9 +446,11 @@ mod tests {
         }
         let mut s = settings();
         (s.connections, s.at_once) = (900, 0);
+        s.theme = "pink".into();
         s.categories.pop();
         let s = s.checked().unwrap();
         assert_eq!((s.connections, s.at_once), (32, 1));
+        assert_eq!(s.theme, "system");
         assert_eq!(s.categories.last().unwrap().id, OTHER);
     }
 

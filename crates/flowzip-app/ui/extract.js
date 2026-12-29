@@ -23,8 +23,7 @@ export function extractPage({ $, call, set, type, fit, started, removes = () => 
     type($("x-type"), name, "archive");
     set($("x-title"), name);
     $("x-title").title = path;
-    set($("x-about"), look?.locked ? "It has a password" : files ? `${count(files.length, "file")}, ${bytes(files.reduce((n, f) => n + f[1], 0))} once extracted` : short(beside(path)));
-    set($("x-size"), look ? bytes(look.size) : "");
+    set($("x-about"), look?.locked ? "It has a password" : files ? `${bytes(look.size)}, ${count(files.length, "file")}, ${bytes(files.reduce((n, f) => n + f[1], 0))} once extracted` : short(beside(path)));
     $("x-lock").hidden = !look?.locked;
     $("x-name-field").hidden = here();
     $("x-where").classList.toggle("halves", !here());

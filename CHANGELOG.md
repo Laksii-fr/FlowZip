@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A new, plainer look, in light and dark: as the computer has it, or as you choose under Settings, App.
+  The sidebar shows downloads by how far they are, each is one line of a table with its own speed, and
+  what can be done with it comes up when you point at it, or in a menu with the right mouse button.
+  File types are in a list beside the search.
+- The small window shows how much is done and how long it still takes; the rest is under Details.
+- Once a download is finished, drag it out of the small window into a folder or another program.
+- The small window is as high as what is in it on a Mac: its title bar used to hide a part of it.
 - The small window lists a torrent's files, and downloads only those you leave ticked.
 - A new logo, a tile being unzipped, and new icons for archives in Windows' File Explorer in place of the
   pixelled ones. Torrents have one too, and uninstalling FlowZip takes their type with it.

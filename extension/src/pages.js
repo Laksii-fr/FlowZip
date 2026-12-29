@@ -19,8 +19,8 @@
   const host = document.createElement("flowzip-button"), root = host.attachShadow({ mode: "closed" });
   const make = (name, with_, ...inside) => { const n = document.createElementNS(/svg|path/.test(name) ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", name); for (const [k, v] of Object.entries(with_)) n.setAttribute(k, v); n.append(...inside); return n; };
   const look = `
-    button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px 0 9px; background: #0f0f11; color: #f1f1f3; border: 1px solid #3b3b42; font: 600 13px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
-    button:hover { background: #202024; } button:focus-visible { outline: 2px solid #8ccaa5; outline-offset: 2px; }
+    button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px 0 9px; background: #1a1b1e; color: #ececee; border: 1px solid #3a3b41; border-radius: 8px; font: 500 13px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+    button:hover { background: #2a2b30; } button:focus-visible { outline: 2px solid #6f9ff0; outline-offset: 2px; }
     svg { width: 16px; height: 16px; }`;
   // A page can forbid styles within it, but not one made like this. Firefox hasn't always let an
   // extension do it.

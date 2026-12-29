@@ -172,8 +172,30 @@ fn set(app: AppHandle, manager: Shared, data: State<Data>, settings: Settings) -
         let _ = manager.set(before);
         return Err(format!("Windows' right-click menu can't be changed: {e}"));
     }
+    if now.theme != before.theme {
+        app.set_theme(theme(&now));
+    }
     show_tray(&app, small::stays(&app) || app.state::<Quiet>().is_on());
     Ok(())
+}
+
+/// How the windows are to look; None: as the system does.
+pub fn theme(settings: &Settings) -> Option<tauri::Theme> {
+    match settings.theme.as_str() {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => None,
+    }
+}
+
+/// What a window shows before its page is there: the page's own ground (`--ground` in
+/// `ui/style.css`).
+pub fn ground(window: &tauri::WebviewWindow) {
+    let colour = match window.theme() {
+        Ok(tauri::Theme::Dark) => tauri::window::Color(26, 27, 30, 255),
+        _ => tauri::window::Color(255, 255, 255, 255),
+    };
+    let _ = window.set_background_color(Some(colour));
 }
 
 /// The settings as they were when FlowZip was new; downloads go where they went.
@@ -274,6 +296,35 @@ fn open(manager: Shared, id: u64, reveal: bool) -> Said<()> {
     } else {
         tauri_plugin_opener::open_path(path, None::<&str>).map_err(said)
     }
+}
+
+/// Drag what was downloaded out of the window, as from a folder: it is copied to where it is
+/// dropped. Said again with "dragged" once it was dropped, or wasn't.
+#[tauri::command]
+async fn drag_out(window: tauri::WebviewWindow, manager: Shared<'_>, id: u64) -> Said<()> {
+    let path = manager.whole(id).ok_or("It isn't finished.")?;
+    if !path.exists() {
+        return Err(format!("{} was moved or deleted.", path.display()));
+    }
+    let (told, done) = tokio::sync::oneshot::channel();
+    let from = window.clone();
+    let start = move || {
+        #[cfg(target_os = "linux")]
+        let handle = from.gtk_window().map_err(said);
+        #[cfg(not(target_os = "linux"))]
+        let handle = Ok::<_, String>(from.clone());
+        let started = handle.and_then(|handle| {
+            let picture = drag::Image::Raw(include_bytes!("../icons/files/dragged.png").to_vec());
+            let over = move |_, _| {
+                let _ = from.emit_to(from.label(), "dragged", ());
+            };
+            let item = drag::DragItem::Files(vec![path]);
+            drag::start_drag(&handle, item, picture, over, drag::Options::default()).map_err(said)
+        });
+        let _ = told.send(started);
+    };
+    window.run_on_main_thread(start).map_err(said)?;
+    done.await.map_err(said)?
 }
 
 /// The most files [`ready`] answers with: the rest are found by their names.
@@ -747,10 +798,14 @@ fn main() {
             show_tray(app.handle(), quiet || small::stays(app.handle()));
             // Not made by Tauri itself ("create": false), which can't know whether it is to be seen.
             let main = app.config().app.windows[0].clone();
-            tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
+            let looks = theme(&manager.settings());
+            app.handle().set_theme(looks);
+            let main = tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
                 .visible(!quiet)
+                .theme(looks)
                 .decorations(framed())
                 .build()?;
+            ground(&main);
 
             // The browser's requests: looked for often, and from the start, not once the window
             // is there. The browser's download waits meanwhile.
@@ -862,6 +917,7 @@ fn main() {
             open,
             ready,
             open_ready,
+            drag_out,
             peek,
             stop_peek,
             update,

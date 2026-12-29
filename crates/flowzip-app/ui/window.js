@@ -17,6 +17,7 @@ function sign(name) {
  * `small`. Whether there are any. */
 export function windowButtons(core, bar, { small = false, close } = {}) {
   if (!windows) return false;
+  document.documentElement.classList.add("windows");
   const ask = (what) => core.invoke(`plugin:window|${what}`);
   // Out of the way of the Tab key, as the system's are.
   const button = (name, label, onclick) => make("button", { type: "button", className: name, title: label, "aria-label": label, tabIndex: -1, onclick }, sign(name));
@@ -44,12 +45,15 @@ export function openDialog(dialog) {
   if (dialog.open) return;
   const under = document.querySelectorAll("[data-under]"), from = document.activeElement;
   const veil = make("div", { className: "veil", onpointerdown: () => dialog.close() });
+  // The window can be moved by its top all the same.
+  const grab = make("div", { className: "grab", "data-tauri-drag-region": "" });
   for (const el of under) el.inert = true;
-  dialog.before(veil);
+  dialog.before(veil, grab);
   dialog.setAttribute("aria-modal", "true");
   dialog.show();
   dialog.addEventListener("close", () => {
     veil.remove();
+    grab.remove();
     // Another may have been opened in its place.
     if (document.querySelector("dialog[open]")) return;
     for (const el of under) el.inert = false;
