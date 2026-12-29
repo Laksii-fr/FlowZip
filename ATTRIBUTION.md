@@ -110,7 +110,7 @@ them as programs of their own.
 | [ffmpeg](https://ffmpeg.org), [MDM's build](https://github.com/anefzaoui/mdm-ffmpeg) | the FFmpeg developers; Ahmed Nefzaoui | LGPL-2.1-or-later |
 | [Node.js](https://nodejs.org), unless the computer has a JavaScript runtime | the OpenJS Foundation and contributors | MIT, and its parts' |
 
-The player on a Mac and on Windows comes with FlowZip, in its installers (`crates/flowzip-app/player/fetch.py`):
+On a Mac and on Windows the player's mpv comes with FlowZip, in its installers; on Linux it is the system's own (`crates/flowzip-app/player/fetch.py`):
 
 | What | By | Licence |
 |---|---|---|

@@ -83,7 +83,7 @@ Windows, Homebrew on a Mac and Flatpak on Linux.
 | 🧹 **Frees the space** | Tick *Remove the archive once extracted*, and it goes once every file in it is out, with all of its parts. A 7z gives its room back while it is extracted |
 | 🗜️ **Makes ZIPs** | Drop your files in, and lock them with AES-256 if you like |
 | 🧲 **Torrents** | Magnet links and .torrent files, all of one or only some files |
-| ▶️ **A player** | Press Play on a finished video or song, on a Mac and on Windows. Your own subtitle files, their timing, size and font, sound tracks, and speed |
+| ▶️ **A player** | Press Play on a finished video or song. Your own subtitle files, their timing, size and font, sound tracks, and speed |
 | 🎬 **Videos from web pages** | The extension finds what a page plays, streams too. Choose the quality, or only the sound. For videos you are allowed to save |
 | 🚀 **Fast** | Several connections for each download, even for one large file inside a ZIP |
 | ⏸️ **Pause and resume** | Also after a restart |
