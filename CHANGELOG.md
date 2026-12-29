@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A player for videos and music, in a window of its own: play a download from the list, also while it is
+  still on its way. With subtitles and sound tracks to choose, their timing, the speed, and what plays
+  next. On macOS 26 its controls are Liquid Glass.
 - A new, plainer look, in light and dark: as the computer has it, or as you choose under Settings, App.
   The sidebar shows downloads by how far they are, each is one line of a table with its own speed, and
   what can be done with it comes up when you point at it, or in a menu with the right mouse button.

@@ -1,0 +1,18 @@
+[package]
+name = "player-prototype"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[build-dependencies]
+cc = "1"
+tauri-build = "2"
+
+[dependencies]
+serde_json = "1"
+tauri = { version = "2", features = ["macos-private-api"] }
+
+[profile.release]
+opt-level = 1
