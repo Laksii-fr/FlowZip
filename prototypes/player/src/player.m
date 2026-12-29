@@ -52,6 +52,7 @@ static void *gl_function(void *unused, const char *name) {
 
 @interface MpvLayer : CAOpenGLLayer
 @property mpv_render_context *render;
+- (void)prepare;
 @end
 
 static void new_frame(void *layer) {
@@ -59,16 +60,16 @@ static void new_frame(void *layer) {
     dispatch_async(dispatch_get_main_queue(), ^{ [l setNeedsDisplay]; });
 }
 
-@implementation MpvLayer
-- (CGLPixelFormatObj)copyCGLPixelFormatForDisplayMask:(uint32_t)mask {
+@implementation MpvLayer {
+    CGLPixelFormatObj format;
+    CGLContextObj context;
+}
+// Not when it is first drawn: a file that mpv opens before there is anything to draw on gets no picture.
+- (void)prepare {
     CGLPixelFormatAttribute want[] = {kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_3_2_Core, kCGLPFAAccelerated, kCGLPFADoubleBuffer, kCGLPFAAllowOfflineRenderers, 0};
-    CGLPixelFormatObj format = NULL;
     GLint n = 0;
     CGLChoosePixelFormat(want, &format, &n);
-    return format;
-}
-- (CGLContextObj)copyCGLContextForPixelFormat:(CGLPixelFormatObj)format {
-    CGLContextObj context = [super copyCGLContextForPixelFormat:format];
+    CGLCreateContext(format, NULL, &context);
     CGLSetCurrentContext(context);
     mpv_opengl_init_params gl = {gl_function, NULL};
     mpv_render_param with[] = {{API_TYPE, "opengl"}, {GL_INIT, &gl}, {0, NULL}};
@@ -77,8 +78,9 @@ static void new_frame(void *layer) {
     if (said < 0) NSLog(@"mpv can't draw: %d", said);
     self.render = render;
     if (render) mpv.render_callback(render, new_frame, (__bridge void *)self);
-    return context;
 }
+- (CGLPixelFormatObj)copyCGLPixelFormatForDisplayMask:(uint32_t)mask { return CGLRetainPixelFormat(format); }
+- (CGLContextObj)copyCGLContextForPixelFormat:(CGLPixelFormatObj)f { return CGLRetainContext(context); }
 - (void)drawInCGLContext:(CGLContextObj)context pixelFormat:(CGLPixelFormatObj)format forLayerTime:(CFTimeInterval)t displayTime:(const CVTimeStamp *)at {
     GLint fbo = 0, view[4] = {0};
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo);
@@ -162,6 +164,7 @@ void fz_attach(void *w) {
     }
     if (engine) {
         drawn = [MpvLayer layer];
+        [drawn prepare];
         drawn.asynchronous = NO;
         drawn.frame = video.bounds;
         drawn.contentsScale = window.backingScaleFactor;
