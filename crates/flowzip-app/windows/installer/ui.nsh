@@ -8,23 +8,23 @@
 
 !define FLOW_ASSETS "${TAURIDIR}\windows\installer"
 
-; ui/style.css
-!define FLOW_GROUND 0f0f11
-!define FLOW_PANEL 17171a
-!define FLOW_RAISED 202024
-!define FLOW_LINE 3b3b42
-!define FLOW_LINESOFT 2a2a2f
-!define FLOW_TEXT f1f1f3
-!define FLOW_TEXT2 b4b4bc
-!define FLOW_TEXT3 8f8f99
-!define FLOW_ON 121215
-!define FLOW_GREEN 8ccaa5
-!define FLOW_ROSE cc9090
+; ui/style.css, as it is in the dark
+!define FLOW_GROUND 1a1b1e
+!define FLOW_PANEL 222327
+!define FLOW_RAISED 35363b
+!define FLOW_LINE 3a3b41
+!define FLOW_LINESOFT 2a2b30
+!define FLOW_TEXT ececee
+!define FLOW_TEXT2 c9cacf
+!define FLOW_TEXT3 a6a7ad
+!define FLOW_ON ffffff
+!define FLOW_ACCENT 3f74d1
+!define FLOW_BAD f0a097
 ; The same, the way Windows wants a colour in a number: 0x00bbggrr
-!define FLOW_GROUND_BGR 0x00110f0f
-!define FLOW_LINE_BGR 0x00423b3b
-!define FLOW_GREEN_BGR 0x00a5ca8c
-!define FLOW_RAISED_BGR 0x00242020
+!define FLOW_GROUND_BGR 0x001e1b1a
+!define FLOW_LINE_BGR 0x00413b3a
+!define FLOW_BAR_BGR 0x00f09f6f
+!define FLOW_RAISED_BGR 0x003b3635
 
 ; The window, and the strip along its bottom that holds the buttons, at 100 %
 !define FLOW_W 560
@@ -39,7 +39,6 @@
 ; The pixels of the screen per inch, 96 at 100 %
 Var FlowDpi
 Var FlowFontHead
-Var FlowFontTitle
 Var FlowFontText
 Var FlowFontStrong
 Var FlowFontSmall
@@ -121,21 +120,38 @@ Var DeleteAppDataCheckboxState
   SetCtlColors $FlowLast ${FLOW_TEXT} ${colour}
 !macroend
 
-; A button as the app draws one: flat, square, with a line round it, and green for the thing
-; to do. 0x201 centres its words.
+; Round corners, `d` across at 100 %, for a control `w` by `h` pixels of the screen
+!macro FlowRound hwnd w h d
+  Push $R7
+  Push $R8
+  Push $R9
+  IntOp $R7 ${w} + 1
+  IntOp $R8 ${h} + 1
+  !insertmacro FlowScale $R9 ${d}
+  System::Call "gdi32::CreateRoundRectRgn(i 0, i 0, i R7, i R8, i R9, i R9) p .R9"
+  System::Call "user32::SetWindowRgn(p ${hwnd}, p R9, i 1)"
+  Pop $R9
+  Pop $R8
+  Pop $R7
+!macroend
+
+; A button as the app draws one: flat, with round corners and a line round it, and blue for the
+; thing to do. 0x201 centres its words.
 !macro FlowButton x y w h text fg bg edge onclick
   !insertmacro FlowRect ${x} ${y} ${w} ${h}
   !insertmacro FlowMake STATIC 0x54000301 `${text}`
   SetCtlColors $FlowLast ${fg} ${bg}
   SendMessage $FlowLast ${WM_SETFONT} $FlowFontStrong 1
   ${NSD_OnClick} $FlowLast ${onclick}
+  !insertmacro FlowRound $FlowLast $FlowW $FlowH 14
   !insertmacro FlowGrow 1
   !insertmacro FlowMake STATIC ${FLOW_CHILD} ""
   SetCtlColors $FlowLast ${FLOW_TEXT} ${edge}
+  !insertmacro FlowRound $FlowLast $FlowW $FlowH 16
 !macroend
 
 !macro FlowPrimary x y w h text onclick
-  !insertmacro FlowButton ${x} ${y} ${w} ${h} `${text}` ${FLOW_ON} ${FLOW_GREEN} ${FLOW_GREEN} ${onclick}
+  !insertmacro FlowButton ${x} ${y} ${w} ${h} `${text}` ${FLOW_ON} ${FLOW_ACCENT} ${FLOW_ACCENT} ${onclick}
 !macroend
 
 !macro FlowSecondary x y w h text onclick
@@ -181,7 +197,6 @@ Var DeleteAppDataCheckboxState
     SetCtlColors $HWNDPARENT ${FLOW_TEXT} ${FLOW_GROUND}
 
     InitPluginsDir
-    File "/oname=$PLUGINSDIR\flow-head.ttf" "${FLOW_ASSETS}\head.ttf"
     File "/oname=$PLUGINSDIR\flow-text.ttf" "${FLOW_ASSETS}\text.ttf"
     File "/oname=$PLUGINSDIR\flow-text-strong.ttf" "${FLOW_ASSETS}\text-strong.ttf"
     File "/oname=$PLUGINSDIR\logo-4.bmp" "${FLOW_ASSETS}\logo-4.bmp"
@@ -190,14 +205,12 @@ Var DeleteAppDataCheckboxState
     File "/oname=$PLUGINSDIR\logo-7.bmp" "${FLOW_ASSETS}\logo-7.bmp"
     File "/oname=$PLUGINSDIR\logo-8.bmp" "${FLOW_ASSETS}\logo-8.bmp"
     ; Only this setup sees them (FR_PRIVATE): nothing gets installed on the machine.
-    System::Call "gdi32::AddFontResourceExW(w '$PLUGINSDIR\flow-head.ttf', i 0x10, p 0)"
     System::Call "gdi32::AddFontResourceExW(w '$PLUGINSDIR\flow-text.ttf', i 0x10, p 0)"
     System::Call "gdi32::AddFontResourceExW(w '$PLUGINSDIR\flow-text-strong.ttf', i 0x10, p 0)"
-    CreateFont $FlowFontHead "FlowZip Head" 22 400
-    CreateFont $FlowFontTitle "FlowZip Head" 15 400
+    CreateFont $FlowFontHead "FlowZip Text Strong" 18 400
     CreateFont $FlowFontText "FlowZip Text" 10 400
     CreateFont $FlowFontStrong "FlowZip Text Strong" 10 400
-    CreateFont $FlowFontSmall "FlowZip Text Strong" 8 400
+    CreateFont $FlowFontSmall "FlowZip Text" 9 400
 
     ; The window's inside FLOW_W by FLOW_H, wherever it is centred now
     System::Call "*(i, i, i, i) p .r1"
@@ -361,8 +374,8 @@ Var DeleteAppDataCheckboxState
   Function ${UN}FlowButtonsDone
     Pop $0
     ${If} $0 = 1
-      SetCtlColors $FlowNextButton ${FLOW_ON} ${FLOW_GREEN}
-      SetCtlColors $FlowNextEdge ${FLOW_TEXT} ${FLOW_GREEN}
+      SetCtlColors $FlowNextButton ${FLOW_ON} ${FLOW_ACCENT}
+      SetCtlColors $FlowNextEdge ${FLOW_TEXT} ${FLOW_ACCENT}
       SetCtlColors $FlowCancelButton ${FLOW_TEXT3} ${FLOW_GROUND}
       SetCtlColors $FlowCancelEdge ${FLOW_TEXT} ${FLOW_LINESOFT}
     ${Else}
@@ -434,7 +447,7 @@ Var DeleteAppDataCheckboxState
     System::Call "user32::GetWindowLongW(p r0, i -16) i .r1"
     IntOp $1 $1 & 0xFF7FFFFF
     System::Call "user32::SetWindowLongW(p r0, i -16, i r1)"
-    SendMessage $0 0x409 0 ${FLOW_GREEN_BGR}  ; PBM_SETBARCOLOR
+    SendMessage $0 0x409 0 ${FLOW_BAR_BGR}  ; PBM_SETBARCOLOR
     SendMessage $0 0x2001 0 ${FLOW_RAISED_BGR} ; PBM_SETBKCOLOR
     !insertmacro FlowScale $3 176
     !insertmacro FlowScale $5 6
@@ -457,12 +470,14 @@ Var DeleteAppDataCheckboxState
   System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w "${text}", i 0x44000301, i r1, i r2, i r3, i r4, p $HWNDPARENT, p ${id}, p 0, p 0) p .r0'
   StrCpy ${button} $0
   SendMessage $0 ${WM_SETFONT} $FlowFontStrong 1
+  !insertmacro FlowRound $0 $3 $4 14
   IntOp $1 $1 - 1
   IntOp $2 $2 - 1
   IntOp $3 $3 + 2
   IntOp $4 $4 + 2
   System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w "", i 0x44000000, i r1, i r2, i r3, i r4, p $HWNDPARENT, p 0, p 0, p 0) p .r0'
   StrCpy ${edge} $0
+  !insertmacro FlowRound $0 $3 $4 16
 !macroend
 
 !macro FlowHide id
@@ -543,7 +558,7 @@ Function FlowWelcome
   !insertmacro FlowText 28 124 504 60 $2 $FlowFontText ${FLOW_TEXT2} ${FLOW_GROUND}
 
   ${If} $FlowDirEditable = 1
-    !insertmacro FlowText 28 196 300 16 "INSTALL TO" $FlowFontSmall ${FLOW_TEXT3} ${FLOW_GROUND}
+    !insertmacro FlowText 28 196 300 16 "Install to" $FlowFontSmall ${FLOW_TEXT3} ${FLOW_GROUND}
     ; The path in a box of the app's: the box is made after it, to lie under it
     !insertmacro FlowRect 38 224 382 18
     !insertmacro FlowMake EDIT 0x54010080 $INSTDIR
@@ -551,13 +566,15 @@ Function FlowWelcome
     SetCtlColors $FlowLast ${FLOW_TEXT} ${FLOW_PANEL}
     SendMessage $FlowLast ${WM_SETFONT} $FlowFontText 1
     !insertmacro FlowBox 28 216 400 32 ${FLOW_PANEL}
+    !insertmacro FlowRound $FlowLast $FlowW $FlowH 14
     !insertmacro FlowGrow 1
     !insertmacro FlowMake STATIC ${FLOW_CHILD} ""
     SetCtlColors $FlowLast ${FLOW_TEXT} ${FLOW_LINE}
+    !insertmacro FlowRound $FlowLast $FlowW $FlowH 16
     !insertmacro FlowSecondary 440 216 92 32 "Change" FlowChangeDir
   ${Else}
     StrCpy $FlowDirBox ""
-    !insertmacro FlowText 28 196 300 16 "INSTALLED IN" $FlowFontSmall ${FLOW_TEXT3} ${FLOW_GROUND}
+    !insertmacro FlowText 28 196 300 16 "Installed in" $FlowFontSmall ${FLOW_TEXT3} ${FLOW_GROUND}
     !insertmacro FlowText 28 218 504 20 $INSTDIR $FlowFontText ${FLOW_TEXT} ${FLOW_GROUND}
     System::Call "user32::GetWindowLongW(p $FlowLast, i -16) i .r0"
     IntOp $0 $0 | 0x8000 ; SS_PATHELLIPSIS
@@ -673,7 +690,7 @@ Function un.FlowConfirm
   Push "Uninstall FlowZip"
   Call un.FlowPage
   !insertmacro FlowText 28 124 504 60 "Removes FlowZip, its shortcuts, and what it added to the right-click menu. The files you downloaded stay where they are." $FlowFontText ${FLOW_TEXT2} ${FLOW_GROUND}
-  !insertmacro FlowText 28 196 300 16 "INSTALLED IN" $FlowFontSmall ${FLOW_TEXT3} ${FLOW_GROUND}
+  !insertmacro FlowText 28 196 300 16 "Installed in" $FlowFontSmall ${FLOW_TEXT3} ${FLOW_GROUND}
   !insertmacro FlowText 28 218 504 20 $INSTDIR $FlowFontText ${FLOW_TEXT} ${FLOW_GROUND}
   System::Call "user32::GetWindowLongW(p $FlowLast, i -16) i .r0"
   IntOp $0 $0 | 0x8000 ; SS_PATHELLIPSIS
@@ -682,7 +699,7 @@ Function un.FlowConfirm
   ${If} $DeleteAppDataCheckboxState = 1 ; ticked by /DELETEAPPDATA
     ${NSD_Check} $DeleteAppDataCheckbox
   ${EndIf}
-  !insertmacro FlowButton 420 ${FLOW_BUTTON_Y} 112 32 "Uninstall" ${FLOW_ON} ${FLOW_ROSE} ${FLOW_ROSE} un.FlowNext
+  !insertmacro FlowButton 420 ${FLOW_BUTTON_Y} 112 32 "Uninstall" ${FLOW_GROUND} ${FLOW_BAD} ${FLOW_BAD} un.FlowNext
   !insertmacro FlowSecondary 300 ${FLOW_BUTTON_Y} 108 32 "Cancel" un.FlowCancel
   Call un.FlowFoot
   nsDialogs::Show

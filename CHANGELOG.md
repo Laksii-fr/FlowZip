@@ -15,6 +15,9 @@
 - Once a download is finished, drag it out of the small window into a folder or another program.
 - The small window is as high as what is in it on a Mac: its title bar used to hide a part of it.
 - The small window lists a torrent's files, and downloads only those you leave ticked.
+- Each kind of file has an icon of its own colour, in the list, the small window and
+  when you make a ZIP; archives have one for each type.
+- The Windows setup and uninstaller are in the new look: its colours, its blue button, round corners.
 - A new logo, a tile being unzipped, and new icons for archives in Windows' File Explorer in place of the
   pixelled ones. Torrents have one too, and uninstalling FlowZip takes their type with it.
 

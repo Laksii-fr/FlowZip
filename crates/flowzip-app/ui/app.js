@@ -2,11 +2,11 @@
 // done here is asked of it (`call`), which answers with a new view.
 import { appsPage } from "./apps.js";
 import { openMenu } from "./menu.js";
-import { folderOf, icon, make, settingsPage, wear } from "./settings.js";
+import { fileIcon, folderOf, icon, make, settingsPage, wear } from "./settings.js";
 import { inQueue, queueChoice, queueNote, queuesPage, THENS } from "./queues.js";
 import { updates } from "./updates.js";
 import { openDialog, windowButtons } from "./window.js";
-import { bytes, count, from, left, plays, short, speedIn } from "./words.js";
+import { bytes, count, fileSign, from, left, plays, short, speedIn } from "./words.js";
 
 const { core, event } = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
@@ -96,9 +96,6 @@ function farOf(item, percent) {
   return [item.downloaded ? all(stateOf(item), far) : stateOf(item), got];
 }
 
-/** The icon of a download's kind. */
-const signOf = (item) => item.kind === "torrent" ? "magnet" : item.kind === "video" ? "video" : item.kind === "pack" ? "archive" : KINDS.includes(item.category) ? item.category : "other";
-const KINDS = ["archive", "video", "music", "image", "document", "program"];
 
 // ---- The downloads
 
@@ -226,8 +223,8 @@ function fillCard(card, item) {
   const name = item.kind !== "extract" ? item.name : item.own ? item.path.split(/[\\/]/).pop() : item.name.replace(/\.zip$/i, "");
   set(q("h3"), name);
   q("h3").title = `${name}\n${item.path}\n${from(item.url)}`;
-  const sign = signOf(item);
-  if (card.sign !== sign) q(".sign").replaceChildren(icon(card.sign = sign));
+  const sign = fileSign(item.name, item.category, item.kind);
+  if (card.sign !== sign) q(".sign").replaceChildren(fileIcon(card.sign = sign));
   const skipped = item.skipped.length;
   const problem = item.error ? `${item.error[0].toUpperCase()}${item.error.slice(1)}.` : skipped ? `${count(skipped, "file")} ${item.kind === "pack" ? "left out" : "couldn't be extracted"}: ${item.skipped.slice(0, 2).join("; ")}${skipped > 2 ? "…" : ""}` : "";
   set(q(".numbers"), problem);
@@ -706,7 +703,7 @@ function fillPack() {
     Object.assign(gone, { type: "button", className: "act", title: "Take out", onclick: () => { sources.splice(at, 1); gather([]); } });
     gone.setAttribute("aria-label", `Take out ${name.textContent}`);
     gone.append(icon("x"));
-    li.append(icon(folder ? "folder" : "other"), name, right, gone);
+    li.append(folder ? icon("folder") : fileIcon(fileSign(name.textContent)), name, right, gone);
     return li;
   }));
   if (!sources.length) {

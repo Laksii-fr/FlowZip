@@ -36,6 +36,16 @@ try {
   Select-String -Path $log -Pattern 'INSTALLDIR|Error|Return value 3|flowzip-app.exe' | Select-Object -First 40 | ForEach-Object { Write-Host $_.Line }
   throw
 }
+# What it looks like: a picture of its first page, for whoever changes it.
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+$look = Start-Process $setup -PassThru
+Start-Sleep 8
+$s = [Windows.Forms.SystemInformation]::VirtualScreen
+$b = New-Object Drawing.Bitmap $s.Width, $s.Height
+[Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location, [Drawing.Point]::Empty, $s.Size)
+$b.Save("$PWD\setup.png")
+Stop-Process -Id $look.Id -Force -ErrorAction SilentlyContinue
+Start-Sleep 1
 Run $setup '/S'
 Try-It 'setup.exe' "$env:LOCALAPPDATA\FlowZip\flowzip-app.exe" { Run "$env:LOCALAPPDATA\FlowZip\uninstall.exe" '/S' }
 # What the last search for a key that is gone ended with isn't how this did.

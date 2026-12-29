@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The icons archives and torrents have in Windows' File Explorer, one for each type: a page in the
 type's colour, with a zip and its name. Drawn anew for each size, and without the name where it
-couldn't be read: python3 crates/flowzip-app/icons/files/make.py. `build.rs` puts them into the program."""
-import pathlib, sys
+couldn't be read: python3 crates/flowzip-app/icons/files/make.py. `build.rs` puts them into the program.
+The small ones are in FlowZip's own windows too, with one for each kind of file: `ui/files.svg`."""
+import pathlib, re, sys
 
 here = pathlib.Path(__file__).parent
 sys.path.insert(0, str(here.parent))
@@ -12,6 +13,10 @@ WHITE = (255, 255, 255)
 TYPES = {  # name: (what is written on it, the colour)
     "archive": ("", (86, 92, 107)), "zip": ("ZIP", (168, 95, 0)), "rar": ("RAR", (122, 63, 176)), "7z": ("7Z", (63, 67, 77)), "tar": ("TAR", (133, 85, 47)),
     "gz": ("GZ", (191, 58, 46)), "xz": ("XZ", (12, 117, 112)), "bz2": ("BZ2", (42, 95, 199)), "zst": ("ZST", (44, 122, 58)), "torrent": ("", (59, 111, 208)),
+}
+KINDS = {  # name: (its sign in `ui/icons.svg`, the colour)
+    "video": ("video", (176, 58, 104)), "music": ("music", (122, 63, 176)), "image": ("image", (12, 117, 112)), "document": ("document", (42, 95, 199)),
+    "program": ("program", (86, 92, 107)), "other": ("", (118, 124, 138)),
 }
 SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 PAGE = "M16 3 H39 L54 18 V55 C54 58.3 51.3 61 48 61 H16 C12.7 61 10 58.3 10 55 V9 C10 5.7 12.7 3 16 3 Z"
@@ -57,7 +62,28 @@ def draw(n, name, text, colour):
     return p.pixels()
 
 
+def sheet():
+    """The small ones for FlowZip's own windows."""
+    ui = here.parent.parent / "ui"
+    signs = dict(re.findall(r'<symbol id="([^"]+)"[^>]*>(.*?)</symbol>', (ui / "icons.svg").read_text(), re.S))
+    out = []
+    for name, (sign, colour) in ({n: (n, c) for n, (_, c) in TYPES.items()} | KINDS).items():
+        # Darker than that it can't be told from a dark window.
+        colour = "#%02x%02x%02x" % ((86, 92, 107) if name == "7z" else colour)
+        if name == "torrent":
+            on = f'<path d="M22 26v12c0 14 20 14 20 0V26" fill="none" stroke="#fff" stroke-width="7.5"/><path d="M16 31h12v2.6H16zM36 31h12v2.6H36z" fill="{colour}"/>'
+        elif name in TYPES:
+            on = '<path d="M20 20h10v6H20zM30 29h10v6H30zM20 38h10v6H20zM30 47h10v6H30z" fill="#fff"/>'
+        elif sign:
+            on = f'<g transform="translate(17 23) scale(1.25)" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">{signs[sign].strip()}</g>'
+        else:
+            on = ""
+        out.append(f'<symbol id="{name}" viewBox="8 1 48 62"><path d="{PAGE}" fill="{colour}"/><path d="{FOLD}" fill="#fff" fill-opacity=".38"/>{on}</symbol>')
+    (ui / "files.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg">\n' + "\n".join(out) + "\n</svg>\n")
+
+
 if __name__ == "__main__":
+    sheet()
     for name, (text, colour) in TYPES.items():
         (here / f"{name}.ico").write_bytes(ico([(n, draw(n, name, text, colour)) for n in SIZES]))
     # What goes with the pointer while a download is dragged out of the window (`src/main.rs`).
