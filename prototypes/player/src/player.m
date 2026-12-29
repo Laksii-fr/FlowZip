@@ -28,6 +28,7 @@ static struct {
     int (*render)(mpv_render_context *, mpv_render_param *);
     void (*render_callback)(mpv_render_context *, void (*)(void *), void *);
     void (*swapped)(mpv_render_context *);
+    uint64_t (*update)(mpv_render_context *);
 } mpv;
 static mpv_handle *engine;
 
@@ -42,6 +43,7 @@ static BOOL find_mpv(void) {
     GET(get_property, "get_property"); GET(get_property_string, "get_property_string"); GET(free, "free");
     GET(render_create, "render_context_create"); GET(render, "render_context_render");
     GET(render_callback, "render_context_set_update_callback"); GET(swapped, "render_context_report_swap");
+    GET(update, "render_context_update");
 #undef GET
     return YES;
 }
@@ -57,7 +59,10 @@ static void *gl_function(void *unused, const char *name) {
 
 static void new_frame(void *layer) {
     MpvLayer *l = (__bridge MpvLayer *)layer;
-    dispatch_async(dispatch_get_main_queue(), ^{ [l setNeedsDisplay]; });
+    // mpv has to be asked what is new, or it draws nothing that changes while it is paused.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (mpv.update(l.render) & 1) [l setNeedsDisplay];
+    });
 }
 
 @implementation MpvLayer {
@@ -137,28 +142,16 @@ void fz_attach(void *w) {
     video.layer.backgroundColor = NSColor.blackColor.CGColor;
     [in addSubview:video positioned:NSWindowBelow relativeTo:page];
     Flipped *inner = [[Flipped alloc] initWithFrame:in.bounds];
-    if (@available(macOS 26.0, *)) {
-        // Pieces of glass that come near each other flow together.
-        NSGlassEffectContainerView *all = [[NSGlassEffectContainerView alloc] initWithFrame:in.bounds];
-        all.spacing = 18;
-        all.contentView = inner;
-        [in addSubview:all positioned:NSWindowBelow relativeTo:page];
-        all.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    } else {
-        inner.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-        [in addSubview:inner positioned:NSWindowBelow relativeTo:page];
-    }
+    inner.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [in addSubview:inner positioned:NSWindowBelow relativeTo:page];
     panes = inner;
 
-    // Glass raises itself over what is beside it: the page stays above all the same.
-    page.wantsLayer = YES;
-    page.layer.zPosition = 1000;
     if (getenv("FLOWZIP_SHOW")) for (NSView *v in in.subviews) NSLog(@"%@ %@ z%.0f hidden%d alpha%.1f", v.className, NSStringFromRect(v.frame), v.layer.zPosition, v.hidden, v.alphaValue);
 
     if (find_mpv()) {
         setlocale(LC_NUMERIC, "C");
         engine = mpv.create();
-        const char *options[][2] = {{"vo", "libmpv"}, {"hwdec", "auto-safe"}, {"keep-open", "yes"}, {"osc", "no"}, {"input-default-bindings", "no"}, {"ytdl", "no"}, {"config", "no"}, {"volume-max", "200"}, {"sub-pos", "82"}, {"sub-font", "Helvetica Neue"}};
+        const char *options[][2] = {{"vo", "libmpv"}, {"hwdec", "auto-safe"}, {"keep-open", "yes"}, {"osc", "no"}, {"input-default-bindings", "no"}, {"ytdl", "no"}, {"config", "no"}, {"volume-max", "200"}, {"sub-auto", "fuzzy"}, {"sub-font", "Helvetica Neue"}};
         for (size_t i = 0; i < sizeof options / sizeof *options; i++) mpv.set_option_string(engine, options[i][0], options[i][1]);
         if (mpv.initialize(engine) < 0) engine = NULL;
     }
@@ -181,31 +174,27 @@ void fz_attach(void *w) {
     }
 }
 
-void fz_glass(const char *id, double x, double y, double w, double h, double r, bool clear, bool shown) {
+// The frosted panel behind the controls, as macOS has it on its own players.
+void fz_glass(const char *id, double x, double y, double w, double h, double r, bool shown) {
     NSString *name = @(id);
     NSView *one = glasses[name];
     BOOL new = !one;
     if (new) {
-        if (@available(macOS 26.0, *)) one = [NSGlassEffectView new];
-        else {
-            NSVisualEffectView *old = [NSVisualEffectView new];
-            old.material = NSVisualEffectMaterialHUDWindow;
-            old.blendingMode = NSVisualEffectBlendingModeWithinWindow;
-            old.state = NSVisualEffectStateActive;
-            old.wantsLayer = YES;
-            one = old;
-        }
-        one.alphaValue = 0;
-        glasses[name] = one;
+        NSVisualEffectView *frost = [NSVisualEffectView new];
+        frost.material = NSVisualEffectMaterialHUDWindow;
+        frost.blendingMode = NSVisualEffectBlendingModeWithinWindow;
+        frost.state = NSVisualEffectStateActive;
+        frost.appearance = [NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
+        frost.wantsLayer = YES;
+        frost.layer.cornerRadius = r;
+        frost.layer.cornerCurve = kCACornerCurveContinuous;
+        frost.layer.masksToBounds = YES;
+        frost.layer.borderWidth = 1;
+        frost.layer.borderColor = [NSColor colorWithWhite:1 alpha:.14].CGColor;
+        frost.alphaValue = 0;
+        one = glasses[name] = frost;
         [panes addSubview:one];
     }
-    if (@available(macOS 26.0, *)) {
-        NSGlassEffectView *glass = (NSGlassEffectView *)one;
-        glass.cornerRadius = r;
-        // Clear glass is only readable over a bright picture when it is dimmed a little.
-        glass.tintColor = clear ? [NSColor colorWithWhite:0 alpha:.32] : nil;
-        glass.style = clear ? NSGlassEffectViewStyleClear : NSGlassEffectViewStyleRegular;
-    } else one.layer.cornerRadius = r;
     NSRect to = NSMakeRect(x, y, w, h);
     static NSMutableSet *wanted;
     if (!wanted) wanted = [NSMutableSet new];
@@ -219,7 +208,7 @@ void fz_glass(const char *id, double x, double y, double w, double h, double r, 
         if (shown) one.animator.frame = to;
         one.animator.alphaValue = shown ? 1 : 0;
     } completionHandler:^{
-        // Glass that is only transparent is still seen. It may have been asked for again meanwhile.
+        // It may have been asked for again meanwhile.
         if (![wanted containsObject:name]) one.hidden = YES;
     }];
 }
@@ -237,6 +226,7 @@ void fz_do(const char *what_, const char *value) {
         if ([what isEqual:@"open"]) ask("loadfile", value, NULL);
         else if ([what isEqual:@"seek"]) ask("seek", value, "absolute");
         else if ([what isEqual:@"skip"]) ask("seek", value, "relative+exact");
+        else if ([what isEqual:@"sub-add"]) ask("sub-add", value, "select");
         else if ([what isEqual:@"frame"]) ask("frame-step", NULL, NULL);
         else mpv.set_property_string(engine, what_, value); // pause, volume, mute, speed, sid, aid, sub-delay...
         return;
@@ -252,17 +242,25 @@ void fz_do(const char *what_, const char *value) {
     else if ([what isEqual:@"volume"]) apple.volume = MIN(1, v.floatValue / 100);
 }
 
+/// The fonts there are, a line each.
+char *fz_fonts(void) {
+    NSMutableArray *all = [NSMutableArray new];
+    for (NSString *name in NSFontManager.sharedFontManager.availableFontFamilies)
+        if (![name hasPrefix:@"."]) [all addObject:name];
+    return strdup([all componentsJoinedByString:@"\n"].UTF8String);
+}
+
 char *fz_state(void) {
     NSMutableDictionary *now = [NSMutableDictionary new];
     if (engine) {
         double d;
         int flag;
         now[@"engine"] = @"mpv";
-        for (NSString *name in @[@"time-pos", @"duration", @"volume", @"speed", @"sub-delay", @"audio-delay", @"container-fps", @"estimated-vf-fps", @"frame-drop-count"])
+        for (NSString *name in @[@"time-pos", @"duration", @"volume", @"speed", @"sub-delay", @"sub-scale", @"audio-delay", @"container-fps", @"estimated-vf-fps", @"frame-drop-count"])
             if (mpv.get_property(engine, name.UTF8String, FORMAT_DOUBLE, &d) >= 0 && isfinite(d)) now[name] = @(d);
         for (NSString *name in @[@"pause", @"eof-reached", @"seeking"])
             if (mpv.get_property(engine, name.UTF8String, FORMAT_FLAG, &flag) >= 0) now[name] = @(flag == 1);
-        for (NSString *name in @[@"media-title", @"track-list", @"hwdec-current", @"video-codec", @"audio-codec-name", @"file-format", @"width", @"height"]) {
+        for (NSString *name in @[@"media-title", @"track-list", @"sub-text", @"sub-font", @"sub-ass-override", @"hwdec-current", @"video-codec", @"audio-codec-name", @"file-format", @"width", @"height"]) {
             char *said = mpv.get_property_string(engine, name.UTF8String);
             if (said) now[name] = @(said);
             mpv.free(said);
