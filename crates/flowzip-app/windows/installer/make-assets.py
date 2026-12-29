@@ -5,49 +5,25 @@
 # The files it makes are in the repository, so only a change to the logo or the fonts needs it.
 import os
 import struct
+import sys
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools import subset
 
 here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(here, "..", "..", "icons"))
+from make import logo
+
 fonts = os.path.join(here, "..", "..", "ui", "fonts")
 
-# icons/icon.svg, a 16 by 16 drawing, as squares: (x, y, width, height, colour).
 GROUND = (0x0F, 0x0F, 0x11)
-PANEL = (0x17, 0x17, 0x1A)
-EDGE = (0x4A, 0x4A, 0x52)
-GREEN = (0x8C, 0xCA, 0xA5)
-BLUE = (0x8F, 0xA5, 0xCF)
-SQUARES = [
-    (7, 3, 2, 1, GREEN), (7, 5, 2, 3, GREEN), (5, 8, 6, 1, GREEN), (6, 9, 4, 1, GREEN), (7, 10, 2, 1, GREEN),
-    (3, 9, 1, 4, BLUE), (12, 9, 1, 4, BLUE), (3, 12, 10, 1, BLUE),
-]
-
-
-def logo(scale):
-    size = 16 * scale
-    edge = max(1, scale // 4)
-    rows = []
-    for y in range(size):
-        row = []
-        for x in range(size):
-            colour = GROUND
-            if scale <= x < 15 * scale and scale <= y < 15 * scale:
-                inside = scale + edge <= x < 15 * scale - edge and scale + edge <= y < 15 * scale - edge
-                colour = PANEL if inside else EDGE
-            for sx, sy, w, h, c in SQUARES:
-                if sx * scale <= x < (sx + w) * scale and sy * scale <= y < (sy + h) * scale:
-                    colour = c
-            row.append(colour)
-        rows.append(row)
-    return rows
 
 
 def bmp(path, rows):
     height, width = len(rows), len(rows[0])
     stride = (width * 3 + 3) & ~3
     pixels = b"".join(
-        bytes(v for r, g, b in row for v in (b, g, r)).ljust(stride, b"\0") for row in reversed(rows)
+        bytes(v for r, g, b, _ in row for v in (b, g, r)).ljust(stride, b"\0") for row in reversed(rows)
     )
     header = struct.pack("<2sIHHI", b"BM", 54 + len(pixels), 0, 0, 54)
     info = struct.pack("<IiiHHIIiiII", 40, width, height, 1, 24, 0, len(pixels), 2835, 2835, 0, 0)
@@ -55,9 +31,9 @@ def bmp(path, rows):
         f.write(header + info + pixels)
 
 
-# 4 pixels a square at 100 %, 5 at 125 % and so on: the logo stays sharp at every size.
+# 64 pixels at 100 %, 80 at 125 % and so on: the logo stays sharp at every size.
 for scale in range(4, 9):
-    bmp(os.path.join(here, f"logo-{scale}.bmp"), logo(scale))
+    bmp(os.path.join(here, f"logo-{scale}.bmp"), logo(16 * scale, 2, GROUND))
 
 
 def font(source, weight, family, out):

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The small window lists a torrent's files, and downloads only those you leave ticked.
+- A new logo, a tile being unzipped, and new icons for archives in Windows' File Explorer in place of the
+  pixelled ones. Torrents have one too, and uninstalling FlowZip takes their type with it.
+
 ## 0.11.1
 
 - The Windows setup has FlowZip's own look: dark, in its colours and fonts, with its logo and its flat
