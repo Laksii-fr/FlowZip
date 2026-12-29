@@ -13,6 +13,9 @@ typedef struct { int type; void *data; } mpv_render_param;
 typedef struct { void *(*get_proc_address)(void *, const char *); void *ctx; } mpv_opengl_init_params;
 typedef struct { int fbo, w, h, internal_format; } mpv_opengl_fbo;
 enum { API_TYPE = 1, GL_INIT = 2, GL_FBO = 3, FLIP_Y = 4 };
+typedef struct { int id, error; uint64_t about; void *data; } mpv_event;
+typedef struct { int reason, error; } mpv_end;
+enum { NOTHING = 0, FILE_ENDED = 7, FILE_LOADED = 8, BY_ERROR = 4 };
 enum { FORMAT_FLAG = 3, FORMAT_DOUBLE = 5 };
 
 static struct {
@@ -20,6 +23,8 @@ static struct {
     int (*set_option_string)(mpv_handle *, const char *, const char *);
     int (*initialize)(mpv_handle *);
     int (*command_async)(mpv_handle *, uint64_t, const char **);
+    int (*command)(mpv_handle *, const char **);
+    mpv_event *(*wait_event)(mpv_handle *, double);
     int (*set_property_string)(mpv_handle *, const char *, const char *);
     int (*get_property)(mpv_handle *, const char *, int, void *);
     char *(*get_property_string)(mpv_handle *, const char *);
@@ -39,7 +44,7 @@ static BOOL find_mpv(void) {
     if (!lib) return NO;
 #define GET(field, name) if (!(*(void **)&mpv.field = dlsym(lib, "mpv_" name))) return NO
     GET(create, "create"); GET(set_option_string, "set_option_string"); GET(initialize, "initialize");
-    GET(command_async, "command_async"); GET(set_property_string, "set_property_string");
+    GET(command_async, "command_async"); GET(command, "command"); GET(wait_event, "wait_event"); GET(set_property_string, "set_property_string");
     GET(get_property, "get_property"); GET(get_property_string, "get_property_string"); GET(free, "free");
     GET(render_create, "render_context_create"); GET(render, "render_context_render");
     GET(render_callback, "render_context_set_update_callback"); GET(swapped, "render_context_report_swap");
@@ -151,7 +156,7 @@ void fz_attach(void *w) {
     if (find_mpv()) {
         setlocale(LC_NUMERIC, "C");
         engine = mpv.create();
-        const char *options[][2] = {{"vo", "libmpv"}, {"hwdec", "auto-safe"}, {"keep-open", "yes"}, {"osc", "no"}, {"input-default-bindings", "no"}, {"ytdl", "no"}, {"config", "no"}, {"volume-max", "200"}, {"sub-auto", "fuzzy"}, {"sub-font", "Helvetica Neue"}};
+        const char *options[][2] = {{"vo", "libmpv"}, {"hwdec", "auto-safe"}, {"keep-open", "yes"}, {"osc", "no"}, {"input-default-bindings", "no"}, {"ytdl", "no"}, {"config", "no"}, {"volume-max", "200"}, {"sub-auto", "fuzzy"}, {"reset-on-next-file", "sub-delay"}, {"sub-font", "Helvetica Neue"}};
         for (size_t i = 0; i < sizeof options / sizeof *options; i++) mpv.set_option_string(engine, options[i][0], options[i][1]);
         if (mpv.initialize(engine) < 0) engine = NULL;
     }
@@ -215,6 +220,43 @@ void fz_glass(const char *id, double x, double y, double w, double h, double r, 
 
 // ---- What the page asks for
 
+// Why the last file can't be played, and how many were opened.
+static NSString *const unplayable = @"This file can't be played. It may be damaged, or not be a video or a song.";
+static NSString *trouble;
+static int opened;
+
+/** Take what mpv has to say. It stops listening once a thousand answers wait for somebody. */
+static void hear(void) {
+    if (!engine) return;
+    for (mpv_event *e; (e = mpv.wait_event(engine, 0))->id != NOTHING;) {
+        if (e->id == FILE_LOADED) {
+            trouble = nil;
+            opened++;
+        } else if (e->id == FILE_ENDED && ((mpv_end *)e->data)->reason == BY_ERROR)
+            trouble = unplayable;
+    }
+}
+
+/** What is wrong with the file at `path` before anybody tries to play it. */
+static NSString *wrong_with(NSString *path) {
+    BOOL folder = NO;
+    NSFileManager *files = NSFileManager.defaultManager;
+    if (![files fileExistsAtPath:path isDirectory:&folder]) return @"The file was moved or deleted.";
+    if (folder) return @"This is a folder, not a video or a song.";
+    if (![files isReadableFileAtPath:path]) return @"The Mac doesn't let FlowZip read this file.";
+    if ([files attributesOfItemAtPath:path error:nil].fileSize == 0) return @"This file is empty.";
+    return nil;
+}
+
+/** Show the subtitles in the file at `path`. What is wrong with it, or nothing. */
+char *fz_subtitles(const char *path) {
+    NSString *wrong = wrong_with(@(path));
+    const char *add[] = {"sub-add", path, "select", NULL};
+    if (!wrong && (!engine || mpv.command(engine, add) < 0)) wrong = @"There are no subtitles in it.";
+    hear();
+    return strdup(wrong.UTF8String ?: "");
+}
+
 static void ask(const char *a, const char *b, const char *c) {
     const char *all[] = {a, b, c, NULL};
     mpv.command_async(engine, 0, all);
@@ -222,11 +264,20 @@ static void ask(const char *a, const char *b, const char *c) {
 
 void fz_do(const char *what_, const char *value) {
     NSString *what = @(what_), *v = @(value);
+    if ([what isEqual:@"open"]) {
+        trouble = wrong_with(v);
+        if (trouble) {
+            if (engine) ask("stop", NULL, NULL);
+            else [apple replaceCurrentItemWithPlayerItem:nil];
+            hear();
+            return;
+        }
+    }
+    hear();
     if (engine) {
         if ([what isEqual:@"open"]) ask("loadfile", value, NULL);
         else if ([what isEqual:@"seek"]) ask("seek", value, "absolute");
         else if ([what isEqual:@"skip"]) ask("seek", value, "relative+exact");
-        else if ([what isEqual:@"sub-add"]) ask("sub-add", value, "select");
         else if ([what isEqual:@"frame"]) ask("frame-step", NULL, NULL);
         else mpv.set_property_string(engine, what_, value); // pause, volume, mute, speed, sid, aid, sub-delay...
         return;
@@ -252,6 +303,8 @@ char *fz_fonts(void) {
 
 char *fz_state(void) {
     NSMutableDictionary *now = [NSMutableDictionary new];
+    hear();
+    now[@"opened"] = @(opened);
     if (engine) {
         double d;
         int flag;
@@ -272,9 +325,10 @@ char *fz_state(void) {
         now[@"duration"] = isfinite(all) ? @(all) : @0;
         now[@"pause"] = @(apple.rate == 0);
         now[@"volume"] = @(apple.volume * 100);
-        if (apple.currentItem.error) now[@"error"] = apple.currentItem.error.localizedDescription;
+        if (apple.currentItem.error) now[@"error"] = unplayable;
         now[@"media-title"] = [[(AVURLAsset *)apple.currentItem.asset URL] lastPathComponent] ?: @"";
     }
+    if (trouble) now[@"error"] = trouble;
     NSMutableArray *g = [NSMutableArray new];
     for (NSString *k in glasses) [g addObject:[NSString stringWithFormat:@"%@ %@ %@ %.1f", k, glasses[k].className, NSStringFromRect(glasses[k].frame), glasses[k].hidden ? 0 : glasses[k].alphaValue]];
     now[@"glass"] = g;

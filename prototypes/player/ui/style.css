@@ -45,5 +45,5 @@ h2 { margin: 0 9px 5px; font-size: 12px; font-weight: 400; color: rgb(255 255 25
 .step select:hover { background-color: rgb(255 255 255 / .12); }
 .step option { background: #222327; }
 .step output { text-align: center; font-variant-numeric: tabular-nums; }
-#say { position: fixed; top: 60px; left: 50%; padding: 8px 14px; border-radius: 9px; background: rgb(26 27 30 / .88); transform: translateX(-50%); }
-#wrong { position: fixed; inset: 0; display: grid; place-items: center; padding: 40px; font-size: 15px; text-align: center; }
+#say { position: fixed; top: 60px; left: 50%; padding: 8px 14px; border-radius: 9px; background: rgb(26 27 30 / .88); transform: translateX(-50%); z-index: 3; max-width: 80vw; }
+#wrong { position: fixed; inset: 0; display: grid; place-items: center; padding: 40px; font-size: 15px; text-align: center; pointer-events: none; }
