@@ -12,7 +12,7 @@ fn main() {
     println!("cargo:rerun-if-changed=src/filetypes.rs");
     let mut windows = tauri_build::WindowsAttributes::new();
     let types = FILE_TYPES.iter().map(|t| (t.0, t.2));
-    for (name, number) in types.chain([("archive", ARCHIVE_ICON)]) {
+    for (name, number) in types.chain([("archive", ARCHIVE_ICON), ("torrent", TORRENT_ICON)]) {
         let file = icons.join(format!("{name}.ico"));
         let file = file.display().to_string().replace('\\', "/");
         windows = windows.append_rc_content(format!("{number} ICON \"{file}\"\n"));

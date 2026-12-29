@@ -1,85 +1,62 @@
 #!/usr/bin/env python3
-"""The icons archives have in Windows' File Explorer, one for each type: a zipped page in the type's
-colour, with its name. Drawn anew for each size, so that every edge is on a pixel:
-python3 crates/flowzip-app/icons/files/make.py. `build.rs` puts them into the program."""
-import pathlib, struct, zlib
+"""The icons archives and torrents have in Windows' File Explorer, one for each type: a page in the
+type's colour, with a zip and its name. Drawn anew for each size, and without the name where it
+couldn't be read: python3 crates/flowzip-app/icons/files/make.py. `build.rs` puts them into the program."""
+import pathlib, sys
 
-INK = (23, 23, 26)
+here = pathlib.Path(__file__).parent
+sys.path.insert(0, str(here.parent))
+from draw import Picture, box, ico, moved, path, stroke
+
+WHITE = (255, 255, 255)
 TYPES = {  # name: (what is written on it, the colour)
-    "archive": ("", (200, 189, 139)), "zip": ("ZIP", (226, 178, 124)), "rar": ("RAR", (196, 142, 224)), "7z": ("7Z", (116, 200, 212)),
-    "tar": ("TAR", (224, 142, 142)), "gz": ("GZ", (138, 166, 226)), "xz": ("XZ", (138, 166, 226)), "bz2": ("BZ2", (138, 166, 226)), "zst": ("ZST", (128, 208, 160)),
+    "archive": ("", (86, 92, 107)), "zip": ("ZIP", (168, 95, 0)), "rar": ("RAR", (122, 63, 176)), "7z": ("7Z", (63, 67, 77)), "tar": ("TAR", (133, 85, 47)),
+    "gz": ("GZ", (191, 58, 46)), "xz": ("XZ", (12, 117, 112)), "bz2": ("BZ2", (42, 95, 199)), "zst": ("ZST", (44, 122, 58)), "torrent": ("", (59, 111, 208)),
 }
 SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
-FONT = {  # three by five
-    "Z": "777/001/010/100/111", "I": "111/010/010/010/111", "P": "111/101/111/100/100", "R": "110/101/110/101/101", "A": "111/101/111/101/101",
-    "7": "111/001/010/010/010", "T": "111/010/010/010/010", "G": "111/100/101/101/111", "X": "101/101/010/101/101", "B": "110/101/110/101/111",
-    "2": "111/001/111/100/111", "S": "111/100/111/001/111",
+PAGE = "M16 3 H39 L54 18 V55 C54 58.3 51.3 61 48 61 H16 C12.7 61 10 58.3 10 55 V9 C10 5.7 12.7 3 16 3 Z"
+FOLD = "M39 3 V13 C39 15.8 41.2 18 44 18 H54 Z"
+LETTERS = {  # Inter's (ui/fonts, SIL Open Font License), a thousand to its size: (how wide, its outline)
+    "Z": (658, "M57 0V-85L357 -513Q384 -550 415 -588Q447 -625 479 -662L490 -617Q441 -612 393 -612Q344 -611 296 -611H56V-728H601V-642L306 -221Q278 -182 246 -143Q213 -104 180 -66L169 -111Q219 -115 269 -116Q319 -117 369 -117H603V0Z"),
+    "I": (279, "M209 -728V0H69V-728Z"),
+    "P": (646, "M69 0V-728H347Q431 -728 488 -696Q546 -665 576 -610Q606 -555 606 -484Q606 -413 575 -359Q545 -304 487 -273Q429 -242 345 -242H163V-356H324Q372 -356 402 -372Q433 -389 447 -418Q462 -447 462 -484Q462 -522 447 -551Q433 -579 402 -595Q371 -611 324 -611H209V0Z"),
+    "R": (655, "M69 0V-728H347Q431 -728 488 -698Q546 -669 576 -616Q606 -563 606 -493Q606 -422 575 -370Q545 -319 487 -291Q429 -263 345 -263H152V-378H324Q372 -378 402 -391Q433 -404 447 -430Q462 -455 462 -493Q462 -531 447 -557Q433 -584 402 -598Q371 -611 324 -611H209V0ZM476 0 300 -330H452L632 0Z"),
+    "A": (737, "M24 0 275 -728H456L713 0H559L436 -364Q416 -428 395 -505Q374 -583 349 -677H379Q355 -582 335 -504Q315 -426 296 -364L178 0ZM176 -175V-285H561V-175Z"),
+    "7": (579, "M88 0 395 -607V-611H39V-728H540V-609L234 0Z"),
+    "T": (664, "M39 -611V-728H625V-611H402V0H262V-611Z"),
+    "G": (750, "M388 10Q287 10 210 -36Q134 -81 91 -164Q48 -248 48 -363Q48 -481 92 -564Q137 -648 213 -693Q289 -737 384 -737Q445 -737 497 -720Q550 -702 591 -669Q632 -637 658 -592Q684 -548 692 -494H550Q542 -522 527 -544Q512 -566 491 -581Q471 -597 444 -605Q418 -613 386 -613Q329 -613 284 -584Q240 -555 214 -500Q189 -444 189 -364Q189 -284 214 -229Q239 -173 284 -144Q329 -115 389 -115Q443 -115 482 -135Q521 -155 542 -193Q563 -230 563 -281L594 -276H400V-384H699V-295Q699 -200 659 -132Q619 -64 549 -27Q478 10 388 10Z"),
+    "X": (729, "M25 0 323 -424V-318L47 -728H210L293 -600Q316 -566 330 -539Q345 -512 357 -487Q369 -462 384 -433H348Q363 -461 375 -486Q387 -511 402 -538Q417 -566 440 -600L525 -728H683L412 -326V-427L704 0H539L433 -158Q413 -188 400 -210Q387 -231 377 -251Q367 -271 353 -296H376Q363 -272 352 -252Q342 -232 329 -210Q316 -189 295 -158L187 0Z"),
+    "B": (661, "M69 0V-728H353Q432 -728 485 -703Q538 -679 564 -636Q590 -594 590 -540Q590 -496 573 -464Q556 -432 527 -413Q498 -393 462 -384V-377Q502 -375 537 -353Q573 -332 596 -293Q619 -254 619 -199Q619 -142 591 -97Q563 -52 508 -26Q453 0 370 0ZM209 -116H345Q414 -116 445 -142Q476 -169 476 -211Q476 -243 461 -268Q445 -293 417 -307Q388 -322 349 -322H209ZM209 -420H334Q367 -420 393 -432Q420 -444 435 -466Q450 -489 450 -519Q450 -560 421 -586Q392 -613 337 -613H209Z"),
+    "2": (626, "M63 0V-101L318 -346Q352 -380 376 -407Q399 -434 412 -460Q424 -486 424 -517Q424 -550 409 -574Q393 -598 367 -611Q341 -624 307 -624Q272 -624 246 -610Q220 -596 205 -570Q191 -544 191 -507H58Q58 -577 90 -629Q122 -680 178 -709Q235 -737 308 -737Q383 -737 440 -710Q496 -682 527 -634Q559 -586 559 -525Q559 -484 543 -445Q528 -406 488 -357Q448 -308 375 -240L257 -121V-116H569V0Z"),
+    "S": (653, "M331 11Q245 11 181 -16Q118 -42 82 -94Q47 -145 44 -220H181Q184 -182 204 -157Q223 -132 256 -120Q289 -108 329 -108Q371 -108 402 -120Q433 -132 451 -155Q468 -177 468 -207Q468 -233 453 -251Q437 -269 409 -281Q380 -294 340 -303L259 -324Q167 -347 115 -395Q64 -442 64 -521Q64 -586 99 -634Q134 -683 195 -710Q256 -737 333 -737Q413 -737 472 -710Q531 -683 564 -635Q598 -587 599 -524H464Q459 -569 424 -594Q389 -619 332 -619Q292 -619 264 -608Q236 -596 221 -576Q206 -555 206 -529Q206 -501 223 -482Q241 -463 269 -452Q296 -441 326 -433L393 -417Q436 -407 475 -390Q514 -373 544 -347Q574 -322 591 -287Q609 -252 609 -206Q609 -141 576 -92Q543 -43 481 -16Q418 11 331 11Z"),
 }
 
 
-def mix(a, b, part):
-    return tuple(round(x + (y - x) * part) for x, y in zip(a, b))
-
-
-def draw(n, text, colour):
-    """The icon `n` pixels wide, as rows of (red, green, blue, alpha)."""
-    rows = [[(0, 0, 0, 0)] * n for _ in range(n)]
-    at = lambda k: round(k * n / 16)  # of a grid of 16
-
-    def fill(x0, y0, x1, y1, c):
-        for y in range(max(0, y0), min(n, y1)):
-            for x in range(max(0, x0), min(n, x1)):
-                rows[y][x] = (*c, 255)
-
-    dark = mix(colour, INK, .45)
-    # The page, its corner folded in steps.
-    for k in range(16):
-        fill(at(1), at(k), at(15 - max(0, 3 - k)), at(k + 1), colour)
-    for k in range(3):
-        fill(at(12), at(k), at(13 + k), at(k + 1), dark)
-    # The zip: to the bottom, or to the type's name.
-    for k in range(7 if text else 11):
-        left = k % 2 == 0
-        fill(at(6 if left else 8), at(k), at(8 if left else 10), at(k + 1), INK)
-    if not text:
-        fill(at(6), at(11), at(10), at(14), INK)
-        fill(at(7), at(12), at(9), at(13), colour)
+def draw(n, name, text, colour):
+    small = n < 40
+    # Small ones fill all of their place.
+    p = Picture(n, 60, 2, 2) if small else Picture(n, 64)
+    p.fill(path(PAGE), colour)
+    p.fill(path(FOLD), WHITE, .38)
+    if name == "torrent":
+        p.fill(stroke("M22 26 V38 C22 52 42 52 42 38 V26", 7.5 if small else 6.5), WHITE)
+        for x in (16, 36):
+            p.fill(box(x, 31, 12, 2.6), colour)
+    elif small or not text:
+        for x, y in ((20, 20), (30, 29), (20, 38), (30, 47)):
+            p.fill(box(x, y, 10, 6, 1), WHITE)
     else:
-        cell = max(1, (at(15) - at(1) - (at(1) if n >= 64 else 2)) // 11)
-        high, wide = 5 * cell, cell * (4 * len(text) - 1)
-        top = n - max(1, round(n / 11)) - high
-        x0 = (n - wide) // 2
-        for i, letter in enumerate(text):
-            for y, line in enumerate(FONT[letter].replace("7", "1").split("/")):
-                for x, on in enumerate(line):
-                    if on == "1":
-                        fill(x0 + (4 * i + x) * cell, top + y * cell, x0 + (4 * i + x + 1) * cell, top + (y + 1) * cell, INK)
-    return rows
-
-
-def png(rows):
-    n = len(rows)
-    part = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    raw = b"".join(b"\0" + b"".join(bytes(p) for p in row) for row in rows)
-    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 6, 0, 0, 0)) + part(b"IDAT", zlib.compress(raw, 9)) + part(b"IEND", b"")
-
-
-def bitmap(rows):
-    n = len(rows)
-    head = struct.pack("<IiiHHIIiiII", 40, n, n * 2, 1, 32, 0, 0, 0, 0, 0, 0)
-    colours = b"".join(bytes((b, g, r, a)) for row in reversed(rows) for r, g, b, a in row)
-    return head + colours + bytes((n + 31) // 32 * 4 * n)
-
-
-def icon(text, colour):
-    images = [(n, (png if n >= 128 else bitmap)(draw(n, text, colour))) for n in SIZES]
-    at, table = 6 + 16 * len(images), b""
-    for n, data in images:
-        table += struct.pack("<BBBBHHII", n % 256, n % 256, 0, 0, 1, 32, len(data), at)
-        at += len(data)
-    return struct.pack("<HHH", 0, 1, len(images)) + table + b"".join(d for _, d in images)
+        for x, y in ((20, 9), (25, 14), (20, 19), (25, 24)):
+            p.fill(box(x, y, 6, 3.4, 1), WHITE, .9)
+        size = 15 / 1000
+        x = 32 - sum(LETTERS[c][0] for c in text) * size / 2
+        for c in text:
+            wide, outline = LETTERS[c]
+            p.fill(moved(path(outline), size, x, 53.5), WHITE)
+            x += wide * size
+    return p.pixels()
 
 
 if __name__ == "__main__":
     for name, (text, colour) in TYPES.items():
-        (pathlib.Path(__file__).parent / f"{name}.ico").write_bytes(icon(text, colour))
+        (here / f"{name}.ico").write_bytes(ico([(n, draw(n, name, text, colour)) for n in SIZES]))

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 #[cfg(windows)]
-use crate::filetypes::{ARCHIVE_ICON, FILE_TYPES};
+use crate::filetypes::{ARCHIVE_ICON, FILE_TYPES, TORRENT_ICON};
 
 /// What browsers know this program by.
 const HOST: &str = "io.github.laksii_fr.flowzip";
@@ -513,12 +513,6 @@ fn offer_to_open(program: &Path) -> windows_registry::Result<()> {
         key.set_string(name, value)
     };
     let command = format!("\"{}\" \"%1\"", program.display());
-    set("Classes\\FlowZip.Torrent", "", "Torrent")?;
-    set(
-        "Classes\\FlowZip.Torrent\\shell\\open\\command",
-        "",
-        &command,
-    )?;
     let can = "FlowZip\\Capabilities";
     set(can, "ApplicationName", "FlowZip")?;
     set(
@@ -536,8 +530,9 @@ fn offer_to_open(program: &Path) -> windows_registry::Result<()> {
     // Each type with an icon of its own. Who chose FlowZip for archives before that has chosen the
     // first of these, which stays for them.
     let any = ("Archive", "Archive", ARCHIVE_ICON, &[][..]);
+    let torrent = ("Torrent", "Torrent", TORRENT_ICON, &[][..]);
     let mut new = false;
-    for (name, words, number, types) in [any].into_iter().chain(FILE_TYPES) {
+    for (name, words, number, types) in [any, torrent].into_iter().chain(FILE_TYPES) {
         let id = format!("FlowZip.{name}");
         let key = format!("Classes\\{id}");
         set(&key, "", words)?;
@@ -720,7 +715,7 @@ mod tests {
         types.sort_unstable();
         all.sort_unstable();
         assert_eq!(types, all);
-        for name in FILE_TYPES.iter().map(|t| t.0).chain(["Archive"]) {
+        for name in FILE_TYPES.iter().map(|t| t.0).chain(["Archive", "Torrent"]) {
             let key = format!("\"Software\\Classes\\FlowZip.{name}\"");
             for list in [
                 include_str!("../windows/hooks.nsh"),

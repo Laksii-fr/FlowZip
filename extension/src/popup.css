@@ -8,8 +8,8 @@ body { width: 360px; background: var(--ground); color: var(--text); font: 13px/1
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 header { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 h1 { font: 700 17px "Space Grotesk", sans-serif; }
-.mark { width: 24px; height: 24px; shape-rendering: crispEdges; }
-.arrow { fill: var(--green); } .tray { fill: var(--blue); }
+.mark { width: 24px; height: 24px; }
+.tile { fill: #24272e; stroke: #474a50; stroke-width: 2; } .inside { fill: #ffb938; } .pull { fill: #fff; }
 #state { margin-left: auto; color: var(--text-3); }
 #state.good { color: var(--green); } #state.bad { color: var(--rose); }
 #missing, #problem { padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--panel); color: var(--text-2); }

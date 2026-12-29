@@ -269,7 +269,7 @@ Var DeleteAppDataCheckboxState
     Pop $FlowPage
     SetCtlColors $FlowPage ${FLOW_TEXT} ${FLOW_GROUND}
 
-    ; The logo, drawn square by square in icons/icon.svg: a size of it for each scale
+    ; The logo (icons/make.py): a size of it for each scale
     IntOp $0 $FlowDpi * 4
     IntOp $0 $0 + 48
     IntOp $0 $0 / 96

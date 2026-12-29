@@ -15,3 +15,5 @@ pub const FILE_TYPES: [(&str, &str, u16, &[&str]); 8] = [
 /// Any archive's: for who chose FlowZip before the types had their own.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const ARCHIVE_ICON: u16 = 32601;
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const TORRENT_ICON: u16 = 32610;

@@ -50,6 +50,33 @@ function type(el, name, category, kind) {
 const kind = () => look.torrent ? "torrent" : look.video ? "video" : document.querySelector("[name=kind]:checked")?.value;
 const quality = () => look.video?.[$("quality").value || 0] ?? null;
 
+// Of a torrent, files can be left out, unless there is only one.
+const FILES_SHOWN = 300;
+let left_out = new Set();
+const picking = () => !!look?.torrent && look.files?.length > 1;
+const picked = () => look.files.filter((f) => !left_out.has(f[0]));
+const total = (files) => files.reduce((n, f) => n + f[1], 0);
+
+function fillFiles() {
+  const search = $("pick-search").value.toLowerCase();
+  const files = look.files.filter((f) => f[0].toLowerCase().includes(search));
+  $("files").replaceChildren(...files.slice(0, FILES_SHOWN).map(([name, size]) => {
+    const box = make("input", { type: "checkbox", checked: !left_out.has(name) });
+    box.onchange = () => { left_out[box.checked ? "delete" : "add"](name); fill(); };
+    return make("li", {}, make("label", {}, box, make("span", { className: "name", title: name }, make("bdi", {}, name)), make("span", { className: "mono" }, bytes(size))));
+  }));
+  const hidden = files.length - FILES_SHOWN;
+  $("files-more").hidden = hidden <= 0;
+  set($("files-more"), hidden > 0 ? `${count(hidden, "more file")}. Use Find a file to see them.` : "");
+}
+
+function fillPicked() {
+  const some = picked().length, all = look.files.length;
+  set($("picked"), some === all ? `All ${count(all, "file")}` : `${some.toLocaleString("en")} of ${count(all, "file")}`);
+  $("pick-all").checked = some === all;
+  $("pick-all").indeterminate = some > 0 && some < all;
+}
+
 function found(it) {
   look = it;
   const { settings } = view;
@@ -71,6 +98,10 @@ function found(it) {
   set($("note"), look.note ?? "");
   $("again").hidden = !look.again;
   set($("again"), look.torrent ? "This torrent is already in your list. Remove it there first to download it again." : "This link is already in your list. Adding it again downloads a second copy.");
+  left_out = new Set();
+  $("pick-search").value = "";
+  $("inside").hidden = !picking();
+  if (picking()) fillFiles();
   $("looking").hidden = true;
   $("choices").hidden = false;
   fill();
@@ -80,7 +111,8 @@ function found(it) {
 /** What depends on what is chosen. */
 function fill() {
   type($("type"), look?.name ?? "", look?.category, look?.torrent ? "torrent" : look?.video ? "video" : "");
-  const size = look?.video ? quality().size : look?.size;
+  if (picking()) fillPicked();
+  const size = look?.video ? quality().size : picking() ? total(picked()) : look?.size;
   set($("size"), look ? (look.video && size == null ? "" : bytes(size)) : "");
   if (look) {
     set(document.querySelector("#folder span"), short(folder ?? folderOf(view.settings, $("category").value)));
@@ -92,7 +124,7 @@ function fill() {
   set($("start"), !queue ? "Start download" : running ? "Add to queue" : "Start queue");
   // To a queue that runs it is only added.
   $("later").hidden = !!running;
-  $("later").disabled = $("start").disabled = !look || busy || !!(look.torrent && look.again);
+  $("later").disabled = $("start").disabled = !look || busy || !!(look.torrent && look.again) || (picking() && !picked().length);
   fit();
 }
 
@@ -114,8 +146,8 @@ async function add(start) {
     const extract = kind() === "extract";
     const order = {
       url: look.url, name: $("name").value, category: $("category").value, kind: kind(), folder,
-      size: look.video ? quality().size : extract && look.zip ? look.files?.reduce((n, f) => n + (f[2] ? 0 : f[1]), 0) ?? null : look.size,
-      offer: look.offer, torrent: look.torrent, quality: quality(), picked: null, queue: queue ? Number(queue) : null, start, then: $("then").value,
+      size: look.video ? quality().size : extract && look.zip ? look.files?.reduce((n, f) => n + (f[2] ? 0 : f[1]), 0) ?? null : picking() ? total(picked()) : look.size,
+      offer: look.offer, torrent: look.torrent, quality: quality(), picked: picking() && left_out.size ? picked().map((f) => f[0]) : null, queue: queue ? Number(queue) : null, start, then: $("then").value,
     };
     const added = await call("add", { order });
     if (!start) return await call("close_small");
@@ -137,6 +169,9 @@ $("ask").onsubmit = (e) => { e.preventDefault(); add(true); };
 $("later").onclick = () => add(false);
 $("more").onclick = () => call("to_main", { ask: true }).catch(wrong);
 $("category").onchange = $("kinds").onchange = $("quality").onchange = fill;
+$("pick-search").oninput = () => { fillFiles(); fit(); };
+$("pick-search").onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
+$("pick-all").onchange = (e) => { left_out = new Set(e.target.checked ? [] : look.files.map((f) => f[0])); fillFiles(); fill(); };
 $("queue").onchange = () => { fill(); if ($("queue").value === "new") $("queue-name").select(); };
 $("folder").onclick = async () => { folder = (await call("choose_folder")) ?? folder; fill(); };
 $("queue-name").value = "Main queue";
