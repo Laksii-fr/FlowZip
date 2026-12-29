@@ -1,8 +1,17 @@
-.prose { padding-top: clamp(56px, 7vw, 88px); }
-.prose h1 { font-size: clamp(44px, 7vw, 68px); line-height: 1; letter-spacing: -.035em; }
-.prose h2 { margin: 56px 0 14px; font-size: 27px; letter-spacing: -.02em; }
-.prose > p:not(.lead), .prose ul { max-width: 68ch; color: var(--text-2); }
+.prose { padding-block: 72px var(--section); }
+.prose > * { max-width: 760px; }
+.prose h1 { font-size: 72px; line-height: 1; letter-spacing: -.05em; }
+.prose .lead { margin-top: 24px; font-size: 20px; }
+.prose h2 { margin: 64px 0 16px; font-size: 34px; line-height: 1.15; letter-spacing: -.035em; }
+.prose :is(p, ul) { color: var(--grey); }
 .prose p + p, .prose p + ul, .prose ul + p { margin-top: 14px; }
-.prose li { padding: 4px 0 4px 24px; position: relative; }
-.prose li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 8px; height: 8px; background: var(--blue); }
-.prose b { color: var(--text); font-weight: 500; }
+.prose li { position: relative; padding: 4px 0 4px 24px; }
+.prose li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 10px; height: 8px; border-radius: 2px; background: var(--amber); }
+.prose b { color: var(--ink); }
+.prose .small { margin-top: 40px; }
+@media (max-width: 640px) {
+  .prose { padding-top: 40px; }
+  .prose h1 { font-size: 44px; }
+  .prose .lead { font-size: 18px; }
+  .prose h2 { margin-top: 48px; font-size: 28px; }
+}

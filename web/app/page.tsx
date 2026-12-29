@@ -1,26 +1,15 @@
-import Link from "next/link";
+import type { ReactNode } from "react";
+import { MainWindow, SmallWindow } from "./AppWindow";
 import { APPS } from "./apps";
-import BlurText from "./bits/BlurText/BlurText";
-import CountUp from "./bits/CountUp/CountUp";
-import GradientText from "./bits/GradientText";
-import LightRays from "./bits/LightRays";
-import LogoLoop from "./bits/LogoLoop";
-import ShinyText from "./bits/ShinyText";
-import SpotlightCard from "./bits/SpotlightCard";
-import { Desk } from "./Desk";
 import { DownloadButton, DownloadNote } from "./DownloadButton";
-import { Flow } from "./Flow";
-import { GUIDES } from "./guides";
-import { Icon, Mark } from "./icons";
-import { Quotes } from "./Quotes";
-import { Race } from "./Race";
-import { latestRelease, REPO, totalDownloads } from "./release";
-import { Foot } from "./Shell";
+import { FileIcon, Icon } from "./icons";
+import { latestRelease, REPO } from "./release";
+import { Said } from "./Said";
+import { EXTENSION, Foot, Nav, Teeth } from "./Shell";
 import { Data, questions, SITE, software } from "./site";
-import { Swarm } from "./Swarm";
 import { FIRST_OPEN } from "./systems";
 import { presenting, testimonials } from "./testimonials";
-import { Write } from "./Write";
+import { Zipper } from "./Zipper";
 import "./home.css";
 
 // The first file of each is the one for most people.
@@ -34,18 +23,6 @@ const MORE = [
   { name: "Linux on ARM", files: [["AppImage", "linux-arm64.AppImage"], ["Debian, Ubuntu", "linux-arm64.deb"], ["Fedora, openSUSE", "linux-arm64.rpm"]] },
   { name: "Command line only", files: [["Windows", "cli-windows-x64.zip"], ["Mac", "cli-macos-universal.tar.gz"], ["Linux x64", "cli-linux-x64.tar.gz"], ["Linux ARM", "cli-linux-arm64.tar.gz"]] },
 ];
-
-const ALSO = [
-  ["archive", "green", "Opens most archives", "ZIP, RAR, 7z, tar, gz, xz, bz2 and zst, also in several parts. Passwords work for ZIP and 7z."],
-  ["trash", "rose", "Frees the space as it goes", "Tick Remove the archive and it is gone once its files are out. A 7z gives its room back while it is extracted."],
-  ["lock", "purple", "Makes ZIPs too", "Choose or drop files and folders, and lock them with AES-256 if you want."],
-  ["eye", "blue", "Opens one file of many", "Look at a file inside an archive without extracting the rest. Programs have to come out before they can run."],
-  ["pointer", "tan", "In Windows’ right-click menu", "Extract an archive, or make a ZIP of what you selected. On Windows 11 it is under Show more options."],
-  ["globe", "green", "Works from your browser", "An extension for Chrome, Edge, Firefox, Safari and more sends downloads to FlowZip, and its window pops up at once. It lists every file on a page too."],
-  ["video", "rose", "Gets videos from pages", "The extension finds the videos a page plays, streams too. Or paste a page’s address, and choose the quality or only the sound. For videos you are allowed to save."],
-  ["refresh", "blue", "Keeps your apps current", "FlowZip shows which programs have an update, and installs those too. It keeps itself current the same way."],
-  ["shield", "purple", "Never goes around your proxy", "Everyone sharing a torrent can see your IP address. With a SOCKS5 proxy set, all of it goes through there."],
-] as const;
 
 const QUESTIONS = [
   ["Where do the apps come from?", "From their makers. FlowZip uses the package manager for your system: winget on Windows, Homebrew on a Mac and Flatpak on Linux. They know the official sources and check each download where its maker publishes a checksum. On Linux, some apps are packaged by volunteers on Flathub."],
@@ -63,202 +40,124 @@ const QUESTIONS = [
 
 const size = (bytes?: number) => bytes && `${(bytes / 2 ** 20).toFixed(bytes < 10 * 2 ** 20 ? 1 : 0)} MB`;
 
-const EXTRA = ["clock", "green", "Pauses and carries on", "Downloads go over several connections at once, and pick up where they stopped."] as const;
+const Logos = ({ of }: { of: string[] }) => (
+  <div className="logos">{of.map((name) => <img key={name} src={`/logos/${APPS.find(([n]) => n === name)![1]}`} alt="" width={34} height={34} loading="lazy" />)}</div>
+);
+const Tick = ({ on }: { on?: boolean }) => <i className={on ? "tick on" : "tick"}>{on && <Icon name="check" />}</i>;
 
-const logos = (from: number, to: number) => APPS.slice(from, to).map(([name, logo]) => ({ src: `/logos/${logo}`, alt: name, title: name, width: 40, height: 40 }));
-
-const STEPS = [
-  ["It reads the end first", "A ZIP lists its files at the very end. FlowZip asks the server for that part first, so it knows where every file starts and stops."],
-  ["It fetches the pieces", "Then it downloads those stretches over several connections. Pause it, and it carries on where it was."],
-  ["Each file lands as it comes", "Every file is unpacked straight into your folder as soon as its bytes are in. Nothing is saved twice."],
+/** What else it does, each with a small piece of the app. */
+const DOES: [string, ReactNode, ReactNode][] = [
+  ["Torrents, file by file", "Tick what you want from a torrent and leave the rest. With a SOCKS5 proxy set, all of it goes through there.",
+    <ul key="" className="ticks">{["01 forest.flac", "02 forest.flac", "03 forest.flac"].map((f, i) => <li key={f}><Tick on={i < 2} />{f}<small>100 MB</small></li>)}</ul>],
+  ["Picks up where it stopped", "After a pause, a restart or lost WiFi. A few servers don’t allow it; from those, a pause starts over.",
+    <div key="" className="stopped"><span><b>summer-2026.zip</b><span className="bad">Connection lost</span></span><span className="progress still"><i style={{ width: "46%" }} /></span>Your 4.6 GB is kept.</div>],
+  ["A new PC in one go", `Tick from ${APPS.length} well-known apps and press Install. They come from their official sources, and FlowZip shows which have an update.`,
+    <Logos key="" of={["Chrome", "Firefox", "VS Code", "Discord", "Spotify", "Steam"]} />],
+  ["Opens your archives", "ZIP, RAR, 7z, tar and more, also in several parts. It makes ZIPs too, with a password if you want.",
+    <div key="" className="kinds">{(["ZIP", "RAR", "7Z", "TAR", "GZ", "XZ", "ZST"] as const).map((k) => <FileIcon key={k} kind={k} />)}</div>],
+  ["Videos from web pages", "Choose the quality, or only the sound. For videos you are allowed to save.",
+    <div key="" className="picks">{["1080p", "720p", "480p", "Sound only"].map((q) => <span key={q}>{q}</span>)}</div>],
+  ["Works from your browser", <>An extension for Chrome, Edge, Brave, Opera, Vivaldi, Firefox and Safari. <a href={EXTENSION}>How to add it</a></>,
+    <Logos key="" of={["Chrome", "Edge", "Brave", "Opera", "Vivaldi", "Firefox"]} />],
 ];
 
-/** A small piece of FlowZip's own interface for each feature card, in place of an icon. */
-function Snip({ of }: { of: string }) {
-  const body = {
-    lock: <div className="row"><span className="doc-ic">ZIP</span><span className="grow">holiday-photos.zip</span><span className="tag">AES-256</span></div>,
-    eye: <div className="stack"><div className="row dim"><span className="doc-ic">ZIP</span><span className="grow">project.zip</span></div><div className="row sub on"><span className="grow">report.pdf</span><span className="btn">Open</span></div></div>,
-    pointer: <div className="menu"><span className="on">Extract here</span><span>Make a ZIP</span></div>,
-    globe: <div className="pills">{["Chrome", "Edge", "Firefox", "Safari", "Brave"].map((b) => <span key={b}>{b}</span>)}</div>,
-    video: <div className="pills seg">{["1080p", "720p", "480p", "Sound only"].map((q, i) => <span key={q} className={i ? "" : "on"}>{q}</span>)}</div>,
-    refresh: <div className="row"><span className="grow">VS Code</span><span className="hint">Update ready</span><span className="btn">Update</span></div>,
-    shield: <div className="field"><span>SOCKS5 proxy</span><b>127.0.0.1:1080</b></div>,
-    clock: <div className="row"><span className="grow">linux-live.iso</span><span className="hint">Paused at 64%</span><span className="btn">Resume</span></div>,
-  }[of];
-  return <div className="snip" aria-hidden="true">{body}</div>;
-}
+/** The logo at the size of the page: the cover opens down to the pull. */
+const Opening = () => (
+  <div className="opening" aria-hidden="true">
+    <div className="closed" />
+    <div className="opens">
+      {([["wide", "0 0 1280 772", "M-30 0C10 400 400 590 640 772", "880 590 1270 400 1310 0"], ["narrow", "0 0 390 604", "M-14 0C-12 330 40 500 195 604", "350 500 402 330 404 0"]] as const).map(([name, box, left, right]) => (
+        <svg key={name} className={name} viewBox={box} preserveAspectRatio="none">
+          <path className="inside" d={`${left}C${right}Z`} /><path className="teeth" d={left} /><path className="teeth" d={`M${left.split(" ").slice(-2).join(" ")}C${right}`} />
+        </svg>
+      ))}
+      <svg className="pull" viewBox="-27 -22 54 146" fill="#fff"><rect x="-27" y="-22" width="54" height="52" rx="15" /><rect x="-15" y="20" width="30" height="104" rx="15" /><rect className="hole" x="-6" y="92" width="12" height="18" rx="6" /></svg>
+    </div>
+  </div>
+);
 
 export default async function Page() {
-  const [{ version, files }, said, downloads] = await Promise.all([latestRelease(), testimonials(), totalDownloads()]);
-  const half = Math.ceil(APPS.length / 2);
-  const big = ALSO.filter((a) => a[0] === "archive" || a[0] === "trash");
-  const rest = [...ALSO.filter((a) => a[0] !== "archive" && a[0] !== "trash"), EXTRA];
+  const [{ version, files }, said] = await Promise.all([latestRelease(), testimonials()]);
   return (
-    <div className="home">
-      <header className="nav">
-        <a className="brand" href="#top"><Mark />FlowZip</a>
-        <nav aria-label="Page">
-          <a href="#how">How it works</a>
-          <a href="#features">Features</a>
-          <a href="#try">Try it</a>
-          <a href="#questions">Questions</a>
-          <a href={REPO}>GitHub</a>
-        </nav>
-        <DownloadButton short />
-      </header>
+    <>
+      <div className="hero" id="top">
+        <Opening />
+        <Nav />
+        <div className="hero-copy">
+          <h1>Open the ZIP <br />while it’s still <br />downloading</h1>
+          <p>FlowZip unpacks each file the moment it arrives. It does torrents, RAR and 7z too.</p>
+          <DownloadButton />
+          <a className="text-link" href="#download">All systems</a>
+        </div>
+        <div className="hero-foot wrap"><p>Free and <br />open source</p><p>No ads, <br />no account</p></div>
+      </div>
 
-      <main id="top">
+      <main>
         <Data of={{ "@graph": [software(version), { "@type": "WebSite", "@id": `${SITE}/#site`, url: SITE, name: "FlowZip", inLanguage: "en" }, questions(QUESTIONS)] }} />
 
-        <section className="hero">
-          <div className="rays" aria-hidden="true">
-            <LightRays raysOrigin="top-left" raysColor="#8ccaa5" raysSpeed={0.6} lightSpread={1.1} rayLength={1.8} fadeDistance={1.2} followMouse mouseInfluence={0.05} noiseAmount={0.04} />
-          </div>
-          <div className="hero-copy">
-            <a className="news" href={`${REPO}/blob/master/CHANGELOG.md`}>
-              <span>New in {version ?? "FlowZip"}</span><ShinyText text="Remove archives as you extract them" color="#b4b4bc" shineColor="#ffffff" speed={3} /><Icon name="right" />
-            </a>
-            <h1>
-              <BlurText text="Extract" animateBy="letters" delay={60} trigger="load" className="h1-a" />
-              <span className="h1-b"><GradientText colors={["#8ccaa5", "#c4f5d8", "#7fc8c4", "#8ccaa5"]} animationSpeed={5} glow={0.35}>while</GradientText> <GradientText colors={["#8ccaa5", "#c4f5d8", "#7fc8c4", "#8ccaa5"]} animationSpeed={5} glow={0.35}>downloading.</GradientText></span>
-            </h1>
-            <p className="lead">Other apps save the whole ZIP, then make you wait again while it unpacks. FlowZip unpacks every file <b>the moment it arrives</b>. Your files are ready when the download ends, and the ZIP never takes up your disk.</p>
-            <div className="actions">
-              <DownloadButton />
-              <a className="button large ghost" href="#try">Try it in your browser</a>
-            </div>
-            <ul className="trust">
-              {!!downloads && <li><CountUp to={downloads} duration={1.6} separator="," className="trust-n" /> downloads</li>}
-              <li>Free and open source</li>
-              <li>Windows, Mac, Linux</li>
-              <li>No ads, no account</li>
-            </ul>
-          </div>
-          <div className="hero-show"><Flow /></div>
-        </section>
-
-        <section className="loop" aria-label="Programs it installs">
-          <p>New PC? It installs <b>{APPS.length} programs</b> with one button.</p>
-          <LogoLoop logos={logos(0, half)} speed={36} logoHeight={34} gap={64} fadeOut fadeOutColor="#0f0f11" pauseOnHover scaleOnHover ariaLabel="Programs on the Apps page" />
-          <LogoLoop logos={logos(half, APPS.length)} speed={36} direction="right" logoHeight={34} gap={64} fadeOut fadeOutColor="#0f0f11" pauseOnHover scaleOnHover ariaLabel="More programs on the Apps page" />
-        </section>
-
-        <section className="how" id="how">
-          <div className="how-side">
-            <h2>Wait once,<br /><span>not twice.</span></h2>
-            <p>Normally a ZIP is saved first and unpacked after, so you wait for both, and for a while your disk holds two copies. Drag the sliders and see what that costs.</p>
-            <ol>
-              {STEPS.map(([t, d], i) => <li key={t}><b>{i + 1}</b><div><h3>{t}</h3><p>{d}</p></div></li>)}
-            </ol>
-          </div>
-          <div className="how-race">
-            <Race />
-            <p className="small">Worked out from a measurement on a Mac: a 5.4 GB ZIP at 100 MB/s, against curl and unzip. Yours will differ with your computer and what is in the ZIP.</p>
+        <section className="dark pull-it" id="try">
+          <div className="wrap">
+            <div className="head"><h2>Pull it open</h2><p>This is a ZIP on its way to you. Every file the zipper has passed is out and ready to use. Other apps save the whole ZIP first and unpack it after.</p></div>
+            <Zipper />
           </div>
         </section>
 
-        <section className="numbers" aria-label="FlowZip in numbers">
-          <div><CountUp to={APPS.length} className="n" /><span>apps it installs with one button</span></div>
-          <div><CountUp to={12} className="n" /><span>kinds of archive it opens</span></div>
-          <div><span className="n">0</span><span>files saved twice while a ZIP downloads</span></div>
-          <div><span className="n">0</span><span>ads, accounts or trackers</span></div>
-        </section>
-
-        <section className="features" id="features">
-          <h2>One app instead of five.</h2>
-          <p className="features-lead">Download manager, archive tool, torrent client, video saver and app installer, in one small window.</p>
-          <div className="bento">
-            <SpotlightCard className="card torrent" spotlightColor="rgba(177, 145, 207, 0.25)">
-              <div className="card-text">
-                <h3>Torrents come from people</h3>
-                <p>The file arrives in pieces, from everyone who has it. If someone leaves, the others carry on. Press a person to send them away.</p>
-              </div>
-              <Swarm />
-            </SpotlightCard>
-            {big.map(([sign, , name, text]) => (
-              <SpotlightCard key={name} className="card tall" spotlightColor="rgba(140, 202, 165, 0.22)">
-                <h3>{name}</h3>
-                <p>{text}</p>
-                {sign === "archive"
-                  ? <ul className="formats" aria-hidden="true">{["ZIP", "RAR", "7z", "tar", "gz", "xz", "bz2", "zst", ".part2.rar", ".7z.002"].map((f) => <li key={f}>{f}</li>)}</ul>
-                  : <div className="space" aria-hidden="true"><div className="a"><p>The archive</p><i><b /></i></div><div className="f"><p>Your files</p><i><b /></i></div></div>}
-              </SpotlightCard>
-            ))}
-            {rest.map(([sign, , name, text]) => (
-              <SpotlightCard key={name} className="card" spotlightColor="rgba(143, 165, 207, 0.18)">
-                <Snip of={sign} />
-                <h3>{name}</h3>
-                <p>{text}</p>
-              </SpotlightCard>
-            ))}
-          </div>
-        </section>
-
-        <section className="try" id="try-it">
-          <div className="try-head">
-            <h2>Try it on this PC.</h2>
-            <p>It’s new. Install its apps, open the ZIP, download a file and add a torrent, right here in the page.</p>
-          </div>
-          <Desk />
-        </section>
-
-        <section className="duo">
-          <div id="guides">
-            <h2>Looking for something?</h2>
-            <p>Short guides for what people come here with, and honest comparisons with the programs they know.</p>
-            <ul className="guide-list">{GUIDES.map((g) => <li key={g.slug}><Link href={`/${g.slug}`}><h3>{g.name}</h3><p>{g.lead}</p><Icon name="right" /></Link></li>)}</ul>
-          </div>
-          <div className="faq" id="questions">
-            <h2>Asked often</h2>
-            <div>{QUESTIONS.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div>
-          </div>
-        </section>
-
-        {said && (
-          <section className="people" id="people">
-            <div className="people-head">
-              <h2>What people say</h2>
-              <div>
-                <p>{presenting ? "Sample testimonials for a presentation. They were not written by users." : said.length ? "What people told us about FlowZip, in their own words." : "Nobody has written anything yet. If you use FlowZip, yours can be the first."}</p>
-                <Write />
-              </div>
-            </div>
-            {said.length > 0 && <Quotes said={said} sample={presenting} />}
-          </section>
-        )}
-
-        <section className="get" id="download">
-          <div className="get-head">
-            <h2>Stop waiting<br />for unzip.</h2>
+        <section>
+          <div className="wrap measured">
+            <div><h2>You stop waiting for the second half</h2><p>Usually you wait for the download, then for the unzipping, while your disk holds the ZIP and its files. FlowZip does both together and never saves the ZIP: 7.2 GB of disk space here, not 12.6.</p></div>
             <div>
-              <p>Download FlowZip{version ? ` ${version}` : ""}, free. The first time you open it, your system asks whether you trust it, because FlowZip isn’t signed with a paid certificate yet. <a href={REPO}>All of its code is public.</a></p>
-              <p className="small">Checksums and earlier versions are <a href={`${REPO}/releases`}>on GitHub</a>.</p>
+              <dl>
+                <div><dt>FlowZip</dt><dd>54 s</dd><dd className="bars" aria-hidden="true"><i style={{ width: `${(54 / 79) * 100}%` }} /></dd></div>
+                <div><dt>Download, then unzip</dt><dd>79 s</dd><dd className="bars" aria-hidden="true"><i style={{ width: `${(54 / 79) * 100}%` }} /><i style={{ width: `${(25 / 79) * 100}%` }} /></dd></div>
+              </dl>
+              <p className="small">Measured on a Mac: a 5.4 GB ZIP at 100 MB/s, against curl and unzip. Yours will differ with your computer and what is in the ZIP.</p>
             </div>
           </div>
-          <div className="oses">
-            {SYSTEMS.map((s) => (
-              <article key={s.name}>
-                <h3>{s.name}</h3>
-                <p className="os-note">{s.note}</p>
-                <ul>
-                  {s.files.map(([name, end], i) => (
-                    <li key={end}><a className={i ? "button" : "button go"} href={`/download/${end}`}><Icon name="download" />{name}<span>{size(files[end]?.size)}</span></a></li>
-                  ))}
-                </ul>
-                <p className="first">{FIRST_OPEN[s.name]}</p>
-              </article>
-            ))}
-            <article className="more-dl">
-              {MORE.map((s) => (
-                <div key={s.name}><h3>{s.name}</h3><ul>{s.files.map(([name, end]) => <li key={end}><a href={`/download/${end}`}>{name}</a></li>)}</ul></div>
+        </section>
+
+        <section className="app">
+          <div className="wrap">
+            <div className="head"><h2>Everything in one quiet list</h2><p>What is coming, how fast, and what is done. Paste a link and it joins the list.</p></div>
+            <MainWindow /><SmallWindow />
+          </div>
+        </section>
+
+        <section className="grey" id="what">
+          <div className="wrap">
+            <h2>And the rest of your downloads</h2>
+            <ul className="does">{DOES.map(([name, text, piece]) => <li key={name}><h3>{name}</h3><p>{text}</p><div className="piece">{piece}</div></li>)}</ul>
+          </div>
+        </section>
+
+        {said && <><Teeth /><section className="amber" id="people"><div className="wrap"><Said said={said} sample={presenting} /></div></section><Teeth /></>}
+
+        <section id="questions">
+          <div className="wrap asked"><h2>Questions</h2><div>{QUESTIONS.map(([q, a]) => <details key={q}><summary>{q}<Icon name="down" /></summary><p>{a}</p></details>)}</div></div>
+        </section>
+
+        <section className="dark" id="download">
+          <div className="wrap">
+            <div className="head"><h2>Get FlowZip</h2><p>The first time you open it, your system asks whether you trust it, because FlowZip isn’t signed with a paid certificate yet. <a href={REPO}>All of its code is public</a>.</p></div>
+            <div className="systems">
+              {SYSTEMS.map(({ name, note, files: [[first, end], ...others] }) => (
+                <article key={name}>
+                  <h3>{name}</h3><p>{note}</p>
+                  <a className="button" href={`/download/${end}`}>{first}{files[end]?.size && <span>{size(files[end].size)}</span>}</a>
+                  <p className="first">{FIRST_OPEN[name]}</p>
+                  {others.length > 0 && <ul>{others.map(([text, end]) => <li key={end}><a href={`/download/${end}`}>{text}<span>{size(files[end]?.size)}</span></a></li>)}</ul>}
+                </article>
               ))}
-            </article>
+            </div>
+            <div className="more">
+              {MORE.map((s) => <p key={s.name}><b>{s.name}</b>{s.files.map(([text, end]) => <a key={end} href={`/download/${end}`}>{text}</a>)}</p>)}
+              <p>{version && `This is version ${version}. `}Checksums and earlier versions are <a href={`${REPO}/releases`}>on GitHub</a>.</p>
+            </div>
           </div>
         </section>
       </main>
 
       <Foot />
       <DownloadNote />
-    </div>
+    </>
   );
 }

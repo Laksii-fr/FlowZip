@@ -9,14 +9,9 @@ const here = () => (navigator.maxTouchPoints > 1 && navigator.userAgent.includes
 const never = () => () => {};
 
 /** Downloads the installer for this system. Elsewhere, such as on a phone, it leads to all of them. */
-export function DownloadButton({ short }: { short?: boolean }) {
+export function DownloadButton() {
   const system = useSyncExternalStore(never, here, () => null);
-  return (
-    <a className={short ? "button go" : "button go large"} href={system === "none" ? "#download" : "/download"}>
-      <Icon name="download" />
-      {short ? "Download" : system && system !== "none" ? `Download for ${system}` : "Download FlowZip"}
-    </a>
-  );
+  return <a className="button" href={system === "none" ? "/#download" : "/download"}>{system && system !== "none" ? `Download for ${system}` : "Download FlowZip"}</a>;
 }
 
 /** Says that a download began, and what to do with it, whichever link on the page it came from. */

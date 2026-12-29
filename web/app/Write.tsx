@@ -8,13 +8,13 @@ export function Write() {
   const [sent, action, sending] = useActionState<Sent, FormData>(send, {});
   return (
     <>
-      <button className="button glow" type="button" onClick={() => dialog.current?.showModal()}>Write one</button>
+      <button className="text-link" type="button" onClick={() => dialog.current?.showModal()}>Write one</button>
       <dialog ref={dialog} className="write" aria-labelledby="write-title" onPointerDown={(e) => e.target === e.currentTarget && dialog.current?.close()}>
         {sent.done ? (
           <div className="thanks">
             <h2 id="write-title">Thank you</h2>
             <p>It is on the page now.</p>
-            <button className="button go" type="button" autoFocus onClick={() => dialog.current?.close()}>Close</button>
+            <button className="button" type="button" autoFocus onClick={() => dialog.current?.close()}>Close</button>
           </div>
         ) : (
           <form action={action}>
@@ -30,8 +30,8 @@ export function Write() {
             {sent.problem && <p className="problem" role="alert">{sent.problem}</p>}
             <p className="small">Your words, name and what you do will be public at once. Nothing else is asked.</p>
             <div className="do">
-              <button className="button" type="button" onClick={() => dialog.current?.close()}>Cancel</button>
-              <button className="button go" disabled={sending}>{sending ? "Sending" : "Send"}</button>
+              <button className="button plain" type="button" onClick={() => dialog.current?.close()}>Cancel</button>
+              <button className="button" disabled={sending}>{sending ? "Sending" : "Send"}</button>
             </div>
           </form>
         )}
