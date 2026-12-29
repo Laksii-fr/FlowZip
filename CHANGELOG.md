@@ -2,10 +2,11 @@
 
 ## 0.12.0
 
-- A player for videos and music, in a window of its own, on a Mac and on Windows: press Play on a
-  finished download. It plays MP4, MKV, WebM, AVI, MP3, FLAC and more. Choose the subtitles, the sound
-  track and the speed, open subtitle files of your own, show them earlier or later, and change their
-  size and font. On Linux, files open in the player you have.
+- A player for videos and music, in a window of its own: press Play on a finished download. It plays MP4,
+  MKV, WebM, AVI, MP3, FLAC and more. Choose the subtitles, the sound track and the speed, open subtitle
+  files of your own, show them earlier or later, and change their size and font. On Linux it uses the
+  system's mpv library, which comes along when you install the .deb or .rpm. With the AppImage, install
+  mpv yourself; without it, files open in the player you have.
 - A new, plainer look, in light and dark: as the computer has it, or as you choose under Settings, App.
   The sidebar shows downloads by how far they are, each is one line of a table with its own speed, and
   what can be done with it comes up when you point at it, or in a menu with the right mouse button.
