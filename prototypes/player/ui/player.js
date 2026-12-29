@@ -3,12 +3,14 @@ const $ = (id) => document.getElementById(id);
 const SIGNS = {
   play: '<path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2z" fill="currentColor" stroke="none"/>',
   pause: '<rect x="6" y="4.5" width="4.4" height="15" rx="1.4" fill="currentColor" stroke="none"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.4" fill="currentColor" stroke="none"/>',
-  back: '<path d="M4 5v5h5"/><path d="M4.6 10A8.3 8.3 0 1 1 3.8 14"/>', fwd: '<path d="M20 5v5h-5"/><path d="M19.4 10a8.3 8.3 0 1 0 .8 4"/>',
+  // Three quarters of a circle, its end an arrow, around the number.
+  back: '<path d="M14 5.5A9.5 9.5 0 1 1 5.77 10.25"/><path d="M14.6 1.9v7.2L9 5.5z" fill="currentColor" stroke-width="1"/>', fwd: '<path d="M14 5.5A9.5 9.5 0 1 0 22.23 10.25"/><path d="M13.4 1.9v7.2L19 5.5z" fill="currentColor" stroke-width="1"/>',
   sound: '<path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.8 6.6a7.8 7.8 0 0 1 0 10.8"/>', silent: '<path d="M11 5 6.5 9H3v6h3.5L11 19zM16 10l5 5M21 10l-5 5"/>',
   tracks: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 14.5h5M15 14.5h2M7 11h2M12 11h5"/>', speed: '<path d="M4.5 17a9 9 0 1 1 15 0M12 14l4-5"/>',
   full: '<path d="M9 4H6a2 2 0 0 0-2 2v3M15 4h3a2 2 0 0 1 2 2v3M9 20H6a2 2 0 0 1-2-2v-3M15 20h3a2 2 0 0 0 2-2v-3"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
 };
-const draw = (el, name) => { if (el.sign !== name) el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${SIGNS[(el.sign = name)]}</svg>`; };
+const TEN = '<text x="14" y="18.1" text-anchor="middle" font-size="8.6" font-weight="700" fill="currentColor" stroke="none">10</text>';
+const draw = (el, name) => { const ten = name === "back" || name === "fwd"; if (el.sign !== name) el.innerHTML = `<svg viewBox="0 0 ${ten ? "28 28" : "24 24"}" aria-hidden="true">${SIGNS[(el.sign = name)]}${ten ? TEN : ""}</svg>`; };
 const call = (what, value = "") => core.invoke("player", { what, value: String(value) });
 const clock = (s) => { s = Math.max(0, Math.floor(s)); const p = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600); return h ? `${h}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
 for (const [id, sign] of [["back", "back"], ["fwd", "fwd"], ["mute", "sound"], ["open-tracks", "tracks"], ["open-speed", "speed"], ["full", "full"], ["play", "pause"]]) draw($(id), sign);
