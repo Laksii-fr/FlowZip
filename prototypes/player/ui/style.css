@@ -20,10 +20,9 @@ button:active { transform: scale(.92); }
 button[aria-expanded=true] { background: rgb(255 255 255 / .24); }
 :focus-visible { outline: 2px solid #8fb4f5; outline-offset: 1px; }
 .big { width: 50px; height: 50px; }
-.ten { width: 40px; height: 40px; position: relative; }
-.ten::after { content: "10"; position: absolute; font-size: 8.5px; font-weight: 700; top: 16.5px; }
+.ten { width: 42px; height: 42px; }
 svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .45)); }
-.big svg { width: 34px; height: 34px; } .ten svg { width: 27px; height: 27px; }
+.big svg { width: 34px; height: 34px; } .ten svg { width: 32px; height: 32px; }
 input[type=range] { --at: 0%; appearance: none; -webkit-appearance: none; flex: 1; min-width: 0; height: 18px; background: none; }
 .side input { flex: 0 0 86px; }
 input::-webkit-slider-runnable-track { height: 5px; border-radius: 5px; background: linear-gradient(90deg, var(--fill, #fff) var(--at), rgb(255 255 255 / .3) 0); }
