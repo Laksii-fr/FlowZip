@@ -26,7 +26,6 @@ FlowZip is not made or endorsed by MDM's authors: please report its problems
 
 | What | By | Licence |
 |---|---|---|
-| [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | The Space Grotesk Project Authors | SIL OFL 1.1, `crates/flowzip-app/ui/fonts/LICENSE-space-grotesk.txt` |
 | [Inter](https://github.com/rsms/inter) | The Inter Project Authors | SIL OFL 1.1, `crates/flowzip-app/ui/fonts/LICENSE-inter.txt` |
 | Most logos on the Apps page (`crates/flowzip-app/ui/logos`), from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) | Homarr Labs and contributors | Apache-2.0 |
 | Those of Intel, Notepad++, Inkscape, Krita, KeePassXC, Proton VPN, Malwarebytes, GOG Galaxy, Ubisoft Connect and Battle.net, from [Simple Icons](https://simpleicons.org) | Simple Icons contributors | CC0 1.0 |

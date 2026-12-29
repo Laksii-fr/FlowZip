@@ -1,5 +1,5 @@
 # Makes what the setup's own look needs, next to this file: the logo as bitmaps, one for each
-# size of screen, and the app's two fonts as fonts Windows can load without them being installed.
+# size of screen, and the app's font in two weights, as fonts Windows can load without them being installed.
 #   python -m pip install fonttools brotli
 #   python make-assets.py
 # The files it makes are in the repository, so only a change to the logo or the fonts needs it.
@@ -16,7 +16,7 @@ from make import logo
 
 fonts = os.path.join(here, "..", "..", "ui", "fonts")
 
-GROUND = (0x0F, 0x0F, 0x11)
+GROUND = (0x1A, 0x1B, 0x1E)
 
 
 def bmp(path, rows):
@@ -57,6 +57,5 @@ def font(source, weight, family, out):
     f.save(os.path.join(here, out))
 
 
-font("space-grotesk-latin-wght-normal.woff2", 700, "FlowZip Head", "head.ttf")
 font("inter-latin-wght-normal.woff2", 400, "FlowZip Text", "text.ttf")
 font("inter-latin-wght-normal.woff2", 600, "FlowZip Text Strong", "text-strong.ttf")

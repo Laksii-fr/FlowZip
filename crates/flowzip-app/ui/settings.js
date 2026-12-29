@@ -79,13 +79,15 @@ export const make = (tag, props = {}, ...children) => {
   el.append(...children.filter((c) => c != null));
   return el;
 };
-export const icon = (name) => {
+export const icon = (name, from = "icons") => {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS(svg.namespaceURI, "use");
   svg.setAttribute("class", "icon");
-  use.setAttribute("href", `icons.svg#${name}`);
+  use.setAttribute("href", `${from}.svg#${name}`);
   svg.append(use);
   return svg;
 };
+/** A file's icon: `name` as `fileSign` in `words.js` has it. */
+export const fileIcon = (name) => { const svg = icon(name, "files"); svg.setAttribute("class", "file-icon"); return svg; };
 
 /** Where downloads of a category go: `folder_of` in `src/settings.rs`. */
 export function folderOf(settings, id) {

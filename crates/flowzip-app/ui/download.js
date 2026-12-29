@@ -2,9 +2,9 @@
 // same page extracts the user's own archives (`extract.js`), and says that the computer is about to be turned off.
 import { extractPage } from "./extract.js";
 import { modes, queueChoice, THENS } from "./queues.js";
-import { folderOf, icon, make, wear } from "./settings.js";
+import { fileIcon, folderOf, icon, make, wear } from "./settings.js";
 import { windowButtons } from "./window.js";
-import { bytes, count, from, left, plays, short, speedIn } from "./words.js";
+import { bytes, count, fileSign, from, left, plays, short, speedIn } from "./words.js";
 
 const { core, event } = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
@@ -46,10 +46,9 @@ function wrong(e) {
 }
 const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
-const KINDS = ["archive", "video", "music", "image", "document", "program"];
-const signOf = (category, kind) => ({ torrent: "magnet", video: "video", pack: "archive" })[kind] ?? (KINDS.includes(category) ? category : "other");
-function type(el, name, category, kind, sign = signOf(category, kind)) {
-  if (el.sign !== sign) el.replaceChildren(icon(el.sign = sign));
+function type(el, name, category, kind, sign = fileSign(name, category, kind)) {
+  if (el.sign !== sign) el.replaceChildren(sign === "check" ? icon(el.sign = sign) : fileIcon(el.sign = sign));
+  el.classList.toggle("bare", sign !== "check");
   el.classList.toggle("good", sign === "check");
 }
 /** What is behind a button that says there is more. */
@@ -248,7 +247,9 @@ function render() {
   $("drag").hidden = !finished || many || (item.kind === "extract" && !item.own);
   set($("drag").querySelector("b"), last(item.path));
   set($("drag").querySelector("span small"), extract && item.files ? `${count(item.files, "file")}, ${bytes(item.size ?? item.downloaded)}` : bytes(item.size ?? item.downloaded));
-  $("drag").querySelector(".what-kind use").setAttribute("href", `icons.svg#${extract ? "folder" : signOf(item.category, item.kind)}`);
+  const what = extract ? icon("folder") : fileIcon(fileSign(item.name, item.category, item.kind));
+  what.classList.add("what-kind");
+  $("drag").querySelector(".what-kind").replaceWith(what);
   $("ready-line").hidden = finished || !extract || !item.files || item.local;
   set($("ready-files"), `${count(item.files, "file")} ready to use`);
   $("more-facts").hidden = finished;

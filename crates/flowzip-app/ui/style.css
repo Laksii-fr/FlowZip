@@ -184,7 +184,7 @@ main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; }
 .item:hover, .item:focus-within, .item.menued { background: var(--chosen); }
 .item:hover .meter, .item:focus-within .meter, .item.menued .meter { background: var(--track-on); }
 .sign { display: grid; color: var(--text-3); }
-.sign .icon { width: 18px; height: 18px; }
+.file-icon { flex: none; width: 17px; height: 22px; }
 h3 { font-size: 13px; font-weight: 500; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .numbers { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .problem { color: var(--bad); }
@@ -468,6 +468,8 @@ input[type=checkbox]:disabled { opacity: .4; }
 .what-it-is { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center; gap: 13px; }
 .tile-of { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 9px; background: var(--track); color: var(--text-3); }
 .tile-of .icon { width: 20px; height: 20px; }
+.tile-of.bare { background: none; }
+.tile-of .file-icon { width: 29px; height: 38px; }
 .tile-of.good { color: var(--good); }
 .what-it-is .mark { width: 38px; height: 38px; }
 .what-it-is h1 { font-size: 16px; line-height: 1.35; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; -webkit-user-select: text; }
@@ -504,6 +506,7 @@ input[type=checkbox]:disabled { opacity: .4; }
 .drag:hover { background: var(--raised); }
 .drag .icon { color: var(--text-3); }
 .drag .icon.what-kind { width: 22px; height: 22px; }
+.drag .file-icon { width: 20px; height: 26px; }
 .drag > span { flex: 1; display: grid; min-width: 0; }
 .drag b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drag small { font-size: 13px; color: var(--text-3); }

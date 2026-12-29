@@ -1,5 +1,11 @@
 // How things are said, the same in every window.
 
+/** Which of `files.svg` a file called `name` has. */
+const ENDS = { zip: "zip", rar: "rar", "7z": "7z", tar: "tar", gz: "gz", tgz: "gz", xz: "xz", txz: "xz", bz2: "bz2", tbz2: "bz2", zst: "zst", tzst: "zst", torrent: "torrent" };
+const KNOWN = { video: "mp4 m4v mov mkv webm avi wmv mpg mpeg ts m2ts flv 3gp ogv", music: "mp3 m4a aac flac wav ogg opus wma aif aiff", image: "jpg jpeg png gif webp svg bmp tif tiff heic avif psd", document: "pdf doc docx xls xlsx ppt pptx txt md csv rtf odt ods epub", program: "exe msi dmg pkg deb rpm appimage apk iso" };
+for (const [sort, ends] of Object.entries(KNOWN)) for (const end of ends.split(" ")) ENDS[end] ??= sort;
+const SORTS = ["archive", "video", "music", "image", "document", "program"];
+export const fileSign = (name, category, kind) => kind === "torrent" ? "torrent" : kind === "video" ? "video" : kind === "pack" ? "zip" : ENDS[/\.(\w+)$/.exec(name ?? "")?.[1].toLowerCase()] ?? (SORTS.includes(category) ? category : "other");
 /** Whether FlowZip's player is for the finished download `item` (`src/player.rs`). */
 const PLAYS = /\.(mp4|m4v|mov|mkv|webm|avi|wmv|mpe?g|m?2?ts|flv|3gp|ogv|mp3|m4a|aac|flac|wav|ogg|opus|wma|aiff?)$/i;
 export const plays = (item) => /Mac|Windows/.test(navigator.userAgent) && (PLAYS.test(item.path) || (item.kind === "torrent" && ["video", "music"].includes(item.category)));
