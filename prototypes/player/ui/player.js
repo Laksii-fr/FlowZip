@@ -1,0 +1,83 @@
+const { core, event, window: win } = window.__TAURI__;
+const $ = (id) => document.getElementById(id);
+const SIGNS = {
+  play: '<path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2z" fill="currentColor" stroke="none"/>',
+  pause: '<rect x="6" y="4.5" width="4.4" height="15" rx="1.4" fill="currentColor" stroke="none"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.4" fill="currentColor" stroke="none"/>',
+  back: '<path d="M4 5v5h5"/><path d="M4.6 10A8.3 8.3 0 1 1 3.8 14"/>', fwd: '<path d="M20 5v5h-5"/><path d="M19.4 10a8.3 8.3 0 1 0 .8 4"/>',
+  sound: '<path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.8 6.6a7.8 7.8 0 0 1 0 10.8"/>', silent: '<path d="M11 5 6.5 9H3v6h3.5L11 19zM16 10l5 5M21 10l-5 5"/>',
+  tracks: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 14.5h5M15 14.5h2M7 11h2M12 11h5"/>', speed: '<path d="M4.5 17a9 9 0 1 1 15 0M12 14l4-5"/>',
+  full: '<path d="M9 4H6a2 2 0 0 0-2 2v3M15 4h3a2 2 0 0 1 2 2v3M9 20H6a2 2 0 0 1-2-2v-3M15 20h3a2 2 0 0 0 2-2v-3"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+};
+const draw = (el, name) => { if (el.sign !== name) el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${SIGNS[(el.sign = name)]}</svg>`; };
+const call = (what, value = "") => core.invoke("player", { what, value: String(value) });
+const clock = (s) => { s = Math.max(0, Math.floor(s)); const p = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600); return h ? `${h}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
+for (const [id, sign] of [["back", "back"], ["fwd", "fwd"], ["mute", "sound"], ["open-tracks", "tracks"], ["open-speed", "speed"], ["full", "full"], ["play", "pause"]]) draw($(id), sign);
+
+// ---- The glass is the system's, behind this page: each piece is told where it goes.
+const told = {};
+function glass() {
+  for (const el of document.querySelectorAll("[data-glass]")) {
+    const shown = !el.hidden && !(el.id === "bar" && document.body.classList.contains("idle"));
+    const r = el.hidden ? told[el.id]?.r : (({ x, width, height }) => ({ x, y: innerHeight - parseFloat(getComputedStyle(el).bottom) - height, width, height }))(el.getBoundingClientRect());
+    if (!r) continue;
+    const key = JSON.stringify([r, shown]);
+    if (told[el.id]?.key === key) continue;
+    told[el.id] = { key, r };
+    core.invoke("glass", { id: el.id, x: r.x, y: r.y, w: r.width, h: r.height, r: Number(el.dataset.glass), clear: true, shown });
+  }
+}
+addEventListener("resize", glass);
+
+let now = {}, holding = false, idle;
+const fill = (el) => el.style.setProperty("--at", `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
+async function look() {
+  now = await core.invoke("state");
+  const all = now.duration || 0, at = now["time-pos"] || 0;
+  draw($("play"), now.pause || now["eof-reached"] ? "play" : "pause");
+  $("play").setAttribute("aria-label", now.pause ? "Play" : "Pause");
+  if (!holding) { $("at").value = all ? (at / all) * 1000 : 0; fill($("at")); $("now").textContent = clock(at); $("left").textContent = `-${clock(all - at)}`; }
+  $("title").textContent = (now["media-title"] ?? "").replace(/\.\w{2,4}$/, "");
+  $("wrong").hidden = !now.error; $("wrong").textContent = now.error ?? "";
+  const tracks = JSON.parse(now["track-list"] ?? "[]"), key = JSON.stringify(tracks.map((t) => [t.id, t.type, t.selected]));
+  if (key !== look.key) { look.key = key; choices(tracks); }
+}
+function choices(tracks) {
+  const name = (t) => t.title || (t.lang ? new Intl.DisplayNames("en", { type: "language" }).of(t.lang) : `Track ${t.id}`);
+  const row = (text, on, run, more = "") => { const b = document.createElement("button"); b.setAttribute("aria-checked", !!on); b.append(text); if (more) b.append(Object.assign(document.createElement("small"), { textContent: more })); b.onclick = run; return b; };
+  const subs = tracks.filter((t) => t.type === "sub"), sounds = tracks.filter((t) => t.type === "audio");
+  $("subs").replaceChildren(row("Off", !subs.some((t) => t.selected), () => call("sid", "no")), ...subs.map((t) => row(name(t), t.selected, () => call("sid", t.id))));
+  $("sounds").replaceChildren(...sounds.map((t) => row(name(t), t.selected, () => call("aid", t.id), t["demux-channel-count"] > 2 ? "5.1" : "Stereo")));
+  $("speeds").replaceChildren(...[0.5, 0.75, 1, 1.25, 1.5, 2].map((s) => row(`${s}x`, s === (now.speed ?? 1), () => { call("speed", s); now.speed = s; for (const b of $("speeds").children) b.setAttribute("aria-checked", b.textContent === `${s}x`); })));
+  setTimeout(glass);
+}
+$("at").oninput = () => { holding = true; fill($("at")); const s = ($("at").value / 1000) * now.duration; $("now").textContent = clock(s); $("left").textContent = `-${clock(now.duration - s)}`; call("seek", s); };
+$("at").onchange = () => setTimeout(() => (holding = false), 250);
+$("volume").oninput = () => { fill($("volume")); call("volume", $("volume").value); };
+let loud = 100;
+$("mute").onclick = () => { const v = $("volume"); if (+v.value) { loud = v.value; v.value = 0; } else v.value = loud; draw($("mute"), +v.value ? "sound" : "silent"); v.oninput(); };
+const toggle = () => { if (now["eof-reached"]) call("seek", 0); call("pause", now.pause || now["eof-reached"] ? "no" : "yes").then(() => setTimeout(look, 60)); };
+$("play").onclick = toggle;
+$("back").onclick = () => call("skip", -10);
+$("fwd").onclick = () => call("skip", 10);
+$("full").onclick = async () => { const w = win.getCurrentWindow(); w.setFullscreen(!(await w.isFullscreen())); };
+function pop(id) {
+  for (const [button, box] of [["open-tracks", "tracks"], ["open-speed", "speed"]]) { const on = box === id && $(box).hidden; $(box).hidden = !on; $(button).setAttribute("aria-expanded", on); }
+  glass();
+}
+$("open-tracks").onclick = () => pop("tracks");
+$("open-speed").onclick = () => pop("speed");
+function awake() {
+  document.body.classList.remove("idle"); glass(); clearTimeout(idle);
+  idle = setTimeout(() => { if (now.pause || holding || !$("tracks").hidden || !$("speed").hidden || document.querySelector("#bar:hover")) return awake(); document.body.classList.add("idle"); glass(); }, 2600);
+}
+for (const what of ["pointermove", "pointerdown", "keydown"]) addEventListener(what, awake);
+document.body.onclick = (e) => { if (e.target === document.body || e.target === document.documentElement) $("tracks").hidden && $("speed").hidden ? toggle() : pop(null); };
+document.body.ondblclick = (e) => { if (e.target === document.body) $("full").click(); };
+addEventListener("keydown", (e) => {
+  const run = { " ": toggle, ArrowLeft: () => call("skip", -10), ArrowRight: () => call("skip", 10), f: () => $("full").click(), m: () => $("mute").click(), ".": () => call("frame"), Escape: () => pop(null) }[e.key];
+  if (run && !(e.target.type === "range" && e.key.startsWith("Arrow"))) { e.preventDefault(); run(); }
+});
+event.listen("tauri://drag-drop", (e) => call("open", e.payload.paths[0]));
+fill($("volume")); choices([]); awake();
+setInterval(look, 200);
+if (location.hash === "") setTimeout(async () => core.invoke("log", { text: JSON.stringify({ body: document.body.className, bar: getComputedStyle($("bar")).opacity, title: $("title").textContent, size: [innerWidth, innerHeight], state: await core.invoke("state") }) }), 2000);

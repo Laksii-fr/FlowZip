@@ -1,0 +1,12 @@
+{
+  "productName": "FlowZip player",
+  "identifier": "io.github.laksii-fr.flowzip.player-prototype",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "macOSPrivateApi": true,
+    "windows": [{ "title": "FlowZip player", "width": 1120, "height": 630, "minWidth": 720, "minHeight": 405, "transparent": true, "titleBarStyle": "Overlay", "hiddenTitle": true, "theme": "Dark", "trafficLightPosition": { "x": 16, "y": 24 } }],
+    "security": { "csp": null }
+  },
+  "bundle": { "icon": ["icons/32x32.png", "icons/icon.png", "icons/icon.icns"] }
+}

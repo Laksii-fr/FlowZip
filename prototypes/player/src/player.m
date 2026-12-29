@@ -1,0 +1,274 @@
+// The picture and the glass, below the page. See README.md.
+#import <AVFoundation/AVFoundation.h>
+#import <AppKit/AppKit.h>
+#import <OpenGL/gl3.h>
+#import <WebKit/WebKit.h>
+#import <dlfcn.h>
+
+// ---- What is used of libmpv's client and render interfaces (2.x), found at run time.
+
+typedef struct mpv_handle mpv_handle;
+typedef struct mpv_render_context mpv_render_context;
+typedef struct { int type; void *data; } mpv_render_param;
+typedef struct { void *(*get_proc_address)(void *, const char *); void *ctx; } mpv_opengl_init_params;
+typedef struct { int fbo, w, h, internal_format; } mpv_opengl_fbo;
+enum { API_TYPE = 1, GL_INIT = 2, GL_FBO = 3, FLIP_Y = 4 };
+enum { FORMAT_FLAG = 3, FORMAT_DOUBLE = 5 };
+
+static struct {
+    mpv_handle *(*create)(void);
+    int (*set_option_string)(mpv_handle *, const char *, const char *);
+    int (*initialize)(mpv_handle *);
+    int (*command_async)(mpv_handle *, uint64_t, const char **);
+    int (*set_property_string)(mpv_handle *, const char *, const char *);
+    int (*get_property)(mpv_handle *, const char *, int, void *);
+    char *(*get_property_string)(mpv_handle *, const char *);
+    void (*free)(void *);
+    int (*render_create)(mpv_render_context **, mpv_handle *, mpv_render_param *);
+    int (*render)(mpv_render_context *, mpv_render_param *);
+    void (*render_callback)(mpv_render_context *, void (*)(void *), void *);
+    void (*swapped)(mpv_render_context *);
+} mpv;
+static mpv_handle *engine;
+
+static BOOL find_mpv(void) {
+    const char *said = getenv("FLOWZIP_MPV");
+    void *lib = said ? dlopen(said, RTLD_NOW) : NULL;
+    if (!lib && !(said && !*said)) lib = dlopen("/opt/homebrew/lib/libmpv.2.dylib", RTLD_NOW);
+    if (!lib) return NO;
+#define GET(field, name) if (!(*(void **)&mpv.field = dlsym(lib, "mpv_" name))) return NO
+    GET(create, "create"); GET(set_option_string, "set_option_string"); GET(initialize, "initialize");
+    GET(command_async, "command_async"); GET(set_property_string, "set_property_string");
+    GET(get_property, "get_property"); GET(get_property_string, "get_property_string"); GET(free, "free");
+    GET(render_create, "render_context_create"); GET(render, "render_context_render");
+    GET(render_callback, "render_context_set_update_callback"); GET(swapped, "render_context_report_swap");
+#undef GET
+    return YES;
+}
+
+static void *gl_function(void *unused, const char *name) {
+    return dlsym(RTLD_DEFAULT, name);
+}
+
+@interface MpvLayer : CAOpenGLLayer
+@property mpv_render_context *render;
+@end
+
+static void new_frame(void *layer) {
+    MpvLayer *l = (__bridge MpvLayer *)layer;
+    dispatch_async(dispatch_get_main_queue(), ^{ [l setNeedsDisplay]; });
+}
+
+@implementation MpvLayer
+- (CGLPixelFormatObj)copyCGLPixelFormatForDisplayMask:(uint32_t)mask {
+    CGLPixelFormatAttribute want[] = {kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_3_2_Core, kCGLPFAAccelerated, kCGLPFADoubleBuffer, kCGLPFAAllowOfflineRenderers, 0};
+    CGLPixelFormatObj format = NULL;
+    GLint n = 0;
+    CGLChoosePixelFormat(want, &format, &n);
+    return format;
+}
+- (CGLContextObj)copyCGLContextForPixelFormat:(CGLPixelFormatObj)format {
+    CGLContextObj context = [super copyCGLContextForPixelFormat:format];
+    CGLSetCurrentContext(context);
+    mpv_opengl_init_params gl = {gl_function, NULL};
+    mpv_render_param with[] = {{API_TYPE, "opengl"}, {GL_INIT, &gl}, {0, NULL}};
+    mpv_render_context *render = NULL;
+    int said = mpv.render_create(&render, engine, with);
+    if (said < 0) NSLog(@"mpv can't draw: %d", said);
+    self.render = render;
+    if (render) mpv.render_callback(render, new_frame, (__bridge void *)self);
+    return context;
+}
+- (void)drawInCGLContext:(CGLContextObj)context pixelFormat:(CGLPixelFormatObj)format forLayerTime:(CFTimeInterval)t displayTime:(const CVTimeStamp *)at {
+    GLint fbo = 0, view[4] = {0};
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo);
+    glGetIntegerv(GL_VIEWPORT, view);
+    if (self.render) {
+        mpv_opengl_fbo into = {fbo, view[2], view[3], 0};
+        int flip = 1;
+        mpv_render_param with[] = {{GL_FBO, &into}, {FLIP_Y, &flip}, {0, NULL}};
+        mpv.render(self.render, with);
+    } else {
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+    [super drawInCGLContext:context pixelFormat:format forLayerTime:t displayTime:at];
+    if (self.render) mpv.swapped(self.render);
+}
+@end
+
+// ---- The window's layers
+
+static NSView *video, *panes;
+static WKWebView *page;
+static MpvLayer *drawn;
+static AVPlayer *apple;
+static AVPlayerLayer *apple_layer;
+static NSMutableDictionary<NSString *, NSView *> *glasses;
+
+@interface Flipped : NSView
+@end
+@implementation Flipped
+- (BOOL)isFlipped { return YES; }
+- (NSView *)hitTest:(NSPoint)p { return nil; }
+@end
+
+static WKWebView *web_in(NSView *view) {
+    if ([view isKindOfClass:WKWebView.class]) return (WKWebView *)view;
+    for (NSView *v in view.subviews) {
+        WKWebView *found = web_in(v);
+        if (found) return found;
+    }
+    return nil;
+}
+
+void fz_attach(void *w) {
+    NSWindow *window = (__bridge NSWindow *)w;
+    page = web_in(window.contentView);
+    window.backgroundColor = NSColor.blackColor;
+    window.opaque = YES;
+    NSView *in = page.superview;
+    glasses = [NSMutableDictionary new];
+    video = [[Flipped alloc] initWithFrame:in.bounds];
+    video.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    video.wantsLayer = YES;
+    video.layer.backgroundColor = NSColor.blackColor.CGColor;
+    [in addSubview:video positioned:NSWindowBelow relativeTo:page];
+    Flipped *inner = [[Flipped alloc] initWithFrame:in.bounds];
+    if (@available(macOS 26.0, *)) {
+        // Pieces of glass that come near each other flow together.
+        NSGlassEffectContainerView *all = [[NSGlassEffectContainerView alloc] initWithFrame:in.bounds];
+        all.spacing = 18;
+        all.contentView = inner;
+        [in addSubview:all positioned:NSWindowBelow relativeTo:page];
+        all.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    } else {
+        inner.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [in addSubview:inner positioned:NSWindowBelow relativeTo:page];
+    }
+    panes = inner;
+
+    // Glass raises itself over what is beside it: the page stays above all the same.
+    page.wantsLayer = YES;
+    page.layer.zPosition = 1000;
+    if (getenv("FLOWZIP_SHOW")) for (NSView *v in in.subviews) NSLog(@"%@ %@ z%.0f hidden%d alpha%.1f", v.className, NSStringFromRect(v.frame), v.layer.zPosition, v.hidden, v.alphaValue);
+
+    if (find_mpv()) {
+        setlocale(LC_NUMERIC, "C");
+        engine = mpv.create();
+        const char *options[][2] = {{"vo", "libmpv"}, {"hwdec", "auto-safe"}, {"keep-open", "yes"}, {"osc", "no"}, {"input-default-bindings", "no"}, {"ytdl", "no"}, {"config", "no"}, {"volume-max", "200"}, {"sub-pos", "82"}, {"sub-font", "Helvetica Neue"}};
+        for (size_t i = 0; i < sizeof options / sizeof *options; i++) mpv.set_option_string(engine, options[i][0], options[i][1]);
+        if (mpv.initialize(engine) < 0) engine = NULL;
+    }
+    if (engine) {
+        drawn = [MpvLayer layer];
+        drawn.asynchronous = NO;
+        drawn.frame = video.bounds;
+        drawn.contentsScale = window.backingScaleFactor;
+        drawn.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+        drawn.needsDisplayOnBoundsChange = YES;
+        [video.layer addSublayer:drawn];
+        [drawn setNeedsDisplay];
+    } else {
+        apple = [AVPlayer new];
+        apple_layer = [AVPlayerLayer playerLayerWithPlayer:apple];
+        apple_layer.frame = video.bounds;
+        apple_layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+        [video.layer addSublayer:apple_layer];
+    }
+}
+
+void fz_glass(const char *id, double x, double y, double w, double h, double r, bool clear, bool shown) {
+    NSString *name = @(id);
+    NSView *one = glasses[name];
+    BOOL new = !one;
+    if (new) {
+        if (@available(macOS 26.0, *)) one = [NSGlassEffectView new];
+        else {
+            NSVisualEffectView *old = [NSVisualEffectView new];
+            old.material = NSVisualEffectMaterialHUDWindow;
+            old.blendingMode = NSVisualEffectBlendingModeWithinWindow;
+            old.state = NSVisualEffectStateActive;
+            old.wantsLayer = YES;
+            one = old;
+        }
+        one.alphaValue = 0;
+        glasses[name] = one;
+        [panes addSubview:one];
+    }
+    if (@available(macOS 26.0, *)) {
+        NSGlassEffectView *glass = (NSGlassEffectView *)one;
+        glass.cornerRadius = r;
+        // Clear glass is only readable over a bright picture when it is dimmed a little.
+        glass.tintColor = clear ? [NSColor colorWithWhite:0 alpha:.32] : nil;
+        glass.style = clear ? NSGlassEffectViewStyleClear : NSGlassEffectViewStyleRegular;
+    } else one.layer.cornerRadius = r;
+    NSRect to = NSMakeRect(x, y, w, h);
+    if (new || one.alphaValue == 0) one.frame = to;
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) {
+        c.duration = shown ? .18 : .32;
+        c.allowsImplicitAnimation = YES;
+        if (shown) one.animator.frame = to;
+        one.animator.alphaValue = shown ? 1 : 0;
+    }];
+}
+
+// ---- What the page asks for
+
+static void ask(const char *a, const char *b, const char *c) {
+    const char *all[] = {a, b, c, NULL};
+    mpv.command_async(engine, 0, all);
+}
+
+void fz_do(const char *what_, const char *value) {
+    NSString *what = @(what_), *v = @(value);
+    if (engine) {
+        if ([what isEqual:@"open"]) ask("loadfile", value, NULL);
+        else if ([what isEqual:@"seek"]) ask("seek", value, "absolute");
+        else if ([what isEqual:@"skip"]) ask("seek", value, "relative+exact");
+        else if ([what isEqual:@"frame"]) ask("frame-step", NULL, NULL);
+        else mpv.set_property_string(engine, what_, value); // pause, volume, mute, speed, sid, aid, sub-delay...
+        return;
+    }
+    CMTime (^at)(double) = ^(double s) { return CMTimeMakeWithSeconds(s, 600); };
+    if ([what isEqual:@"open"]) {
+        [apple replaceCurrentItemWithPlayerItem:[AVPlayerItem playerItemWithURL:[NSURL fileURLWithPath:v]]];
+        [apple play];
+    } else if ([what isEqual:@"seek"]) [apple seekToTime:at(v.doubleValue)];
+    else if ([what isEqual:@"skip"]) [apple seekToTime:at(CMTimeGetSeconds(apple.currentTime) + v.doubleValue) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];
+    else if ([what isEqual:@"pause"]) apple.rate = [v isEqual:@"yes"] ? 0 : 1;
+    else if ([what isEqual:@"speed"]) apple.rate = v.floatValue;
+    else if ([what isEqual:@"volume"]) apple.volume = MIN(1, v.floatValue / 100);
+}
+
+char *fz_state(void) {
+    NSMutableDictionary *now = [NSMutableDictionary new];
+    if (engine) {
+        double d;
+        int flag;
+        now[@"engine"] = @"mpv";
+        for (NSString *name in @[@"time-pos", @"duration", @"volume", @"speed", @"sub-delay", @"audio-delay", @"container-fps", @"estimated-vf-fps", @"frame-drop-count"])
+            if (mpv.get_property(engine, name.UTF8String, FORMAT_DOUBLE, &d) >= 0 && isfinite(d)) now[name] = @(d);
+        for (NSString *name in @[@"pause", @"eof-reached", @"seeking"])
+            if (mpv.get_property(engine, name.UTF8String, FORMAT_FLAG, &flag) >= 0) now[name] = @(flag == 1);
+        for (NSString *name in @[@"media-title", @"track-list", @"hwdec-current", @"video-codec", @"audio-codec-name", @"file-format", @"width", @"height"]) {
+            char *said = mpv.get_property_string(engine, name.UTF8String);
+            if (said) now[name] = @(said);
+            mpv.free(said);
+        }
+    } else {
+        double t = CMTimeGetSeconds(apple.currentTime), all = CMTimeGetSeconds(apple.currentItem.duration);
+        now[@"engine"] = @"AVFoundation";
+        now[@"time-pos"] = isfinite(t) ? @(t) : @0;
+        now[@"duration"] = isfinite(all) ? @(all) : @0;
+        now[@"pause"] = @(apple.rate == 0);
+        now[@"volume"] = @(apple.volume * 100);
+        if (apple.currentItem.error) now[@"error"] = apple.currentItem.error.localizedDescription;
+        now[@"media-title"] = [[(AVURLAsset *)apple.currentItem.asset URL] lastPathComponent] ?: @"";
+    }
+    NSMutableArray *g = [NSMutableArray new];
+    for (NSString *k in glasses) [g addObject:[NSString stringWithFormat:@"%@ %@ %@ %.1f", k, glasses[k].className, NSStringFromRect(glasses[k].frame), glasses[k].alphaValue]];
+    now[@"glass"] = g;
+    NSData *said = [NSJSONSerialization dataWithJSONObject:now options:0 error:nil];
+    return strndup(said.bytes, said.length);
+}
