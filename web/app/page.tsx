@@ -36,7 +36,7 @@ const QUESTIONS = [
   ["Does it work with my browser?", "FlowZip has an extension for Chrome, Edge, Brave, Opera, Vivaldi, Firefox and Safari. In Safari you right-click a link instead. It isn’t in the browsers’ stores yet: FlowZip’s settings have an Add to Chrome button that shows you the three steps. It also works on sites you are signed in to, and FlowZip waits by its icon so the download comes up at once."],
   ["Is there a command line version?", "Yes, for downloading and extracting ZIPs. It is under All downloads."],
   ["Which videos can it download?", "Those on YouTube and many other sites, when they are yours or you are allowed to save them: the sites’ own terms may say more. Protected ones, such as Netflix’s, can’t be downloaded."],
-  ["Can I play videos and music in FlowZip?", "Yes, on Windows, Mac and Linux: press Play on a finished download. It plays MP4, MKV, WebM, AVI, MOV, MP3, FLAC and WAV, with subtitles you can move, enlarge and add yourself."],
+  ["Can I play videos and music in FlowZip?", "Yes, on Windows and Mac: press Play on a finished download. It plays MP4, MKV, WebM, AVI, MOV, MP3, FLAC and WAV, with subtitles you can move, enlarge and add yourself. On Linux, files open in the player you already use."],
   ["What does it cost?", "Nothing. FlowZip is free and open source, under the GNU GPL 3. There are no ads and no account."],
 ];
 
@@ -126,7 +126,7 @@ export default async function Page() {
 
         <section className="dark cinema" id="player">
           <div className="wrap">
-            <div className="head"><h2>Finished? Press Play</h2><p>Videos and music open in FlowZip’s own player, on Windows, Mac and Linux.</p></div>
+            <div className="head"><h2>Finished? Press Play</h2><p>Videos and music open in FlowZip’s own player, on Windows and Mac. On Linux, they open in the one you already use.</p></div>
             <Player />
             <dl className="plays">
               <div><dt>Your own subtitles</dt><dd>Drop in an SRT, ASS or VTT file, or choose one of the film’s.</dd></div>
