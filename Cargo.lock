@@ -1950,6 +1950,7 @@ dependencies = [
  "cc",
  "drag",
  "flowzip",
+ "gtk",
  "keepawake",
  "libloading 0.9.1",
  "mdm-engine",

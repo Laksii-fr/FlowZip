@@ -13,7 +13,7 @@ const SIGNS = {
 const TEN = '<text x="14" y="18.1" text-anchor="middle" font-size="8.6" font-weight="700" fill="currentColor" stroke="none">10</text>';
 const draw = (el, name) => { const ten = name === "back" || name === "fwd"; if (el.sign !== name) el.innerHTML = `<svg viewBox="0 0 ${ten ? "28 28" : "24 24"}" aria-hidden="true">${SIGNS[(el.sign = name)]}${ten ? TEN : ""}</svg>`; };
 // The panels are frosted by a Mac only; elsewhere the page has them darker.
-const mac = navigator.userAgent.includes("Mac"), FONT = mac ? "Helvetica Neue" : "Segoe UI";
+const mac = navigator.userAgent.includes("Mac"), FONT = mac ? "Helvetica Neue" : navigator.userAgent.includes("Windows") ? "Segoe UI" : "sans-serif";
 document.documentElement.classList.toggle("plain", !mac);
 const call = (what, value = "") => core.invoke("player_do", { what, value: String(value) });
 const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); const p = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600); return h ? `${h}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };

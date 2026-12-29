@@ -41,8 +41,13 @@ url.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 xattr = "1"
 
-[target.'cfg(windows)'.dependencies]
+[target.'cfg(not(target_os = "macos"))'.dependencies]
 libloading = "0.9"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+
+[target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"
 windows-sys = { workspace = true, features = ["Win32_UI_Shell"] }
 
