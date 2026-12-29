@@ -146,9 +146,16 @@ pub struct Settings {
     pub bits: bool,
     /// `system`, `light` or `dark`.
     pub theme: String,
+    /// The colour that stands out: one of [`ACCENTS`].
+    pub accent: String,
     /// Look for new versions of FlowZip now and then.
     pub updates: bool,
 }
+
+/// Their colours are in `ui/style.css`.
+const ACCENTS: [&str; 8] = [
+    "blue", "purple", "pink", "red", "orange", "green", "teal", "graphite",
+];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -189,6 +196,7 @@ impl Default for Settings {
             quit_when_done: false,
             bits: false,
             theme: "system".into(),
+            accent: "blue".into(),
             updates: true,
         }
     }
@@ -240,6 +248,9 @@ impl Settings {
         }
         if !["system", "light", "dark"].contains(&self.theme.as_str()) {
             self.theme = "system".into();
+        }
+        if !ACCENTS.contains(&self.accent.as_str()) {
+            self.accent = "blue".into();
         }
         self.connections = self.connections.clamp(1, 32);
         self.at_once = self.at_once.clamp(1, 20);
@@ -446,11 +457,11 @@ mod tests {
         }
         let mut s = settings();
         (s.connections, s.at_once) = (900, 0);
-        s.theme = "pink".into();
+        (s.theme, s.accent) = ("pink".into(), "dark".into());
         s.categories.pop();
         let s = s.checked().unwrap();
         assert_eq!((s.connections, s.at_once), (32, 1));
-        assert_eq!(s.theme, "system");
+        assert_eq!((s.theme.as_str(), s.accent.as_str()), ("system", "blue"));
         assert_eq!(s.categories.last().unwrap().id, OTHER);
     }
 

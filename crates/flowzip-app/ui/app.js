@@ -2,7 +2,7 @@
 // done here is asked of it (`call`), which answers with a new view.
 import { appsPage } from "./apps.js";
 import { openMenu } from "./menu.js";
-import { folderOf, icon, make, settingsPage } from "./settings.js";
+import { folderOf, icon, make, settingsPage, wear } from "./settings.js";
 import { inQueue, queueChoice, queueNote, queuesPage, THENS } from "./queues.js";
 import { updates } from "./updates.js";
 import { openDialog, windowButtons } from "./window.js";
@@ -276,6 +276,7 @@ const SORTS = {
 function render() {
   const { items, settings } = view;
   if (!settings.categories) return;
+  wear(settings);
   const search = shown.search.toLowerCase();
   const status = STATUSES.find((s) => s[0] === shown.status) ?? STATUSES[0];
   const queue = view.queues.find((q) => q.id === shown.queue);
@@ -796,7 +797,7 @@ async function extend(browser, then) {
 // ---- Settings
 
 const news = updates({ $, call, event, items: () => view.items, settings: () => view.settings });
-const page = settingsPage({ root: $("settings-page"), nav: $("sections"), get: () => view.settings, call, short, extend, news });
+const page = settingsPage({ root: $("settings-page"), nav: $("sections"), search: $("settings-search"), get: () => view.settings, call, short, extend, news });
 const drawQueues = queuesPage({ $, call, get: () => view, shown: () => (place === "home" ? shown.queue : null), choose: (queue) => { change({ queue, status: "all", category: "all" }); show("home"); } });
 const hub = appsPage({ $, call, bytes, count });
 function show(which) {
@@ -821,7 +822,9 @@ const busy = (e) => document.querySelector("dialog[open]") || e.target.closest?.
 addEventListener("keydown", (e) => {
   const open = document.querySelector("dialog[open]");
   if (e.key === "Escape" && open) return open.close();
-  if (e.key === "/" && !busy(e)) { e.preventDefault(); if ($("apps").hidden) showSettings(false); $($("apps").hidden ? "search" : "apps-search").select(); }
+  // Once to search for nothing, and then to leave it.
+  if (e.key === "Escape" && e.target.type === "search" && e.target.value) { e.preventDefault(); e.target.value = ""; return e.target.dispatchEvent(new Event("input")); }
+  if (e.key === "/" && !busy(e)) { e.preventDefault(); $({ home: "search", settings: "settings-search", apps: "apps-search" }[place]).select(); }
   if ((e.metaKey || e.ctrlKey) && e.key === ",") { e.preventDefault(); showSettings(true); }
   if ((e.metaKey || e.ctrlKey) && e.key === "b") { e.preventDefault(); $("fold").click(); }
   if (e.key === "Escape" && $("home").hidden && !busy(e)) showSettings(false);

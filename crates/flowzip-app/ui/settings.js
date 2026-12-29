@@ -1,6 +1,16 @@
 // The settings: every change is kept as it is made. What each one does is said in
 // `src/settings.rs`, under the same name.
 
+const ACCENTS = [["blue", "Blue"], ["purple", "Purple"], ["pink", "Pink"], ["red", "Red"], ["orange", "Orange"], ["green", "Green"], ["teal", "Teal"], ["graphite", "Graphite"]];
+/** Show the page in the accent colour of `settings`, and the next one from its start. */
+export function wear({ accent }) {
+  if (!accent || document.documentElement.dataset.accent === accent) return;
+  document.documentElement.dataset.accent = accent;
+  try { localStorage.accent = accent; } catch { /* it comes a moment later */ }
+}
+try { wear({ accent: localStorage.accent }); } catch { /* as above */ }
+
+// `also`: other words it is searched by.
 const SECTIONS = [
   ["Saving", [
     { key: "folder", is: "folder", name: "Main folder", hint: "Where downloads go unless their category has a folder of its own." },
@@ -49,7 +59,8 @@ const SECTIONS = [
     { is: "fact", name: "Others can see you", hint: "Everyone sharing a torrent can see your IP address. A SOCKS5 proxy under Network hides it; with any other kind of proxy, torrents won't start." },
   ]],
   ["App", [
-    { key: "theme", is: "select", options: [["system", "Same as the computer"], ["light", "Light"], ["dark", "Dark"]], name: "Appearance" },
+    { key: "theme", is: "select", options: [["system", "Same as the computer"], ["light", "Light"], ["dark", "Dark"]], name: "Appearance", also: "theme mode night" },
+    { key: "accent", is: "accent", name: "Accent colour", hint: "For buttons, links and progress.", also: "color theme" },
     { key: "notify", name: "Notify me when a download ends" },
     { key: "keep_awake", name: "Keep the computer awake while downloading" },
     { key: "keep_running", name: "Keep running when I close the window", hint: "Downloads go on. Open FlowZip again from its icon in the menu bar or the notification area." },
@@ -83,8 +94,8 @@ export function folderOf(settings, id) {
   return c.folder ?? settings.folder + (settings.folder.includes("\\") ? "\\" : "/") + c.name;
 }
 
-/** The page in `root`, its sections listed in `nav`. `get` gives the settings as they are. */
-export function settingsPage({ root, nav, get, call, short, extend, news }) {
+/** The page in `root`, its sections listed in `nav`, searched with `search`. `get` gives the settings as they are. */
+export function settingsPage({ root, nav, search, get, call, short, extend, news }) {
   // `proxy_wanted`: a proxy of one's own is chosen, its address still to be typed.
   let section = 0, editing = null, asking = false, proxy_wanted = false;
 
@@ -102,7 +113,7 @@ export function settingsPage({ root, nav, get, call, short, extend, news }) {
   }
 
   const said = make("p", { className: "said", role: "status" });
-  nav.previousElementSibling.append(said);
+  nav.previousElementSibling.firstElementChild.after(said);
   let quiet;
   function say(text, wrong) {
     said.textContent = text;
@@ -150,6 +161,14 @@ export function settingsPage({ root, nav, get, call, short, extend, news }) {
       return make("label", { className: "select" }, select, icon("chevron-down"));
     },
     fact: () => "",
+    accent: (r, s) => {
+      const choose = (id) => save((s) => (s.accent = id)).then(() => { draw(); root.querySelector(".accents [aria-checked=true]")?.focus(); });
+      const at = ACCENTS.findIndex(([id]) => id === s.accent);
+      return make("div", { className: "accents", role: "radiogroup", "aria-label": r.name, onkeydown: (e) => {
+        const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (by) { e.preventDefault(); choose(ACCENTS[(at + by + ACCENTS.length) % ACCENTS.length][0]); }
+      } }, ...ACCENTS.map(([id, name], n) => make("button", { type: "button", role: "radio", title: name, tabIndex: n === at ? 0 : -1, "aria-label": name, "aria-checked": n === at, "data-accent": id, onclick: () => choose(id) }, icon("check"))));
+    },
     default_apps: () => make("button", { className: "button", textContent: "Choose in Windows", onclick: () => call("default_apps") }),
     reset: () => asking
       ? make("span", { className: "pair" },
@@ -243,13 +262,28 @@ export function settingsPage({ root, nav, get, call, short, extend, news }) {
 
   // ---- The page
 
+  /** The rows that have every word that is searched for, each section's under its name. */
+  function found(s) {
+    const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return null;
+    const all = SECTIONS.flatMap(([name, rows]) => {
+      const its = rows.filter((r) => {
+        const text = [name, r.name, r.hint, r.also, ...(r.options ?? []).map((o) => o[1])].join(" ").toLowerCase();
+        return words.every((w) => text.includes(w));
+      }).map((r) => row(r, s)).filter(Boolean);
+      return its.length ? [make("h2", { textContent: name }), ...its] : [];
+    });
+    return all.length ? all : [make("p", { className: "nothing", textContent: "No settings match." })];
+  }
+
   function draw() {
     const s = proxy_wanted ? { ...get(), proxy: "manual" } : get(), top = root.scrollTop;
-    const [name, rows] = SECTIONS[section];
-    nav.replaceChildren(...SECTIONS.map(([name], n) => make("li", {}, make("button", { type: "button", textContent: name, "aria-pressed": n === section, onclick: () => { section = n; editing = null; asking = false; say(""); draw(); root.scrollTop = 0; } }))));
-    root.replaceChildren(make("div", { className: "page" }, ...rows.map((r) => row(r, s)).filter(Boolean),
-      name === "App" ? make("p", { className: "credit", textContent: "FlowZip is free software under the GNU GPL 3, without any warranty." }) : ""));
+    const [name, rows] = SECTIONS[section], hits = found(s);
+    nav.replaceChildren(...SECTIONS.map(([name], n) => make("li", {}, make("button", { type: "button", textContent: name, "aria-pressed": !hits && n === section, onclick: () => { section = n; search.value = ""; editing = null; asking = false; say(""); draw(); root.scrollTop = 0; } }))));
+    root.replaceChildren(make("div", { className: "page" }, ...(hits ?? rows.map((r) => row(r, s)).filter(Boolean)),
+      !hits && name === "App" ? make("p", { className: "credit", textContent: "FlowZip is free software under the GNU GPL 3, without any warranty." }) : ""));
     root.scrollTop = top;
   }
-  return { show: (name) => { section = SECTIONS.findIndex((s) => s[0] === name); draw(); }, open: () => { editing = null; asking = proxy_wanted = false; say(""); draw(); } };
+  search.oninput = () => { draw(); root.scrollTop = 0; };
+  return { show: (name) => { search.value = ""; section = SECTIONS.findIndex((s) => s[0] === name); draw(); }, open: () => { search.value = ""; editing = null; asking = proxy_wanted = false; say(""); draw(); } };
 }

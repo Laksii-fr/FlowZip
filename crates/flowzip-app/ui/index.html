@@ -31,7 +31,9 @@
 <button class="act" id="unfold" aria-label="Show the sidebar" data-under><svg class="icon"><use href="icons.svg#panel-left"/></svg></button>
 
 <div class="body" id="settings" data-under hidden>
-  <header class="lead" data-tauri-drag-region="deep"><h1>Settings</h1></header>
+  <header class="lead" data-tauri-drag-region="deep"><h1>Settings</h1>
+    <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="settings-search" type="search" placeholder="Search settings" aria-label="Search settings" title="Press / to search" autocomplete="off" spellcheck="false"></label>
+  </header>
   <ul class="tabs" id="sections" aria-label="Settings"></ul>
   <main id="settings-page"></main>
 </div>
