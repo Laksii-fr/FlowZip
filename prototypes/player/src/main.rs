@@ -6,6 +6,7 @@ unsafe extern "C" {
     fn fz_do(what: *const c_char, value: *const c_char);
     fn fz_state() -> *mut c_char;
     fn fz_fonts() -> *mut c_char;
+    fn fz_subtitles(path: *const c_char) -> *mut c_char;
     fn fz_glass(id: *const c_char, x: f64, y: f64, w: f64, h: f64, r: f64, shown: bool);
     fn free(p: *mut c_void);
 }
@@ -17,11 +18,15 @@ fn c(s: &str) -> CString {
 /// Ask the player for something: "open" a path, "seek" to a second, "pause", "volume" and so on.
 #[tauri::command]
 fn player(window: tauri::WebviewWindow, what: String, value: String) {
-    let _ = window.run_on_main_thread(move || unsafe { fz_do(c(&what).as_ptr(), c(&value).as_ptr()) });
+    let _ =
+        window.run_on_main_thread(move || unsafe { fz_do(c(&what).as_ptr(), c(&value).as_ptr()) });
 }
 
 /// What `ask` answers on the main thread, where the window's parts live.
-fn asked(window: &tauri::WebviewWindow, ask: unsafe extern "C" fn() -> *mut c_char) -> Result<String, String> {
+fn asked(
+    window: &tauri::WebviewWindow,
+    ask: impl FnOnce() -> *mut c_char + Send + 'static,
+) -> Result<String, String> {
     let (tell, told) = std::sync::mpsc::channel();
     let ask = move || unsafe {
         let said = ask();
@@ -34,21 +39,41 @@ fn asked(window: &tauri::WebviewWindow, ask: unsafe extern "C" fn() -> *mut c_ch
 
 #[tauri::command]
 async fn fonts(window: tauri::WebviewWindow) -> Result<Vec<String>, String> {
-    Ok(asked(&window, fz_fonts)?.lines().map(str::to_owned).collect())
+    Ok(asked(&window, || unsafe { fz_fonts() })?
+        .lines()
+        .map(str::to_owned)
+        .collect())
+}
+
+/// Show the subtitles in the file at `path`; else why not.
+#[tauri::command]
+async fn add_subtitles(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
+    let wrong = asked(&window, move || unsafe { fz_subtitles(c(&path).as_ptr()) })?;
+    if wrong.is_empty() { Ok(()) } else { Err(wrong) }
 }
 
 /// How it is, as JSON.
 #[tauri::command]
 async fn state(window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
-    let said = asked(&window, fz_state)?;
+    let said = asked(&window, || unsafe { fz_state() })?;
     serde_json::from_str(&said).map_err(|e| format!("{e}: {said}"))
 }
 
 /// Where the page has a piece of glass.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-fn glass(window: tauri::WebviewWindow, id: String, x: f64, y: f64, w: f64, h: f64, r: f64, shown: bool) {
-    let _ = window.run_on_main_thread(move || unsafe { fz_glass(c(&id).as_ptr(), x, y, w, h, r, shown) });
+fn glass(
+    window: tauri::WebviewWindow,
+    id: String,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    r: f64,
+    shown: bool,
+) {
+    let _ = window
+        .run_on_main_thread(move || unsafe { fz_glass(c(&id).as_ptr(), x, y, w, h, r, shown) });
 }
 
 const SUBTITLES: [&str; 7] = ["srt", "ass", "ssa", "vtt", "sub", "sup", "txt"];
@@ -78,7 +103,15 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![player, state, fonts, glass, choose_subtitles, log])
+        .invoke_handler(tauri::generate_handler![
+            player,
+            state,
+            add_subtitles,
+            fonts,
+            glass,
+            choose_subtitles,
+            log
+        ])
         .run(tauri::generate_context!())
         .expect("the player can't start");
 }

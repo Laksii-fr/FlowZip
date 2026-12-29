@@ -6,7 +6,14 @@ fn main() {
         .flag("-Wno-deprecated-declarations")
         .flag("-mmacosx-version-min=11.0")
         .compile("player");
-    for name in ["AppKit", "AVFoundation", "CoreMedia", "OpenGL", "QuartzCore", "WebKit"] {
+    for name in [
+        "AppKit",
+        "AVFoundation",
+        "CoreMedia",
+        "OpenGL",
+        "QuartzCore",
+        "WebKit",
+    ] {
         println!("cargo:rustc-link-lib=framework={name}");
     }
     tauri_build::build();

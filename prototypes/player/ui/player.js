@@ -12,7 +12,7 @@ const SIGNS = {
 const TEN = '<text x="14" y="18.1" text-anchor="middle" font-size="8.6" font-weight="700" fill="currentColor" stroke="none">10</text>';
 const draw = (el, name) => { const ten = name === "back" || name === "fwd"; if (el.sign !== name) el.innerHTML = `<svg viewBox="0 0 ${ten ? "28 28" : "24 24"}" aria-hidden="true">${SIGNS[(el.sign = name)]}${ten ? TEN : ""}</svg>`; };
 const call = (what, value = "") => core.invoke("player", { what, value: String(value) });
-const clock = (s) => { s = Math.max(0, Math.floor(s)); const p = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600); return h ? `${h}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
+const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); const p = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600); return h ? `${h}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
 for (const [id, sign] of [["back", "back"], ["fwd", "fwd"], ["mute", "sound"], ["open-tracks", "tracks"], ["open-speed", "speed"], ["full", "full"], ["play", "pause"]]) draw($(id), sign);
 
 // ---- The frosted panel is the system's, behind this page: it is told where it goes.
@@ -44,8 +44,11 @@ async function look() {
   draw($("play"), now.pause || now["eof-reached"] ? "play" : "pause");
   $("play").setAttribute("aria-label", now.pause ? "Play" : "Pause");
   if (!holding) { $("at").value = all ? (at / all) * 1000 : 0; fill($("at")); $("now").textContent = clock(at); $("left").textContent = `-${clock(all - at)}`; }
-  $("title").textContent = (now["media-title"] ?? "").replace(/\.\w{2,4}$/, "");
-  $("wrong").hidden = !now.error; $("wrong").textContent = now.error ?? "";
+  $("title").textContent = (now.error ? "" : now["media-title"] ?? "").replace(/\.\w{2,4}$/, "");
+  const empty = !now.error && !now["media-title"] && !now.duration;
+  $("wrong").hidden = !now.error && !empty; $("wrong").textContent = now.error ?? "Drop a video or a song here";
+  // The next film's subtitles are on time until somebody says otherwise.
+  if (look.opened !== now.opened) { look.opened = now.opened; delay = now["sub-delay"] ?? 0; timing(); }
   $("add-subs").hidden = $("timing").hidden = now.engine !== "mpv";
   const tracks = JSON.parse(now["track-list"] ?? "[]"), key = JSON.stringify(tracks.map((t) => [t.id, t.type, t.selected]));
   if (key !== look.key) { look.key = key; choices(tracks); }
@@ -63,7 +66,7 @@ function choices(tracks) {
 // ---- Subtitles: files of the user's own, and when they are shown
 
 let saying;
-function say(text) { if (!$("tracks").hidden) return; $("say").textContent = text; $("say").hidden = false; clearTimeout(saying); saying = setTimeout(() => ($("say").hidden = true), 1600); }
+function say(text, wrong) { if (!$("tracks").hidden && !wrong) return; $("say").textContent = text; $("say").hidden = false; clearTimeout(saying); saying = setTimeout(() => ($("say").hidden = true), wrong ? 4500 : 1600); }
 const tenths = (n) => Math.round(n * 10) / 10;
 const when = (d) => !d ? "On time" : `${Math.abs(d).toFixed(1)} s ${d > 0 ? "later" : "earlier"}`;
 let delay = 0, scale = 1;
@@ -86,7 +89,12 @@ held($("larger"), () => size(0.1));
 $("delay").ondblclick = () => shift(0);
 $("delay").title = "Double-click to set it back";
 const SUBTITLES = /\.(srt|ass|ssa|vtt|sub|sup|txt)$/i;
-async function add(path) { await call("sub-add", path); say(`Subtitles: ${path.split("/").pop()}`); }
+async function add(path) {
+  const name = path.split("/").pop(), there = JSON.parse(now["track-list"] ?? "[]").find((t) => t["external-filename"] === path);
+  if (there) { call("sid", there.id); return say(`Subtitles: ${name}`); }
+  try { await core.invoke("add_subtitles", { path }); say(`Subtitles: ${name}`); }
+  catch (e) { say(`${name} can't be used. ${e}`, true); }
+}
 $("add-subs").onclick = async () => { const path = await core.invoke("choose_subtitles"); if (path) add(path); };
 // A font that is chosen is used for every kind of subtitles; else those with a look of their own keep it.
 function font(name) {
@@ -104,11 +112,17 @@ scale = Number(kept("scale")) || 1;
 call("sub-scale", scale);
 timing();
 
-$("at").oninput = () => { holding = true; fill($("at")); const s = ($("at").value / 1000) * now.duration; $("now").textContent = clock(s); $("left").textContent = `-${clock(now.duration - s)}`; call("seek", s); };
+/** Go to the second `to`. While the timeline is dragged there are more of them than anybody can see. */
+function seek(to) {
+  if (seek.wait) return (seek.next = to);
+  call("seek", to);
+  seek.wait = setTimeout(() => { seek.wait = 0; if (seek.next != null) { const next = seek.next; seek.next = null; seek(next); } }, 50);
+}
+$("at").oninput = () => { if (!now.duration) { $("at").value = 0; return fill($("at")); } holding = true; fill($("at")); const s = ($("at").value / 1000) * now.duration; $("now").textContent = clock(s); $("left").textContent = `-${clock(now.duration - s)}`; seek(s); };
 $("at").onchange = () => setTimeout(() => (holding = false), 250);
-$("volume").oninput = () => { fill($("volume")); call("volume", $("volume").value); };
+$("volume").oninput = () => { fill($("volume")); call("volume", $("volume").value); draw($("mute"), +$("volume").value ? "sound" : "silent"); $("mute").setAttribute("aria-label", +$("volume").value ? "Mute" : "Unmute"); };
 let loud = 100;
-$("mute").onclick = () => { const v = $("volume"); if (+v.value) { loud = v.value; v.value = 0; } else v.value = loud; draw($("mute"), +v.value ? "sound" : "silent"); v.oninput(); };
+$("mute").onclick = () => { const v = $("volume"); if (+v.value) { loud = v.value; v.value = 0; } else v.value = loud; v.oninput(); };
 const toggle = () => { if (now["eof-reached"]) call("seek", 0); call("pause", now.pause || now["eof-reached"] ? "no" : "yes").then(() => setTimeout(look, 60)); };
 $("play").onclick = toggle;
 $("back").onclick = () => call("skip", -10);
@@ -135,7 +149,7 @@ addEventListener("keydown", (e) => {
 });
 event.listen("tauri://drag-drop", (e) => {
   const subs = e.payload.paths.filter((p) => SUBTITLES.test(p)), film = e.payload.paths.find((p) => !SUBTITLES.test(p));
-  if (film) { call("open", film); shift(0); }
+  if (film) call("open", film);
   setTimeout(() => subs.forEach(add), film ? 600 : 0);
 });
 fill($("volume")); choices([]); awake();
