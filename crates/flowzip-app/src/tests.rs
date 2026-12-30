@@ -1236,7 +1236,8 @@ async fn a_torrents_film_is_played_while_it_downloads() {
     settings.limit = 0;
     m.set(settings).unwrap();
     let whole = part(&url, 0, "");
-    let done = until(&m, |i| i[0]["sharing"] == true);
+    // It is only shared for a moment, as the settings have it.
+    let done = until(&m, |i| i[0]["sharing"] == true || i[0]["status"] == "done");
     let (whole, _) = tokio::join!(whole, done);
     assert!(whole.1 == film);
     seeder.session.stop().await;
