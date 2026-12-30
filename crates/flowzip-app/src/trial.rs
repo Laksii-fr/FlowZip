@@ -8,10 +8,16 @@ const HELP: &str = "const { invoke } = window.__TAURI__.core;
 const tell = (...all) => invoke('trial', { what: 'tell', value: all.map((a) => typeof a === 'string' ? a : JSON.stringify(a)).join(' ') });
 const quit = (code = 0) => invoke('trial', { what: 'quit', value: String(code) });
 const within = (label, js) => invoke('trial', { what: label, value: `(async () => { const { invoke } = window.__TAURI__.core; const tell = (...all) => invoke('trial', { what: 'tell', value: all.map((a) => typeof a === 'string' ? a : JSON.stringify(a)).join(' ') }); try { ${js} } catch (e) { tell('FAILED in ' + '${label}: ' + e + ' ' + (e?.stack ?? '')); } })()` });
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Not by the page's own clock, and in small steps: a Mac puts a page to sleep that nobody sees and that is still.
+const wait = async (ms) => { for (const end = Date.now() + ms; Date.now() < end;) await invoke('trial_wait', { ms: Math.min(200, Math.max(1, end - Date.now())) }); };
 const until = async (what, test, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error('not in time: ' + what); await wait(100); } };
 const is = (what, yes, more) => { if (!yes) throw new Error(what + ': ' + JSON.stringify(more)); tell('ok  ' + what); };
 ";
+
+#[tauri::command]
+pub async fn trial_wait(ms: u64) {
+    tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+}
 
 #[tauri::command]
 pub fn trial(app: AppHandle, what: String, value: String) {

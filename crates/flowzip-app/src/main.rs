@@ -1246,6 +1246,8 @@ fn main() {
             play,
             #[cfg(debug_assertions)]
             trial::trial,
+            #[cfg(debug_assertions)]
+            trial::trial_wait,
             player::player_do,
             player::player_open,
             player::player_list,

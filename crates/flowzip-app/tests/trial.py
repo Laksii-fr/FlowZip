@@ -35,7 +35,13 @@ def run(name):
         script = dir / "script.js"
         script.write_text(f"const DIR = {json.dumps(str(dir))};\n" + (HERE / "trial" / f"{name}.js").read_text())
         env = {**os.environ, "FLOWZIP_DATA": str(dir / "data"), "FLOWZIP_TRY": str(script), "HOME": os.environ["HOME"]}
-        done = subprocess.run([ROOT / "target/debug/flowzip-app"], env=env, timeout=150, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        # A Mac stops pages nobody can see after some seconds: this wants its screen on and not locked.
+        awake = ["caffeinate", "-du"] if sys.platform == "darwin" else []
+        try:
+            done = subprocess.run([*awake, ROOT / "target/debug/flowzip-app"], env=env, timeout=150, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        except subprocess.TimeoutExpired as late:
+            print(f"--- {name}\n{(late.stdout or b'').decode()}FAILED: not done in time. Is the screen locked?")
+            return False
         print(f"--- {name}\n{done.stdout}", end="")
         for line in done.stdout.splitlines():
             if line.startswith("SHOT "):  # among the user's pictures

@@ -17,7 +17,7 @@ await invoke("play", { id: 1 });
 const s = await until("the first again", async () => { const s = await state(); return s["media-title"]?.startsWith("Show 1.") && s["time-pos"] > 1 && s; });
 is("it goes on where it was left", s["time-pos"] > 200 && s["time-pos"] < 215, s["time-pos"]);
 await within("player", `
-  const $ = (id) => document.getElementById(id), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const $ = (id) => document.getElementById(id), wait = (ms) => invoke("trial_wait", { ms });
   for (let n = 0; n < 40 && $("again").hidden; n++) await wait(50);
   tell($("again").textContent.startsWith("Going on at 3:") && !$("again").hidden ? "ok  and says so" : "FAILED to say so: " + $("again").textContent);
   $("preset").value = "More bass"; $("preset").onchange();
