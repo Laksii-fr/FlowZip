@@ -135,6 +135,7 @@ impl Swarm {
             },
             None => config,
         };
+        self.without_mine()?;
         let new = Arc::new(Torrents::start(config).await?);
         // Those it remembers wait for the list to ask for them.
         for hash in new.hashes() {
@@ -155,6 +156,61 @@ impl Swarm {
         let to = self.dir.join("blocklist.p2p");
         std::fs::write(&to, read.text)?;
         Ok(to)
+    }
+
+    /// How the user's own files of the torrent `hash` were when it was made of them.
+    fn mine(&self, hash: &str) -> PathBuf {
+        self.dir.join(format!("{hash}.mine"))
+    }
+
+    /// Remember that the torrent `meta` is of the user's own files in `folder`.
+    pub fn keep_mine(&self, meta: &Meta, folder: &Path) -> anyhow::Result<()> {
+        let now = as_they_are(folder, &meta.files)?;
+        std::fs::write(self.mine(&meta.info_hash), serde_json::to_vec(&now)?)?;
+        Ok(())
+    }
+
+    /// Refuse to go near the user's own files once they aren't as they were: the session would make
+    /// them so again. Whether the torrent `hash` is of such files.
+    fn untouched(&self, hash: &str) -> anyhow::Result<bool> {
+        let Ok(bytes) = std::fs::read(self.mine(hash)) else {
+            return Ok(false);
+        };
+        let before: Vec<(PathBuf, u64, u64)> = serde_json::from_slice(&bytes)?;
+        for (path, size, time) in before {
+            if as_it_is(&path).ok() != Some((size, time)) {
+                bail!(
+                    "{} was changed since the torrent was made of it. Make a new one",
+                    path.display()
+                );
+            }
+        }
+        Ok(true)
+    }
+
+    /// The torrents of the user's own files aren't among those the session begins with, as it would
+    /// make changed files again what they were before anybody could look at them.
+    fn without_mine(&self) -> anyhow::Result<()> {
+        let db = self.dir.join("session").join("session/session.json");
+        let Ok(bytes) = std::fs::read(&db) else {
+            return Ok(());
+        };
+        let Ok(mut all) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+            return Ok(());
+        };
+        let Some(torrents) = all["torrents"].as_object_mut() else {
+            return Ok(());
+        };
+        let count = torrents.len();
+        torrents.retain(|_, t| {
+            !t["info_hash"]
+                .as_str()
+                .is_some_and(|h| self.mine(h).exists())
+        });
+        if torrents.len() < count {
+            std::fs::write(&db, serde_json::to_vec(&all)?)?;
+        }
+        Ok(())
     }
 
     /// The session, if it runs.
@@ -265,6 +321,7 @@ impl Swarm {
                 ),
             }
         }
+        self.untouched(hash)?;
         let mut bytes = std::fs::read(self.file(hash))?;
         let session = self.running().await.ok().filter(|s| s.has(hash));
         let mut new = 0;
@@ -290,6 +347,7 @@ impl Swarm {
 
     /// Read all that is there of the torrent `hash` again, and see whether it is right.
     pub async fn check(&self, hash: &str) -> anyhow::Result<()> {
+        self.untouched(hash)?;
         let session = self.running().await?;
         Ok(session
             .readd(hash, &std::fs::read(self.file(hash))?, true)
@@ -298,6 +356,7 @@ impl Swarm {
 
     /// Begin the torrent `hash` anew, with the pieces it has.
     pub async fn again(&self, hash: &str) -> anyhow::Result<()> {
+        self.untouched(hash)?;
         let session = self.running().await?;
         Ok(session
             .readd(hash, &std::fs::read(self.file(hash))?, false)
@@ -406,6 +465,7 @@ impl Swarm {
             let _ = session.remove(hash, files).await;
         }
         let _ = std::fs::remove_file(self.file(hash));
+        let _ = std::fs::remove_file(self.mine(hash));
     }
 
     pub async fn stop(&self) {
@@ -413,6 +473,25 @@ impl Swarm {
             session.stop().await;
         }
     }
+}
+
+/// A file's size, and when it was changed in nanoseconds since 1970.
+fn as_it_is(path: &Path) -> std::io::Result<(u64, u64)> {
+    let meta = std::fs::metadata(path)?;
+    let time = meta.modified()?.duration_since(std::time::UNIX_EPOCH);
+    Ok((meta.len(), time.map_or(0, |t| t.as_nanos() as u64)))
+}
+
+fn as_they_are(
+    folder: &Path,
+    files: &[mdm_torrent::FileEntry],
+) -> std::io::Result<Vec<(PathBuf, u64, u64)>> {
+    let all = files.iter().filter(|f| !f.padding).map(|f| {
+        let path = folder.join(&f.path);
+        let (size, time) = as_it_is(&path)?;
+        Ok((path, size, time))
+    });
+    all.collect()
 }
 
 fn rate(kb: u64) -> Option<u64> {
@@ -555,6 +634,7 @@ async fn run(
     stop: &AtomicBool,
 ) -> anyhow::Result<End> {
     let session = swarm.session(settings).await?;
+    let mine = swarm.untouched(hash)?;
     if session.has(hash) {
         session.resume(hash).await?;
         // No tracker says again who has it, in a test.
@@ -601,6 +681,11 @@ async fn run(
             }
         }
         if stop.load(Relaxed) {
+            if mine {
+                // It begins anew once its files were looked at.
+                session.remove(hash, false).await?;
+                return Ok(End::Stopped);
+            }
             session.pause(hash).await?;
             return Ok(End::Stopped);
         }

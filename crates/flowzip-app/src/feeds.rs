@@ -1,7 +1,7 @@
 //! Feeds (RSS, Atom): what is new in them is downloaded by itself, or only what has certain words.
 //! They are looked at now and then for as long as FlowZip runs, and kept in a file of their own.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -18,6 +18,8 @@ const EVERY: u64 = 30 * 60;
 /// A feed may be at most this long, and this many of what was in it are remembered.
 const MOST: usize = 8 << 20;
 const SEEN: usize = 5000;
+/// What can't be downloaded is tried so often, each time the feed is looked at.
+const TRIES: u32 = 6;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -39,6 +41,8 @@ pub struct Feed {
     pub last: Option<String>,
     /// What was in it already.
     seen: Vec<String>,
+    /// How often what couldn't be downloaded was tried.
+    tried: HashMap<String, u32>,
 }
 
 /// One entry of a feed.
@@ -120,6 +124,7 @@ impl Feeds {
         for f in &mut all {
             // What it has seen is of no use to a window.
             f.seen.clear();
+            f.tried.clear();
         }
         all
     }
@@ -190,16 +195,21 @@ impl Feeds {
         for feed in feeds {
             let read = Self::fetch(&feed.url, &manager.net()).await;
             let mut got = Vec::new();
-            let mut keys = Vec::new();
+            let (mut keys, mut failed) = (Vec::new(), Vec::new());
             if let Ok((_, entries)) = &read {
                 let seen: HashSet<_> = feed.seen.iter().collect();
                 for e in entries.iter().rev().filter(|e| !seen.contains(&e.key)) {
-                    keys.push(e.key.clone());
-                    // One that can't be had now isn't asked for for ever.
-                    if feed.wants(&e.title)
-                        && manager.add_from_feed(&e.link, feed.queue).await.is_ok()
-                    {
-                        got.push(e.title.clone());
+                    if !feed.wants(&e.title) {
+                        keys.push(e.key.clone());
+                        continue;
+                    }
+                    match manager.add_from_feed(&e.link, feed.queue).await {
+                        Ok(_) => {
+                            got.push(e.title.clone());
+                            keys.push(e.key.clone());
+                        }
+                        // The server may only be busy.
+                        Err(_) => failed.push(e.key.clone()),
                     }
                 }
             }
@@ -210,6 +220,14 @@ impl Feeds {
                 f.why = read.err().map(|e| format!("{e:#}"));
                 f.got += got.len() as u64;
                 f.last = got.pop().or(f.last.take());
+                for key in failed {
+                    let tries = f.tried.entry(key.clone()).or_default();
+                    *tries += 1;
+                    if *tries >= TRIES {
+                        keys.push(key);
+                    }
+                }
+                f.tried.retain(|key, _| !keys.contains(key));
                 f.seen.extend(keys);
                 let over = f.seen.len().saturating_sub(SEEN);
                 f.seen.drain(..over);

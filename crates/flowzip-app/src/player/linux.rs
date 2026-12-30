@@ -12,7 +12,7 @@ use libloading::Library;
 use tauri::WebviewWindow;
 
 use super::mpv::{self, Handle};
-pub use super::mpv::{has_mpv, run, state, subtitles};
+pub use super::mpv::{has_mpv, run, shot, state, subtitles};
 
 type Context = *mut c_void;
 type GetAddress = unsafe extern "C" fn(*const c_char) -> *mut c_void;

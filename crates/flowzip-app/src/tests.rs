@@ -1434,6 +1434,11 @@ async fn a_queue_goes_by_the_clock() {
     let mut o = order(&s, "/gen/20M/a.bin?rate=2M", "a.bin", Kind::File);
     o.queue = Some(id);
     m.add(o).unwrap();
+    // One the user paused in it stays paused.
+    let mut o = order(&s, "/gen/1M/b.bin", "b.bin", Kind::File);
+    o.queue = Some(id);
+    let paused = m.add(o).unwrap();
+    m.pause(paused);
     let (day, minute) = crate::settings::clock();
     let queue = |hours| Queue {
         id,
@@ -1460,6 +1465,14 @@ async fn a_queue_goes_by_the_clock() {
         .unwrap();
     until(&m, |i| i[0]["status"] == "active").await;
     assert!(runs(&m));
+    assert_eq!(items(&m)[1]["status"], "paused");
+    // Stopped by hand it stays so, though these are its hours.
+    m.queue_run(id, false).unwrap();
+    until(&m, |i| i[0]["status"] == "queued").await;
+    m.tick();
+    assert!(!runs(&m));
+    m.queue_run(id, true).unwrap();
+    until(&m, |i| i[0]["status"] == "active").await;
     m.queue_set(&queue(Some(hours(minute + 120)))).unwrap();
     until(&m, |i| i[0]["status"] == "queued").await;
     assert!(!runs(&m), "it is over");
@@ -1695,4 +1708,76 @@ async fn archives_that_come_into_a_folder_are_extracted() {
     assert!(dir.join("new/readme.txt").exists());
     assert!(!dir.join("old").exists() && now.len() == 1);
     watch.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_users_own_files_are_never_changed_for_a_torrent_of_them() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mine = tmp.path().join("Notes");
+    std::fs::create_dir(&mine).unwrap();
+    let file = mine.join("diary.txt");
+    std::fs::write(&file, bytes(1, 200_000)).unwrap();
+    let nobody = ([127, 0, 0, 1], 1).into();
+    let m = open_lab(tmp.path(), nobody);
+    m.make_torrent(&mine, "").await.unwrap();
+    let id = until(&m, |i| i[0]["sharing"] == true).await[0]["id"]
+        .as_u64()
+        .unwrap();
+    // FlowZip ends without a word, and the user writes on.
+    let mut longer = bytes(1, 200_000);
+    longer.extend_from_slice(b"another day");
+    std::fs::write(&file, &longer).unwrap();
+    assert!(m.about_torrent(id, "check", "").await.is_err());
+    m.swarm.stop().await;
+    drop(m);
+    let m = open_lab(tmp.path(), nobody);
+    let now = until(&m, |i| i[0]["status"] == "failed").await;
+    assert!(
+        now[0]["error"].as_str().unwrap().contains("changed"),
+        "{now:#?}"
+    );
+    assert!(std::fs::read(&file).unwrap() == longer);
+    m.remove(id, true).await.unwrap();
+    assert!(std::fs::read(&file).unwrap() == longer);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_zip_is_changed_by_one_at_a_time_and_stays_locked() {
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let (a, b) = (tmp.path().join("a.bin"), tmp.path().join("b.bin"));
+    std::fs::write(&a, bytes(1, 300_000)).unwrap();
+    std::fs::write(&b, bytes(2, 300_000)).unwrap();
+    let pack = PackOrder {
+        sources: vec![a],
+        name: "z".into(),
+        folder: tmp.path().into(),
+        press: Press::Fast,
+        password: Some("sesame".into()),
+        seven: false,
+        split: None,
+    };
+    m.pack(pack).unwrap();
+    until(&m, |i| i[0]["status"] == "done").await;
+    let zip = tmp.path().join("z.zip");
+    let change =
+        |m: &Manager| m.change_zip(zip.clone(), vec![], vec![b.clone()], Some("sesame".into()));
+    let id = change(&m).unwrap();
+    assert!(change(&m).is_err(), "two at once");
+    // Without its password, which isn't kept, nothing goes in unlocked.
+    m.pause(id);
+    m.tick();
+    drop(m);
+    let m = open(tmp.path());
+    m.resume(id);
+    let now = until(&m, |i| i[1]["status"] == "failed").await;
+    assert!(now[1]["error"].as_str().unwrap().contains("password"));
+    assert_eq!(
+        flowzip::unpack::list(&zip, Some("sesame"))
+            .unwrap()
+            .files
+            .unwrap()
+            .len(),
+        1
+    );
 }

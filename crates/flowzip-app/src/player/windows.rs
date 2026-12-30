@@ -22,7 +22,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::mpv;
-pub use super::mpv::{has_mpv, run, state, subtitles};
+pub use super::mpv::{has_mpv, run, shot, state, subtitles};
 
 pub const LIBRARY: &str = "libmpv-2.dll";
 

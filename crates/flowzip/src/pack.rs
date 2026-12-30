@@ -552,6 +552,8 @@ fn changed(
     let mut to = ZipWriter::new(BufWriter::with_capacity(1 << 20, File::create(part)?));
     to.set_raw_comment(old.comment().into())?;
     let mut files = 0;
+    // Those in it that others are to replace.
+    let mut had = HashSet::new();
     for n in 0..old.len() {
         if shared.stop.load(Relaxed) {
             bail!("stopped");
@@ -567,6 +569,9 @@ fn changed(
         });
         shared.done.fetch_add(e.compressed_size(), Relaxed);
         if is_out || new.contains(plain) {
+            if !is_out {
+                had.insert(plain.to_owned());
+            }
             continue;
         }
         files += u64::from(!e.is_dir());
@@ -580,6 +585,13 @@ fn changed(
         };
         let mut from = match File::open(&e.path) {
             Ok(from) => from,
+            // The one that is there was left out for it.
+            Err(why) if had.contains(&e.name) => {
+                bail!(
+                    "{} can't be read, which was to replace the one in it: {why}",
+                    e.name
+                )
+            }
             Err(why) => {
                 left_out.push(format!("{}: {why}", e.name));
                 continue;

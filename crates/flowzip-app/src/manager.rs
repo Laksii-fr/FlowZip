@@ -528,6 +528,8 @@ struct Inner {
     queues: Vec<Queue>,
     /// The queues whose hours it is, and the speed limit of this hour.
     in_hours: HashSet<u64>,
+    /// Those of them the user stopped.
+    halted: HashSet<u64>,
     limited: Option<u64>,
     /// What the film that was last begun to be played is of its torrent, from 0 to 1.
     span: (f64, f64),
@@ -568,8 +570,11 @@ impl Manager {
             saved.settings.folder = folder;
         }
         for i in &mut saved.items {
+            // One in a queue with hours of its own waits for those.
+            let timed = |q: &Queue| Some(q.id) == i.queue && q.hours.is_some();
+            let waits = !i.now && saved.queues.iter().any(timed);
             if matches!(i.status, Status::Active | Status::Queued) {
-                i.status = match saved.settings.continue_on_open {
+                i.status = match saved.settings.continue_on_open || waits {
                     true => Status::Queued,
                     false => Status::Paused,
                 };
@@ -577,6 +582,10 @@ impl Manager {
             if i.category.is_empty() {
                 i.category = saved.settings.category(&i.name, &i.url).to_owned();
             }
+        }
+        for q in saved.queues.iter_mut().filter(|q| q.hours.is_some()) {
+            // It starts if these are its hours.
+            q.running = false;
         }
         let manager = Manager {
             limiter: Arc::new(Limiter::new(rate(saved.settings.limit_now()))),
@@ -759,17 +768,6 @@ impl Manager {
                 },
                 item.url.clone(),
             )),
-            (Kind::Pack, _) if item.without.is_some() => {
-                let how = pack::How {
-                    password: inner.passwords.get(&id).cloned(),
-                    skip: skip_junk.then_some(is_junk),
-                    ..pack::How::default()
-                };
-                item.downloaded = 0;
-                let without = item.without.clone().unwrap_or_default();
-                let changing = pack::change(item.path.clone(), without, item.sources.clone(), how);
-                Ok(Work::Unpack(changing, item.url.clone()))
-            }
             (Kind::Extract, Some(archive)) if item.rescue => {
                 item.downloaded = 0;
                 let rescuing = care::rescue(archive.clone(), item.path.clone());
@@ -782,6 +780,17 @@ impl Manager {
                         .into(),
                 );
                 return;
+            }
+            (Kind::Pack, _) if item.without.is_some() => {
+                let how = pack::How {
+                    password: inner.passwords.get(&id).cloned(),
+                    skip: skip_junk.then_some(is_junk),
+                    ..pack::How::default()
+                };
+                item.downloaded = 0;
+                let without = item.without.clone().unwrap_or_default();
+                let changing = pack::change(item.path.clone(), without, item.sources.clone(), how);
+                Ok(Work::Unpack(changing, item.url.clone()))
             }
             (Kind::Pack, _) => {
                 let how = pack::How {
@@ -1629,6 +1638,17 @@ impl Manager {
         if !path.is_file() {
             bail!("The archive was moved or deleted.");
         }
+        {
+            let inner = self.lock();
+            let changes = |i: &Item| {
+                i.without.is_some()
+                    && i.path == path
+                    && (i.status == Status::Queued || inner.jobs.contains_key(&i.id))
+            };
+            if inner.items.iter().any(changes) {
+                bail!("This ZIP is being changed already. Wait until that is done.");
+            }
+        }
         let folder = path.parent().unwrap_or(Path::new("/")).to_owned();
         let name = torrents::name_of(Path::new(path.file_name().unwrap_or_default()));
         if sources.is_empty() && without.is_empty() {
@@ -1647,7 +1667,7 @@ impl Manager {
         let url = Url::from_file_path(&path).ok();
         self.pack_as(order, move |item| {
             (item.path, item.name, item.sources) = (path, name, sources);
-            (item.without, item.sealed) = (Some(without), false);
+            item.without = Some(without);
             item.url = url.unwrap_or(item.url.clone());
             // It is the user's: off the list, it isn't deleted.
             item.own = false;
@@ -1701,7 +1721,7 @@ impl Manager {
 
     /// What in the folders for downloads may not be needed any more.
     pub async fn tidy(&self) -> Vec<crate::tidy::Found> {
-        let (folders, busy) = {
+        let (folders, busy, some) = {
             let inner = self.lock();
             let s = &inner.settings;
             let folders = s
@@ -1714,9 +1734,18 @@ impl Manager {
             let busy = busy
                 .flat_map(|i| i.archive.iter().chain([&i.path]))
                 .cloned();
-            (folders.collect::<Vec<_>>(), busy.collect::<HashSet<_>>())
+            // Not all of these archives' files are out.
+            let some = |i: &&Item| {
+                i.kind == Kind::Extract && (i.picked.is_some() || !i.skipped.is_empty())
+            };
+            let some = inner.items.iter().filter(some).map(|i| i.path.clone());
+            (
+                folders.collect::<Vec<_>>(),
+                busy.collect::<HashSet<_>>(),
+                some.collect::<HashSet<_>>(),
+            )
         };
-        let look = move || crate::tidy::look(&folders, &busy);
+        let look = move || crate::tidy::look(&folders, &busy, &some);
         tokio::task::spawn_blocking(look).await.unwrap_or_default()
     }
 
@@ -1812,7 +1841,13 @@ impl Manager {
     /// Start the queue `id`, also with what was paused or failed in it, or stop it: what runs of it
     /// waits for the next time.
     pub fn queue_run(&self, id: u64, on: bool) -> anyhow::Result<()> {
-        self.lock().queue_run(id, on)
+        let mut inner = self.lock();
+        inner.queue_run(id, on)?;
+        match on {
+            true => inner.halted.remove(&id),
+            false => inner.halted.insert(id),
+        };
+        Ok(())
     }
 
     /// Start the queues whose hours have begun, stop those whose are over, and have the speed
@@ -1827,9 +1862,21 @@ impl Manager {
             .map(|q| q.id)
             .collect();
         let before = std::mem::replace(&mut inner.in_hours, now.clone());
-        for id in now.difference(&before) {
-            // There may be nothing in it.
-            let _ = inner.queue_run(*id, true);
+        // One the user stopped stays so until its next hours.
+        inner
+            .halted
+            .retain(|id| now.contains(id) && before.contains(id));
+        for q in inner
+            .queues
+            .iter_mut()
+            .filter(|q| now.contains(&q.id) && !q.running)
+        {
+            let waits = |i: &Item| i.queue == Some(q.id) && i.status == Status::Queued;
+            // What the user paused stays paused; what comes later in these hours starts too.
+            if !inner.halted.contains(&q.id) && inner.items.iter().any(waits) {
+                q.running = true;
+                inner.changed = true;
+            }
         }
         for id in before.difference(&now) {
             // Its hours may have been taken away, which is no reason to stop.
@@ -2000,6 +2047,8 @@ impl Manager {
         let to = free_name(beside, &format!("{}.torrent", meta.name), |_| false);
         std::fs::write(&to, &meta.torrent).with_context(|| format!("{}", to.display()))?;
         self.swarm.keep(&meta)?;
+        self.swarm
+            .keep_mine(&meta, if from.is_dir() { from } else { beside })?;
         let url: Url = mdm_torrent::magnet_link(&meta.torrent)
             .context("no link")?
             .parse()?;

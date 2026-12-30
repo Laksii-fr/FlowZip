@@ -50,8 +50,16 @@ fn same(a: &Path, b: &Path) -> std::io::Result<bool> {
     }
 }
 
-/// Look through `folders`. What is in `busy` is still being downloaded or shared.
-pub fn look(folders: &[PathBuf], busy: &HashSet<PathBuf>) -> Vec<Found> {
+/// Look through `folders`. What is in `busy` is still being downloaded or shared; of the archives
+/// extracted into `some`, not everything is out. Installers and files that are there twice are only
+/// looked for in the folders themselves: deeper, they may belong to a program.
+pub fn look(folders: &[PathBuf], busy: &HashSet<PathBuf>, some: &HashSet<PathBuf>) -> Vec<Found> {
+    // A folder may be there under two names, through a link: its files aren't there twice.
+    let real = |p: &PathBuf| std::fs::canonicalize(p).unwrap_or_else(|_| p.clone());
+    let busy: HashSet<_> = busy.iter().map(real).collect();
+    let some: HashSet<_> = some.iter().map(real).collect();
+    let folders: Vec<_> = folders.iter().map(real).collect();
+    let top = |p: &Path| p.parent().is_some_and(|d| folders.iter().any(|f| f == d));
     let mut files: Vec<Seen> = Vec::new();
     let mut todo: Vec<_> = folders.iter().map(|f| (f.clone(), 0)).collect();
     let mut been = HashSet::new();
@@ -90,7 +98,9 @@ pub fn look(folders: &[PathBuf], busy: &HashSet<PathBuf>) -> Vec<Found> {
         if is_archive(&name) && first_volume(path) == *path {
             // Its files are beside it, in a folder of its name.
             let folder = path.with_file_name(mdm_extract::base_name(path));
-            if std::fs::read_dir(&folder).is_ok_and(|mut d| d.next().is_some()) {
+            if !some.contains(&folder)
+                && std::fs::read_dir(&folder).is_ok_and(|mut d| d.next().is_some())
+            {
                 for part in volumes(path) {
                     let size = std::fs::metadata(&part).map_or(0, |m| m.len());
                     told.insert(part.clone());
@@ -102,7 +112,10 @@ pub fn look(folders: &[PathBuf], busy: &HashSet<PathBuf>) -> Vec<Found> {
                     });
                 }
             }
-        } else if INSTALLERS.contains(&end.as_str()) && age > Duration::from_secs(OLD * 86400) {
+        } else if top(path)
+            && INSTALLERS.contains(&end.as_str())
+            && age > Duration::from_secs(OLD * 86400)
+        {
             told.insert(path.clone());
             found.push(Found {
                 path: path.clone(),
@@ -115,7 +128,7 @@ pub fn look(folders: &[PathBuf], busy: &HashSet<PathBuf>) -> Vec<Found> {
     let mut sizes: HashMap<u64, Vec<&Seen>> = HashMap::new();
     for f in files
         .iter()
-        .filter(|f| f.1 >= LARGE && !told.contains(&f.0))
+        .filter(|f| f.1 >= LARGE && top(&f.0) && !told.contains(&f.0))
     {
         sizes.entry(f.1).or_default().push(f);
     }
@@ -200,7 +213,8 @@ mod tests {
 
     #[test]
     fn what_isnt_needed_any_more_is_found() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp =
+            tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let put = |name: &str, data: &[u8], days: u64| {
             let path = tmp.path().join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -226,12 +240,32 @@ mod tests {
         put("photos/1.jpg", b"1", 1);
         put("alone.zip", b"zip", 1);
         let busy = put("busy.exe", b"x", 30);
+        // A program's own, however old, and an archive only some of which is out.
+        put("Tool/tool.exe", b"x", 900);
+        put("Tool/a.bin", &big, 900);
+        put("half.zip", b"zip", 1);
+        let half = put("half/1.jpg", b"1", 1).parent().unwrap().to_owned();
         put("small.txt", b"same", 1);
         put("small2.txt", b"same", 1);
         let found = look(
             &[tmp.path().into(), tmp.path().join("Video")],
             &HashSet::from([busy]),
+            &HashSet::from([half]),
         );
+        // The same folder under another name.
+        #[cfg(unix)]
+        {
+            let link = tmp.path().join("link");
+            std::os::unix::fs::symlink(tmp.path().join("Video"), &link).unwrap();
+            assert_eq!(
+                look(
+                    &[tmp.path().join("Video"), link],
+                    &HashSet::new(),
+                    &HashSet::new()
+                ),
+                []
+            );
+        }
         let find = |path: &Path| found.iter().find(|f| f.path == path).cloned();
         assert_eq!(found.len(), 3, "{found:#?}");
         assert_eq!(find(&old).unwrap().why, "installer");
