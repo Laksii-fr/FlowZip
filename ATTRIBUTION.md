@@ -10,10 +10,13 @@ version 3 or later. It was taken from MDM's commit
 
 - `crates/engine`: MDM's download engine. Files are taken out of a ZIP on its server over several
   connections at once, also from servers without range support (`src/remotezip.rs`,
-  `src/remotezip/`); temporary files have another suffix.
+  `src/remotezip/`); the part of a file that is being played is fetched first (`src/planner.rs`);
+  temporary files have another suffix.
 - `crates/extract`: MDM's archive writer, with functions to put folders and to clean up added.
-- `crates/torrent`: MDM's torrent engine. It introduces itself to others as FlowZip.
-- `crates/tools`, `crates/ipc`: MDM's video tools and the types they share, as they were. The ffmpeg
+- `crates/torrent`: MDM's torrent engine. It introduces itself to others as FlowZip, and what it downloads
+  can be read, and so played, before it is finished.
+- `crates/tools`, `crates/ipc`: MDM's video tools and the types they share. A video can be played while its
+  parts are fetched (`src/streams.rs`, `src/partserve.rs`). The ffmpeg
   they fetch is MDM's own build, named in a list that MDM signs and publishes.
 - `crates/labserver`: MDM's test server, as it was.
 - MDM's interface and everything else not listed here was removed. `crates/flowzip` and

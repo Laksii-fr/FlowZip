@@ -87,6 +87,19 @@ close, or your computer can sleep, restart or shut down.
 
 <br>
 
+## ⚙️ An engine that doesn't wait
+
+What FlowZip's engine does that an ordinary download manager doesn't:
+
+- **Unzips on the way.** It takes files out of a ZIP on its server, over several connections at once, and
+  checks each one as it lands. The ZIP is never saved.
+- **Plays on the way.** Skip ahead in a film and the part you want is fetched first, from a link, a torrent
+  or a web page.
+- **Needs less room.** 7.2 GB instead of 12.6 for the 5.4 GB ZIP above.
+- **Keeps what is ready.** After a lost connection, a pause or a restart it fetches only the rest.
+
+<br>
+
 ## 🖥️ New PC? Tick, tick, tick, done
 
 Open **Install apps**, tick the ones you want from 60 well-known programs and press **Install**. They
@@ -192,9 +205,9 @@ library is fetched.
 |---|---|
 | `crates/flowzip-app` | The app: its windows (`ui/`, plain HTML, CSS and JavaScript), the download list and the player (`src/player*`) |
 | `crates/flowzip` | FlowZip's own extraction and ZIP making, as a library, and the command line |
-| `crates/engine`, `crates/extract` | MDM's download engine and archive writer. Extracting a ZIP while it downloads (`src/remotezip*`) was rewritten here |
-| `crates/tools`, `crates/ipc` | MDM's tools for videos: yt-dlp, ffmpeg and Node.js, fetched and checked |
-| `crates/torrent` | MDM's torrent engine, on [librqbit](https://github.com/ikatson/rqbit) |
+| `crates/engine`, `crates/extract` | The download engine and the archive writer. Extracting a ZIP while it downloads is in `src/remotezip*`, which part comes first in `src/planner.rs` |
+| `crates/tools`, `crates/ipc` | Videos from web pages: yt-dlp, ffmpeg and Node.js, fetched and checked |
+| `crates/torrent` | The torrent engine, on [librqbit](https://github.com/ikatson/rqbit) |
 | `extension` | The browser extension, for every browser |
 | `web` | The website, in Next.js: `npm install`, then `npm run dev`. On Vercel, its Root Directory is `web` |
 
@@ -246,8 +259,7 @@ makers of the video tools it fetches when you want a video.
 
 ## Credits
 
-FlowZip is built on [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager) by
-Ahmed Nefzaoui and contributors (see [ATTRIBUTION.md](ATTRIBUTION.md)), without its interface.
-Videos and music are played by [mpv](https://mpv.io). FlowZip is free software under the
+FlowZip's engine is based on [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager)
+by Ahmed Nefzaoui and contributors; [ATTRIBUTION.md](ATTRIBUTION.md) says what was changed. Videos and music are played by [mpv](https://mpv.io). FlowZip is free software under the
 [GNU GPL, version 3 or later](LICENSE), without any warranty. Font: Inter (SIL OFL). Icons:
 [Lucide](https://lucide.dev) (ISC).
