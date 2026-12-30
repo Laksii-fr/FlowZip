@@ -172,19 +172,19 @@ function paint(canvas: HTMLCanvasElement, all: Canvases, t: number) {
   c.globalCompositeOperation = "source-over";
 }
 
-/** The film at the second `t`. Its light also falls on the page around it, from a small copy that is blurred. */
+/** The film at the second `t`. */
 export function Fireworks({ t }: { t: number }) {
-  const film = useRef<HTMLCanvasElement>(null), around = useRef<HTMLCanvasElement>(null), all = useRef<Canvases>(null);
+  const film = useRef<HTMLCanvasElement>(null), all = useRef<Canvases>(null);
   const [size, setSize] = useState([0, 0]);
   useEffect(() => {
-    const measure = () => {
-      const { clientWidth: width, clientHeight: height } = film.current!, by = Math.min(devicePixelRatio || 1, 1500 / width, 2);
+    const el = film.current!, measure = () => {
+      const { clientWidth: width, clientHeight: height } = el, by = Math.min(devicePixelRatio || 1, 1500 / width, 2);
       const now = [Math.round(width * by), Math.round(height * by)];
       setSize((was) => (was[0] === now[0] && was[1] === now[1] ? was : now));
     };
     measure();
     const watch = new ResizeObserver(measure);
-    watch.observe(film.current!);
+    watch.observe(el);
     return () => watch.disconnect();
   }, []);
   useEffect(() => {
@@ -192,7 +192,20 @@ export function Fireworks({ t }: { t: number }) {
     if (!w || !h) return;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     paint(canvas, (all.current ??= canvases()), t);
-    around.current!.getContext("2d")!.drawImage(canvas, 0, 0, 48, 30);
   }, [t, size]);
-  return <><canvas className="around" ref={around} width={48} height={30} aria-hidden="true" /><canvas className="film-picture" ref={film} aria-hidden="true" /></>;
+  return <canvas className="film-picture" ref={film} aria-hidden="true" />;
+}
+
+/** One upright picture for each second of the film, painted into `into` one after the other so the page stays quick. */
+export function reel(into: (HTMLCanvasElement | null)[]) {
+  const big = Object.assign(document.createElement("canvas"), { width: 800, height: 450 }), all = canvases();
+  let i = 0, frame = requestAnimationFrame(function next() {
+    const canvas = into[i];
+    if (canvas) {
+      paint(big, all, Math.min(LENGTH - 0.1, i + 0.75));
+      canvas.getContext("2d")!.drawImage(big, 304 - (i % 3 - 1) * 60, 0, 193, 450, 0, 0, canvas.width, canvas.height);
+    }
+    if (++i < into.length) frame = requestAnimationFrame(next);
+  });
+  return () => cancelAnimationFrame(frame);
 }
