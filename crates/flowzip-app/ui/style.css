@@ -112,7 +112,7 @@ b { font-weight: 500; }
 .meter.thick { height: 6px; }
 
 /* The sidebar: what is shown, the queues, and the other two places */
-.side { display: flex; flex-direction: column; gap: 1px; width: 188px; flex: none; padding: 0 10px 10px; border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
+.side { display: flex; flex-direction: column; gap: 1px; width: 188px; flex: none; padding: 0 10px 10px; border-right: 1px solid var(--line); background: var(--panel); overflow: hidden auto; }
 .folded .side { display: none; }
 .brand { display: flex; align-items: center; gap: 9px; height: 52px; flex: none; margin: 0 -10px; padding: 0 8px 0 18px; }
 .brand b { font-size: 14px; font-weight: 600; }
