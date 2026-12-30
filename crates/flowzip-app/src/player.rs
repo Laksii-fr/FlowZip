@@ -81,11 +81,13 @@ mod window {
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    use std::time::{Duration, Instant};
 
     use tauri::{AppHandle, Manager as _, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
     use tauri_plugin_dialog::DialogExt as _;
 
     use super::{APPLES, film, is, system};
+    use crate::history::{self, History};
     use crate::manager::Manager;
 
     pub const LABEL: &str = "player";
@@ -95,7 +97,48 @@ mod window {
     static PLAYS: AtomicBool = AtomicBool::new(false);
     /// The download that is played while it is on its way.
     static WATCHED: Mutex<Option<u64>> = Mutex::new(None);
+    /// What is played, by the path it has or will have; and when how far it is was last kept.
+    static PLAYED: Mutex<Option<Played>> = Mutex::new(None);
+
+    #[derive(Clone)]
+    struct Played {
+        path: PathBuf,
+        /// How far it is and how long, in seconds, once it is open.
+        far: Option<(f64, f64)>,
+        kept: Instant,
+    }
+
     static AWAKE: Mutex<Option<keepawake::KeepAwake>> = Mutex::new(None);
+
+    /// How often it is kept how far a film is.
+    const KEEP: Duration = Duration::from_secs(5);
+
+    /// Keep how far what is played is, if that is due or `now`. What the page asked last is enough:
+    /// mpv isn't asked here, as it may be waiting for the thread this is on.
+    fn keep(app: &AppHandle, now: bool) {
+        let mut played = PLAYED.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(played) = played.as_mut() else {
+            return;
+        };
+        if let Some((at, length)) = played.far
+            && (now || played.kept.elapsed() >= KEEP)
+        {
+            played.kept = Instant::now();
+            app.state::<History>().note(&played.path, at, length);
+        }
+    }
+
+    /// `path` is what is played from now on: it begins where it was left.
+    fn begin(app: &AppHandle, path: &Path) {
+        let at = app.state::<History>().at(path);
+        *PLAYED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Played {
+            path: path.to_owned(),
+            far: None,
+            kept: Instant::now(),
+        });
+        let at = at.map_or("none".to_owned(), |at| format!("{at:.1}"));
+        system::run("start", &at);
+    }
 
     fn watched(id: Option<u64>) {
         *WATCHED.lock().unwrap_or_else(|e| e.into_inner()) = id;
@@ -170,6 +213,8 @@ mod window {
 
     /// Closed by the user: it is only put away, as the picture stays with its window.
     pub fn put_away(app: &AppHandle) {
+        keep(app, true);
+        *PLAYED.lock().unwrap_or_else(|e| e.into_inner()) = None;
         system::run("stop", "");
         watched(None);
         forget(app);
@@ -247,7 +292,14 @@ mod window {
         url: &str,
         sound: String,
     ) -> Result<(), String> {
-        match start(app, "stream", url, Some((id, sound)))? {
+        let path = app.state::<std::sync::Arc<Manager>>().film_path(id);
+        match start(
+            app,
+            "stream",
+            url,
+            path.unwrap_or_default(),
+            Some((id, sound)),
+        )? {
             true => Ok(()),
             // What macOS plays by itself wants a finished file.
             false => Err("FlowZip needs mpv to play it before it is finished.".into()),
@@ -272,7 +324,7 @@ mod window {
 
     /// Play `film` in the player's window. False: there can't be one here.
     fn show(app: &AppHandle, film: &Path) -> Result<bool, String> {
-        start(app, "open", &film.to_string_lossy(), None)
+        start(app, "open", &film.to_string_lossy(), film.to_owned(), None)
     }
 
     /// Have the player's window, and in it `how` ("open" a file, "stream" an address) `film`.
@@ -280,6 +332,7 @@ mod window {
         app: &AppHandle,
         how: &'static str,
         film: &str,
+        path: PathBuf,
         way: Option<(u64, String)>,
     ) -> Result<bool, String> {
         static ONE: Mutex<()> = Mutex::new(());
@@ -304,7 +357,10 @@ mod window {
         if id.is_none() {
             forget(app);
         }
+        let its = app.clone();
         asked(app, move || {
+            keep(&its, true);
+            begin(&its, &path);
             system::run("pause", "no");
             system::run("sound", &sound.unwrap_or_default());
             system::run(how, &film)
@@ -317,12 +373,7 @@ mod window {
     pub fn player_do(app: AppHandle, what: String, value: String) {
         // Only FlowZip itself has it play from an address.
         match what.as_str() {
-            "stream" | "sound" => return,
-            "open" => {
-                watched(None);
-                forget(&app);
-                let _ = app.run_on_main_thread(|| system::run("sound", ""));
-            }
+            "stream" | "sound" | "open" | "start" | "shot" => return,
             _ => {}
         }
         // One after the other, as they were asked for.
@@ -333,6 +384,12 @@ mod window {
     #[tauri::command]
     pub async fn player_state(app: AppHandle) -> Result<serde_json::Value, String> {
         let mut state = asked(&app, system::state)?;
+        if let Some(played) = &mut *PLAYED.lock().unwrap_or_else(|e| e.into_inner()) {
+            let far = state["time-pos"].as_f64().zip(state["duration"].as_f64());
+            // While the next one is opened there is nothing to be known.
+            played.far = far.filter(|_| state["seeking"] != true).or(played.far);
+        }
+        keep(&app, false);
         let id = *WATCHED.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(id) = id {
             let manager = app.state::<std::sync::Arc<Manager>>();
@@ -345,6 +402,78 @@ mod window {
         let plays = state["duration"].as_f64().is_some_and(|d| d > 0.0);
         awake(plays && !on("pause") && !on("eof-reached") && is_open(&app));
         Ok(state)
+    }
+
+    /// Play the file at `path`: dropped on the player, or one of [`player_list`].
+    #[tauri::command]
+    pub async fn player_open(app: AppHandle, path: PathBuf) -> Result<(), String> {
+        show(&app, &path).map(|_| ())
+    }
+
+    /// What there is to play beside what is played, and which of it that is.
+    #[tauri::command]
+    pub async fn player_list() -> (Vec<PathBuf>, usize) {
+        let played = PLAYED.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let Some(Played { path, .. }) = played else {
+            return Default::default();
+        };
+        let kind = if is(&path, super::VIDEOS) {
+            super::VIDEOS
+        } else {
+            super::SONGS
+        };
+        let all = history::beside(&path, |p| is(p, kind));
+        match all.iter().position(|p| *p == path) {
+            Some(at) => (all, at),
+            None => Default::default(),
+        }
+    }
+
+    /// Save the picture that is shown among the user's pictures. Where it went.
+    #[tauri::command]
+    pub async fn player_shot(app: AppHandle) -> Result<PathBuf, String> {
+        let folder = app.path().picture_dir().map_err(said)?.join("FlowZip");
+        std::fs::create_dir_all(&folder).map_err(said)?;
+        let played = PLAYED.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let name = played.map(|p| {
+            p.path
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        });
+        let name = name.unwrap_or_else(|| "Picture".into());
+        let free = |n: u32| folder.join(format!("{name} {n:03}.png"));
+        let to = (1..).map(free).find(|p| !p.exists()).unwrap_or_default();
+        let file = to.to_string_lossy().into_owned();
+        asked(&app, move || system::shot(&file))?;
+        match to.metadata().is_ok_and(|m| m.len() > 0) {
+            true => Ok(to),
+            false => Err("The picture couldn't be saved.".into()),
+        }
+    }
+
+    /// Keep the player's window over all others, or not.
+    #[tauri::command]
+    pub fn player_on_top(app: AppHandle, on: bool) -> Result<(), String> {
+        let Some(w) = app.get_webview_window(LABEL) else {
+            return Ok(());
+        };
+        let size = |w: f64, h: f64| tauri::LogicalSize::new(w, h);
+        // Small enough to be beside other work, or as it is usually.
+        w.set_min_size(Some(if on {
+            size(320.0, 180.0)
+        } else {
+            size(720.0, 405.0)
+        }))
+        .map_err(said)?;
+        w.set_size(if on {
+            size(480.0, 270.0)
+        } else {
+            size(1120.0, 630.0)
+        })
+        .map_err(said)?;
+        w.set_always_on_top(on).map_err(said)
     }
 
     /// The computer's fonts, for the subtitles.

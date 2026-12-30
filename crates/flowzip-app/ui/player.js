@@ -8,6 +8,8 @@ const SIGNS = {
   back: '<path d="M14 5.5A9.5 9.5 0 1 1 5.77 10.25"/><path d="M14.6 1.9v7.2L9 5.5z" fill="currentColor" stroke-width="1"/>', fwd: '<path d="M14 5.5A9.5 9.5 0 1 0 22.23 10.25"/><path d="M13.4 1.9v7.2L19 5.5z" fill="currentColor" stroke-width="1"/>',
   sound: '<path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.8 6.6a7.8 7.8 0 0 1 0 10.8"/>', silent: '<path d="M11 5 6.5 9H3v6h3.5L11 19zM16 10l5 5M21 10l-5 5"/>',
   tracks: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 14.5h5M15 14.5h2M7 11h2M12 11h5"/>', speed: '<path d="M4.5 17a9 9 0 1 1 15 0M12 14l4-5"/>',
+  prev: '<path d="M18 6.2v11.6a.8.8 0 0 1-1.25.66L8.5 12.7a.85.85 0 0 1 0-1.4l8.25-5.76A.8.8 0 0 1 18 6.2z" fill="currentColor" stroke="none"/><path d="M6 5.5v13"/>', next: '<path d="M6 6.2v11.6a.8.8 0 0 0 1.25.66l8.25-5.76a.85.85 0 0 0 0-1.4L7.25 5.54A.8.8 0 0 0 6 6.2z" fill="currentColor" stroke="none"/><path d="M18 5.5v13"/>',
+  list: '<path d="M4 6h12M4 12h12M4 18h7M19 10v8M19 10l2.5 1.5"/><circle cx="17.2" cy="18" r="1.8"/>', adjust: '<path d="M5 4v6M5 14v6M12 4v9M12 17v3M19 4v3M19 11v9M3 12h4M10 15h4M17 9h4"/>', top: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><rect x="11.5" y="11" width="7" height="5.5" rx="1.2" fill="currentColor" stroke="none"/>',
   full: '<path d="M9 4H6a2 2 0 0 0-2 2v3M15 4h3a2 2 0 0 1 2 2v3M9 20H6a2 2 0 0 1-2-2v-3M15 20h3a2 2 0 0 0 2-2v-3"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
 };
 const TEN = '<text x="14" y="18.1" text-anchor="middle" font-size="8.6" font-weight="700" fill="currentColor" stroke="none">10</text>';
@@ -17,7 +19,7 @@ const mac = navigator.userAgent.includes("Mac"), FONT = mac ? "Helvetica Neue" :
 document.documentElement.classList.toggle("plain", !mac);
 const call = (what, value = "") => core.invoke("player_do", { what, value: String(value) });
 const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); const p = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600); return h ? `${h}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
-for (const [id, sign] of [["back", "back"], ["fwd", "fwd"], ["mute", "sound"], ["open-tracks", "tracks"], ["open-speed", "speed"], ["full", "full"], ["play", "pause"]]) draw($(id), sign);
+for (const [id, sign] of [["back", "back"], ["fwd", "fwd"], ["mute", "sound"], ["open-tracks", "tracks"], ["open-speed", "speed"], ["full", "full"], ["play", "pause"], ["prev", "prev"], ["next", "next"], ["open-list", "list"], ["open-adjust", "adjust"], ["top", "top"]]) draw($(id), sign);
 
 // ---- The frosted panel is the system's, behind this page: it is told where it goes.
 const told = {};
@@ -80,12 +82,42 @@ async function look() {
   const empty = !now.error && !now["media-title"] && !now.duration;
   $("wrong").hidden = !now.error && !empty; $("wrong").textContent = now.error ?? "Drop a video or a song here";
   // The next film's subtitles are on time until somebody says otherwise.
-  if (look.opened !== now.opened) { look.opened = now.opened; delay = now["sub-delay"] ?? 0; timing(); awake(); }
-  $("add-subs").hidden = $("timing").hidden = now.engine !== "mpv";
+  if (look.opened !== now.opened) { look.opened = now.opened; delay = now["sub-delay"] ?? 0; timing(); awake(); fresh(); }
+  $("add-subs").hidden = $("timing").hidden = $("open-adjust").hidden = $("loop").hidden = now.engine !== "mpv";
   const tracks = JSON.parse(now["track-list"] ?? "[]"), key = JSON.stringify(tracks.map((t) => [t.id, t.type, t.selected]));
   if (key !== look.key) { look.key = key; choices(tracks); }
   song(tracks);
   onItsWay(empty);
+  goOn();
+}
+
+// ---- What else is in the folder, and going on where a film was left
+let list = { files: [], at: 0 }, ended = false;
+const nameOf = (path) => path.split(/[\\/]/).pop().replace(/\.\w{2,4}$/, "");
+/** Another one was opened. */
+async function fresh() {
+  ended = false;
+  loops(null);
+  const at = now["time-pos"] || 0;
+  $("again").hidden = at < 20;
+  if (at >= 20) { $("again").firstElementChild.textContent = `Going on at ${clock(at)}`; clearTimeout(fresh.gone); fresh.gone = setTimeout(() => ($("again").hidden = true), 7000); }
+  const [files, n] = await core.invoke("player_list");
+  list = { files, at: n };
+  const more = files.length > 1;
+  $("prev").hidden = !more || n === 0; $("next").hidden = !more || n === files.length - 1; $("open-list").hidden = !more;
+  if (!more && !$("list").hidden) pop(null);
+  $("files").replaceChildren(...files.map((path, i) => { const b = document.createElement("button"); b.setAttribute("aria-checked", i === n); b.title = nameOf(path); b.append(Object.assign(document.createElement("span"), { textContent: nameOf(path) })); b.onclick = () => play(i); return b; }));
+}
+const play = (n) => { const path = list.files[n]; if (path) open(path); };
+const open = (path) => core.invoke("player_open", { path }).catch((e) => say(String(e), true));
+$("prev").onclick = () => play(list.at - 1);
+$("next").onclick = () => play(list.at + 1);
+$("from-start").onclick = () => { call("seek", 0); $("again").hidden = true; };
+/** At its end the next one begins, unless nobody wants that. */
+function goOn() {
+  const over = !!now["eof-reached"] && !holding;
+  if (over && !ended && $("go-on").checked && list.at < list.files.length - 1) play(list.at + 1);
+  ended = over;
 }
 
 // ---- A download that is played before it is finished: what is there of it, and that it is waited for
@@ -112,6 +144,62 @@ function choices(tracks) {
   $("subs").querySelector("[aria-checked=true]")?.scrollIntoView({ block: "nearest" });
 }
 // ---- Subtitles: files of the user's own, and when they are shown
+
+// ---- A part that is repeated: from the first press to the second, until the third
+let part = null;
+function loops(to) {
+  part = to;
+  call("ab-loop-a", part ? part[0] : "no"); call("ab-loop-b", part?.[1] ?? "no");
+  $("loop").textContent = !part ? "Repeat a part…" : part[1] == null ? "Repeat until here" : "Stop repeating";
+  $("loop").setAttribute("aria-pressed", !!part);
+  const all = now.duration || 1;
+  $("at").classList.toggle("loops", part?.[1] != null);
+  if (part?.[1] != null) { $("at").style.setProperty("--a", `${(part[0] / all) * 100}%`); $("at").style.setProperty("--b", `${(part[1] / all) * 100}%`); }
+}
+function loop() {
+  const at = now["time-pos"] || 0;
+  if (!part) { loops([at, null]); say(`Repeats from ${clock(at)}. Press L again at its end.`); }
+  else if (part[1] == null && at > part[0] + 0.2) { loops([part[0], at]); say(`Repeats ${clock(part[0])} to ${clock(at)}`); }
+  else { loops(null); say("Repeats no more"); }
+}
+
+// ---- The picture and the sound
+const PICTURE = [["brightness", "Brightness"], ["contrast", "Contrast"], ["saturation", "Colour"], ["gamma", "Shadows"]];
+const BANDS = [[60, "60"], [170, "170"], [350, "350"], [1000, "1k"], [3500, "3.5k"], [10000, "10k"]];
+const PRESETS = { Flat: [0, 0, 0, 0, 0, 0], "More bass": [7, 5, 2, 0, 0, 0], "Clear voices": [-4, -2, 1, 5, 4, 0], "More treble": [0, 0, 0, 1, 4, 7], "Quiet evening": [-6, -3, 1, 3, 1, -3] };
+const SHAPES = [["no", "as it is"], ["16:9", "16:9"], ["4:3", "4:3"], ["2.35:1", "2.35:1"], ["1:1", "1:1"]];
+const range = (min, max, label, oninput) => { const el = Object.assign(document.createElement("input"), { type: "range", min, max, value: 0, step: 1 }); el.setAttribute("aria-label", label); el.oninput = () => { fill(el); oninput(+el.value); }; el.ondblclick = () => { el.value = 0; el.oninput(); }; return el; };
+const looks = PICTURE.map(([key, name]) => range(-50, 50, name, (v) => call(key, v)));
+$("picture").append(...looks.map((el, i) => { const l = document.createElement("label"); l.append(PICTURE[i][1], el); return l; }));
+const bands = BANDS.map(([hz]) => range(-12, 12, `${hz} hertz`, () => { $("preset").value = "Own"; sound(); }));
+$("bands").append(...bands.map((el, i) => { const l = document.createElement("label"); l.append(el, BANDS[i][1]); return l; }));
+$("preset").append(...[...Object.keys(PRESETS), "Own"].map((name) => new Option(name === "Own" ? "My own" : name, name)));
+function sound() {
+  const gains = bands.map((b) => +b.value);
+  // Louder in one place, so all of it is quieter first: else it would crackle.
+  const most = Math.max(0, ...gains), chain = BANDS.map(([hz], i) => gains[i] && `equalizer=f=${hz}:t=o:w=1.4:g=${gains[i]}`).filter(Boolean).join(",");
+  call("af", chain ? `lavfi=[${chain}]` : "");
+  call("volume-gain", chain ? -most / 2 : 0);
+  kept("bands", JSON.stringify([$("preset").value, gains]));
+}
+function tune(name, gains) { $("preset").value = name; bands.forEach((b, i) => { b.value = gains[i]; fill(b); }); sound(); }
+$("preset").onchange = () => { const name = $("preset").value; if (PRESETS[name]) tune(name, PRESETS[name]); };
+let turned = 0, shape = 0, filled = false;
+$("turn").onclick = () => { call("video-rotate", (turned = (turned + 90) % 360)); };
+$("shape").onclick = () => { shape = (shape + 1) % SHAPES.length; call("video-aspect-override", SHAPES[shape][0]); $("shape").textContent = `Shape: ${SHAPES[shape][1]}`; };
+$("fill").onclick = () => { filled = !filled; call("panscan", filled ? 1 : 0); $("fill").textContent = filled ? "Show all of it" : "Fill the window"; };
+const shot = () => core.invoke("player_shot").then((path) => say(`Saved in Pictures, FlowZip: ${path.split(/[\\/]/).pop()}`, true), (e) => say(String(e), true));
+$("shot").onclick = shot;
+$("loop").onclick = loop;
+$("as-it-was").onclick = () => {
+  for (const el of looks) { el.value = 0; el.oninput(); }
+  tune("Flat", PRESETS.Flat);
+  turned = 270; $("turn").click(); shape = SHAPES.length - 1; $("shape").click(); filled = true; $("fill").click();
+};
+let small = false;
+const onTop = async () => { small = !small; if (small) await full(false); pop(null); await core.invoke("player_on_top", { on: small }); $("top").setAttribute("aria-pressed", small); };
+$("top").onclick = onTop;
+$("go-on").onchange = () => kept("next", $("go-on").checked ? "yes" : "no");
 
 let saying;
 function say(text, wrong) { if (!$("tracks").hidden && !wrong) return; $("say").textContent = text; $("say").hidden = false; clearTimeout(saying); saying = setTimeout(() => ($("say").hidden = true), wrong ? 4500 : 1600); }
@@ -177,29 +265,35 @@ $("back").onclick = () => call("skip", -10);
 $("fwd").onclick = () => call("skip", 10);
 const full = async (on) => { const w = win.getCurrentWindow(), is = await w.isFullscreen(); if (is !== (on ?? !is)) w.setFullscreen(!is); };
 $("full").onclick = () => full();
+const POPS = [["open-tracks", "tracks"], ["open-speed", "speed"], ["open-list", "list"], ["open-adjust", "adjust"]], quiet = () => POPS.every(([, box]) => $(box).hidden);
 function pop(id) {
-  for (const [button, box] of [["open-tracks", "tracks"], ["open-speed", "speed"]]) { const on = box === id && $(box).hidden; $(box).hidden = !on; $(button).setAttribute("aria-expanded", on); }
+  for (const [button, box] of POPS) { const on = box === id && $(box).hidden; $(box).hidden = !on; $(button).setAttribute("aria-expanded", on); }
   glass();
   if (id === "tracks") $("subs").querySelector("[aria-checked=true]")?.scrollIntoView({ block: "nearest" });
 }
 $("open-tracks").onclick = () => pop("tracks");
 $("open-speed").onclick = () => pop("speed");
+$("open-list").onclick = () => { pop("list"); $("files").querySelector("[aria-checked=true]")?.scrollIntoView({ block: "nearest" }); };
+$("open-adjust").onclick = () => pop("adjust");
 function awake() {
   document.body.classList.remove("idle"); glass(); clearTimeout(idle);
-  idle = setTimeout(() => { if (now.pause || song.is || holding || !$("tracks").hidden || !$("speed").hidden || document.querySelector("#bar:hover")) return awake(); document.body.classList.add("idle"); glass(); }, 2600);
+  idle = setTimeout(() => { if (now.pause || song.is || holding || !quiet() || document.querySelector("#bar:hover")) return awake(); document.body.classList.add("idle"); glass(); }, 2600);
 }
 for (const what of ["pointermove", "pointerdown", "keydown"]) addEventListener(what, awake);
-document.body.onclick = (e) => { if (e.target === document.body || e.target === document.documentElement) $("tracks").hidden && $("speed").hidden ? toggle() : pop(null); };
+document.body.onclick = (e) => { if (e.target === document.body || e.target === document.documentElement) quiet() ? toggle() : pop(null); };
 document.body.ondblclick = (e) => { if (e.target === document.body) $("full").click(); };
 addEventListener("keydown", (e) => {
   if (e.target.tagName === "SELECT") return;
-  const run = { " ": toggle, ArrowLeft: () => call("skip", -10), ArrowRight: () => call("skip", 10), f: () => $("full").click(), m: () => $("mute").click(), ".": () => call("frame"), g: () => shift(-0.1), h: () => shift(0.1), Escape: () => ($("tracks").hidden && $("speed").hidden ? full(false) : pop(null)) }[e.key];
+  const run = { " ": toggle, ArrowLeft: () => call("skip", -10), ArrowRight: () => call("skip", 10), f: () => $("full").click(), m: () => $("mute").click(), ".": () => call("frame"), g: () => shift(-0.1), h: () => shift(0.1), n: () => play(list.at + 1), p: () => play(list.at - 1), l: loop, s: shot, t: onTop, Escape: () => (quiet() ? full(false) : pop(null)) }[e.key];
   if (run && !(e.target.type === "range" && e.key.startsWith("Arrow"))) { e.preventDefault(); run(); }
 });
 event.listen("tauri://drag-drop", (e) => {
   const subs = e.payload.paths.filter((p) => SUBTITLES.test(p)), film = e.payload.paths.find((p) => !SUBTITLES.test(p));
-  if (film) call("open", film);
+  if (film) open(film);
   setTimeout(() => subs.forEach(add), film ? 600 : 0);
 }, { target: "player" });
+$("go-on").checked = kept("next") !== "no";
+try { const [name, gains] = JSON.parse(kept("bands") || "null") ?? []; if (gains?.length === BANDS.length) tune(name, gains); } catch { /* flat */ }
+for (const el of [...looks, ...bands]) fill(el);
 fill($("volume")); choices([]); awake();
 setInterval(look, 200);

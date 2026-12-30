@@ -520,3 +520,12 @@ input[type=checkbox]:disabled { opacity: .4; }
 
 @media (max-width: 760px) { .item { grid-template-columns: 18px minmax(0, 1fr) 170px 64px 28px; column-gap: 11px; } .cat { grid-template-columns: 100px minmax(0, 1fr) 14px; } .cat .types { display: none; } .status .disk .mono { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .files .opening > .act { color: var(--link); } }
+
+/* The films to go on with. */
+#watched-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+#watched-list li { display: flex; align-items: center; gap: 6px; }
+.watch { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 14px; flex: 1; min-width: 0; padding: 10px 12px; border: 0; border-radius: 8px; background: none; text-align: left; }
+.watch:hover { background: var(--chosen); }
+.watch b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.watch small { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.watch .meter { grid-column: 1 / -1; }

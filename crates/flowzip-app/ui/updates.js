@@ -13,6 +13,10 @@ export function updates({ $, call, event, items, settings }) {
   function fill() {
     const found = !!now.new, zip = items().some((i) => i.kind === "pack" && ["active", "queued"].includes(i.status));
     $("open-update").hidden = !found;
+    // Just updated: what is new in it, until that was looked at.
+    $("open-notes").hidden = !now.updated || found;
+    $("open-notes").lastElementChild.textContent = `New in ${now.version}`;
+    $("open-notes").title = `See the patch notes of FlowZip ${now.version}`;
     $("update-title").textContent = `FlowZip ${now.new}`;
     $("update-notes").replaceChildren(...lines(now.notes).map((textContent) => make("li", { textContent })));
     $("update-hint").textContent = zip ? "A ZIP is being made. Wait until it is finished."
@@ -29,6 +33,7 @@ export function updates({ $, call, event, items, settings }) {
   }
 
   const show = () => { fill(); openDialog($("update")); };
+  const notes = () => call("patch_notes");
   const look = () => call("look_for_update", {}, true).catch(() => {});
 
   /** Which version this is, and the way to a newer one. */
@@ -37,11 +42,13 @@ export function updates({ $, call, event, items, settings }) {
     const looking = now.stage === "looking";
     return make("div", { className: "row version" },
       make("span", { className: "text" }, make("b", { textContent: `FlowZip ${now.version}` }), said ? make("small", { textContent: said }) : null),
+      make("button", { className: "button", type: "button", textContent: "Patch notes", onclick: notes }),
       now.new ? make("button", { className: "button blue", type: "button", textContent: "See what's new", onclick: show })
         : make("button", { className: "button", type: "button", disabled: looking, textContent: looking ? "Looking" : "Look for updates", onclick: look }));
   }
 
   $("open-update").onclick = show;
+  $("open-notes").onclick = notes;
   // What went wrong is said in the window itself.
   $("update-now").onclick = () => call("install_update", {}, true).catch(() => {});
   event.listen("update", (e) => { now = e.payload; fill(); });

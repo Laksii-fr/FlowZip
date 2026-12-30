@@ -16,6 +16,10 @@ typedef struct { int fbo, w, h, internal_format; } mpv_opengl_fbo;
 enum { API_TYPE = 1, GL_INIT = 2, GL_FBO = 3, FLIP_Y = 4 };
 typedef struct { int id, error; uint64_t about; void *data; } mpv_event;
 typedef struct { int reason, error; } mpv_end;
+typedef struct mpv_node { union { char *string; int flag; int64_t number; double real; struct mpv_list *list; struct mpv_bytes *bytes; } u; int format; } mpv_node;
+typedef struct mpv_list { int count; mpv_node *values; char **keys; } mpv_list;
+typedef struct mpv_bytes { void *data; size_t size; } mpv_bytes;
+enum { NODE_STRING = 1, NODE_NUMBER = 4, NODE_ARRAY = 7, NODE_MAP = 8, NODE_BYTES = 9 };
 enum { NOTHING = 0, FILE_ENDED = 7, FILE_LOADED = 8, BY_ERROR = 4 };
 enum { FORMAT_FLAG = 3, FORMAT_DOUBLE = 5 };
 
@@ -25,6 +29,8 @@ static struct {
     int (*initialize)(mpv_handle *);
     int (*command_async)(mpv_handle *, uint64_t, const char **);
     int (*command)(mpv_handle *, const char **);
+    int (*command_node)(mpv_handle *, mpv_node *, mpv_node *);
+    void (*free_node)(mpv_node *);
     mpv_event *(*wait_event)(mpv_handle *, double);
     int (*set_property_string)(mpv_handle *, const char *, const char *);
     int (*get_property)(mpv_handle *, const char *, int, void *);
@@ -50,7 +56,7 @@ static BOOL find_mpv(void) {
     if (!lib) return NO;
 #define GET(field, name) if (!(*(void **)&mpv.field = dlsym(lib, "mpv_" name))) return NO
     GET(create, "create"); GET(set_option_string, "set_option_string"); GET(initialize, "initialize");
-    GET(command_async, "command_async"); GET(command, "command"); GET(wait_event, "wait_event"); GET(set_property_string, "set_property_string");
+    GET(command_async, "command_async"); GET(command, "command"); GET(command_node, "command_node"); GET(free_node, "free_node_contents"); GET(wait_event, "wait_event"); GET(set_property_string, "set_property_string");
     GET(get_property, "get_property"); GET(get_property_string, "get_property_string"); GET(free, "free");
     GET(render_create, "render_context_create"); GET(render, "render_context_render");
     GET(render_callback, "render_context_set_update_callback"); GET(swapped, "render_context_report_swap");
@@ -272,6 +278,39 @@ char *fz_subtitles(const char *path) {
     return strdup(wrong.UTF8String ?: "");
 }
 
+/** Save the picture that is shown as the PNG `path`. mpv as FlowZip brings it has nothing to write one with. */
+void fz_shot(const char *path) {
+    if (!engine) return;
+    mpv_node words[2] = {{.u.string = "screenshot-raw", .format = NODE_STRING}, {.u.string = "video", .format = NODE_STRING}};
+    mpv_list list = {2, words, NULL};
+    mpv_node asked = {.u.list = &list, .format = NODE_ARRAY}, got = {0};
+    if (mpv.command_node(engine, &asked, &got) < 0) return;
+    int64_t w = 0, h = 0, stride = 0;
+    mpv_bytes *bytes = NULL;
+    for (int i = 0; got.format == NODE_MAP && i < got.u.list->count; i++) {
+        const char *key = got.u.list->keys[i];
+        mpv_node *v = &got.u.list->values[i];
+        if (!strcmp(key, "w")) w = v->u.number;
+        else if (!strcmp(key, "h")) h = v->u.number;
+        else if (!strcmp(key, "stride")) stride = v->u.number;
+        else if (!strcmp(key, "data") && v->format == NODE_BYTES) bytes = v->u.bytes;
+    }
+    // Blue, green, red and a byte that says nothing.
+    if (bytes && w > 0 && h > 0 && stride >= w * 4 && bytes->size >= (size_t)(stride * h)) {
+        CGColorSpaceRef rgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef into = CGBitmapContextCreate(bytes->data, w, h, 8, stride, rgb, kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
+        CGImageRef image = into ? CGBitmapContextCreateImage(into) : NULL;
+        if (image) {
+            NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:image];
+            [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@(path) atomically:YES];
+            CGImageRelease(image);
+        }
+        if (into) CGContextRelease(into);
+        CGColorSpaceRelease(rgb);
+    }
+    mpv.free_node(&got);
+}
+
 static void ask(const char *a, const char *b, const char *c) {
     const char *all[] = {a, b, c, NULL};
     mpv.command_async(engine, 0, all);
@@ -339,7 +378,7 @@ char *fz_state(void) {
             if (mpv.get_property(engine, name.UTF8String, FORMAT_DOUBLE, &d) >= 0 && isfinite(d)) now[name] = @(d);
         for (NSString *name in @[@"pause", @"eof-reached", @"seeking"])
             if (mpv.get_property(engine, name.UTF8String, FORMAT_FLAG, &flag) >= 0) now[name] = flag == 1 ? @YES : @NO;
-        for (NSString *name in @[@"media-title", @"metadata", @"track-list", @"sub-text", @"sub-font", @"sub-ass-override", @"hwdec-current", @"video-codec", @"audio-codec-name", @"file-format", @"width", @"height"]) {
+        for (NSString *name in @[@"media-title", @"metadata", @"track-list", @"sub-text", @"sub-font", @"sub-ass-override", @"af", @"hwdec-current", @"video-codec", @"audio-codec-name", @"file-format", @"width", @"height"]) {
             char *said = mpv.get_property_string(engine, name.UTF8String);
             if (said) now[name] = @(said);
             mpv.free(said);

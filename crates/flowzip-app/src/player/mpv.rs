@@ -26,13 +26,14 @@ const NUMBERS: [&str; 10] = [
     "frame-drop-count",
 ];
 const FLAGS: [&str; 3] = ["pause", "eof-reached", "seeking"];
-const TEXTS: [&str; 12] = [
+const TEXTS: [&str; 13] = [
     "media-title",
     "metadata",
     "track-list",
     "sub-text",
     "sub-font",
     "sub-ass-override",
+    "af",
     "hwdec-current",
     "video-codec",
     "audio-codec-name",
@@ -308,6 +309,21 @@ pub fn state() -> Value {
         now.insert("error".into(), trouble.clone().into());
     }
     now.into()
+}
+
+/// Save the picture that is shown as the PNG `path`.
+pub fn shot(path: &str) {
+    let words = ["screenshot-to-file", path, "video"].map(c);
+    let all = [
+        words[0].as_ptr(),
+        words[1].as_ptr(),
+        words[2].as_ptr(),
+        null(),
+    ];
+    if let Some((mpv, e)) = engine() {
+        // SAFETY: a list of strings that ends with none.
+        unsafe { (mpv.command)(e, all.as_ptr()) };
+    }
 }
 
 /// Show the subtitles in the file at `path`: what is wrong with it, or nothing.

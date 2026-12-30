@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""The real app, tried by a script in its own window (src/trial.rs), with a list and folders of its own:
+python3 crates/flowzip-app/tests/trial.py player [...]. Builds what is there first. Needs a screen, and
+ffmpeg for the films. DIR in a script is a folder with what `made` puts there."""
+import json, os, pathlib, shutil, subprocess, sys, tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+
+
+def ffmpeg(*args):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *map(str, args)], check=True)
+
+
+def made(dir):
+    films = dir / "Show"
+    films.mkdir(parents=True)
+    for n in (1, 2, 10):
+        ffmpeg("-f", "lavfi", "-i", "testsrc2=size=640x360:rate=10", "-f", "lavfi", "-i", f"sine={200 * n}", "-t", 400 if n == 1 else 12,
+               "-c:v", "libx264", "-preset", "ultrafast", "-g", 20, "-c:a", "aac", films / f"Show {n}.mkv")
+
+
+def item(id, path, **more):
+    return {"id": id, "url": "https://a.test/f", "name": path.name, "kind": "file", "status": "done", "path": str(path), "size": 1, "downloaded": 1, "picked": None,
+            "files": 0, "skipped": [], "error": None, "added": 1, "finished": 2, "category": "video", **more}
+
+
+def run(name):
+    dir = pathlib.Path(tempfile.mkdtemp(prefix="flowzip-trial-"))
+    try:
+        made(dir)
+        (dir / "data").mkdir()
+        items = [item(1, dir / "Show/Show 1.mkv")]
+        (dir / "data/downloads.json").write_text(json.dumps({"items": items, "settings": {"folder": str(dir / "saved")}, "queues": []}))
+        script = dir / "script.js"
+        script.write_text(f"const DIR = {json.dumps(str(dir))};\n" + (HERE / "trial" / f"{name}.js").read_text())
+        env = {**os.environ, "FLOWZIP_DATA": str(dir / "data"), "FLOWZIP_TRY": str(script), "HOME": os.environ["HOME"]}
+        done = subprocess.run([ROOT / "target/debug/flowzip-app"], env=env, timeout=150, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        print(f"--- {name}\n{done.stdout}", end="")
+        return done.returncode == 0 and "FAILED" not in done.stdout
+    finally:
+        shutil.rmtree(dir, ignore_errors=True)
+
+
+subprocess.run(["cargo", "build", "-q", "-p", "flowzip-app"], cwd=ROOT, check=True)
+bad = [name for name in sys.argv[1:] or sorted(p.stem for p in (HERE / "trial").glob("*.js")) if not run(name)]
+sys.exit(f"failed: {', '.join(bad)}" if bad else 0)

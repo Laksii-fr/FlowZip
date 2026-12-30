@@ -35,6 +35,7 @@ const view = { free: 214 * GB, power: null, queues: location.search == "?empty" 
   item(9, "magnet:?xt=urn:btih:aa", "torrent", "active", 3.6 * GB, 1.2 * GB, { name: "Open Film Archive", category: "video", speed: 6 * MB, up: 300 * 1024, connections: 24, parts: [[.02, .2], [.4, .49], [.8, .87]] }),
   item(10, "magnet:?xt=urn:btih:bb", "torrent", "active", 620 * MB, 620 * MB, { name: "linux-live.iso", category: "archive", sharing: true, up: 900 * 1024, uploaded: 210 * MB, connections: 7 })] };
 const names = ["README.md", "LICENSE.txt", ...[..."abcdefghijkl"].flatMap((c) => [1, 2, 3].map((n) => `scenes/${c}/frame-000${n}.png`)), "video/flythrough.mp4", "private/keys.bin"];
+let watched = [["The Long Way Round/Episode 02.mkv", 1312, 5640], ["opening-keynote-2026.mp4", 4100, 6000]].map(([p, at, length]) => ({ path: `/Users/me/Downloads/Video/${p}`, at, length, when: 1 }));
 const heard = {}, listen = (e) => heard.view?.(e);
 const APPS = __CATALOG__, notHere = ["git", "cursor", "7zip", "sharex", "everything", "powertoys", "nvidia", "amd", "intel", "ghub", "options", "zoom"];
 APPS.forEach((a, i) => { const off = notHere.includes(a.id), has = ["slack", "discord", "vlc", "obsidian"].includes(a.id);
@@ -43,7 +44,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function work() { let a; while ((a = APPS.find((a) => a.task?.stage == "waiting"))) { a.task.stage = "running"; heard.apps(); await wait(window.pace ?? 1200);
   if (a.id == "postman") { a.task.stage = "failed"; a.task.why = "Download failed: the server didn't answer"; } else { a.task.stage = "done"; a.facts.installed = a.task.act != "uninstall"; a.facts.has = a.facts.installed ? a.facts.version : null; a.facts.update = false; } heard.apps(); } }
 let looked = false;
-const news = { version: "0.6.0", stage: "idle", new: null, notes: null, got: 0, why: null }, say = async (v, ms) => { Object.assign(news, { why: null }, v); heard.update({ payload: { ...news } }); await wait(ms); };
+const news = { version: "0.6.0", stage: "idle", new: null, notes: null, got: 0, why: null, updated: location.search == "?updated" }, say = async (v, ms) => { Object.assign(news, { why: null }, v); heard.update({ payload: { ...news } }); await wait(ms); };
 const tools = { ready: false, getting: null, problem: null };
 const calls = { "plugin:window|is_maximized": () => !!window.full, "plugin:window|toggle_maximize": () => { window.full = !window.full; dispatchEvent(new Event("resize")); }, "plugin:window|minimize": () => null, "plugin:window|close": () => { window.gone = true; },
   apps: () => ({ tool: location.search == "?notool" ? null : "brew", looked, apps: APPS }), apps_look: async () => { await wait(300); looked = true; }, app_page: () => null,
@@ -87,11 +88,15 @@ const calls = { "plugin:window|is_maximized": () => !!window.full, "plugin:windo
   install_update: async () => { for (let got = 0; got < 1; got += .2) await say({ stage: "getting", got }, 250); await say({ stage: "installing", got: 1 }, 600); await say({ stage: "found", why: "The update couldn't be installed: FlowZip is on a disk that can't be written to" }, 0); },
   ready: async ({ id, search }) => { await wait(60); const n = view.items.find((i) => i.id == id).files, all = Array.from({ length: n }, (_, i) => [`${["beach", "city", "hills"][i % 3]}/photo-${String(i).padStart(4, "0")}.jpg`, (i % 9 + 1) * MB]).sort().filter((f) => f[0].includes(search.toLowerCase())); return [all.slice(0, 300), all.length]; },
   open_ready: ({ name }) => { window.opened = name; return null; },
-  play: ({ id }) => { window.played = id; },
+  play: ({ id }) => { window.played = id; }, play_file: ({ path }) => { window.played = path; }, patch_notes: () => { news.updated = false; heard.update({ payload: { ...news } }); },
+  unfinished: () => watched, forget_watched: ({ path }) => { watched = path ? watched.filter((w) => w.path != path) : []; },
+  player_state: () => ({ engine: "mpv", opened: 1, duration: 5640, "time-pos": 1312, volume: 100, speed: 1, "media-title": "Episode 02.mkv", "track-list": JSON.stringify([{ id: 1, type: "video", selected: true }, { id: 1, type: "audio", lang: "en", selected: true, "demux-channel-count": 6 }, { id: 1, type: "sub", lang: "en" }]) }),
+  player_do: ({ what, value }) => { (window.did ??= []).push([what, value]); }, player_fonts: () => ["Georgia"], player_panel: () => null, player_shot: () => "/Users/me/Pictures/FlowZip/Episode 02 001.png", player_on_top: () => null, player_open: () => null,
+  player_list: () => [[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `/Users/me/Downloads/Video/The Long Way Round/Episode 0${n}.mkv`), 1],
   drag_out: ({ id }) => { window.dragged = id; setTimeout(() => heard.dragged?.({}), 1500); },
   open: () => { throw "/Users/me/Downloads/opening-keynote-2026.mp4 was moved or deleted."; } };
 window.offer = async (url) => heard.offer({ payload: { ...(await calls.look({ url })), offer: 1 } });
-window.__TAURI__ = { core: { invoke: async (name, args) => structuredClone(await calls[name](args)) }, event: { listen: (name, f) => (heard[name] = f) } };
+window.__TAURI__ = { core: { invoke: async (name, args) => structuredClone(await calls[name](args)) }, event: { listen: (name, f) => (heard[name] = f) }, window: { getCurrentWindow: () => ({ isFullscreen: async () => false, setFullscreen() {} }) } };
 </script>"""
 
 
@@ -105,7 +110,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=ui)
 
     def do_GET(self):
-        page = {"/": "index.html", "/download.html": "download.html"}.get(self.path.split("?")[0])
+        page = {"/": "index.html", "/download.html": "download.html", "/player.html": "player.html"}.get(self.path.split("?")[0])
         if not page:
             return super().do_GET()
         with open(os.path.join(self.directory, page), encoding="utf-8") as f:

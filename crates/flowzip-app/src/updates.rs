@@ -2,7 +2,7 @@
 //! .github/workflows/release.yml) is looked at every few minutes; nothing is fetched or installed until
 //! the user says so, and only what is signed with FlowZip's own key is.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
@@ -15,6 +15,8 @@ use tauri_plugin_updater::{Update, UpdaterExt as _};
 use crate::manager::Manager;
 use crate::settings::Settings;
 
+/// What is new in each version.
+const NOTES: &str = "https://flowzip.site/patch-notes";
 const PAGE: &str = "https://github.com/Laksii-fr/FlowZip/releases/latest";
 /// How long after a look the next one comes: one that failed, as without a connection, is soon
 /// done again, and so is one when the user comes back to the window.
@@ -49,6 +51,8 @@ pub struct View {
     /// How much of it is here, from 0 to 1.
     got: f64,
     why: Option<String>,
+    /// This version is new here, and what is new in it wasn't looked at yet.
+    updated: bool,
 }
 
 #[derive(Default)]
@@ -64,18 +68,32 @@ pub struct Updates {
     app: AppHandle,
     /// Where the version the user was told of is kept: each is told once.
     told: PathBuf,
+    /// Where the version whose patch notes needn't be offered any more is kept.
+    seen: PathBuf,
     /// The user is back at the window.
     back: tokio::sync::Notify,
     inner: Mutex<Inner>,
 }
 
 impl Updates {
-    pub fn new(app: AppHandle, told: PathBuf) -> Updates {
+    /// `data`: FlowZip's own folder.
+    pub fn new(app: AppHandle, data: &Path) -> Updates {
         let mut inner = Inner::default();
-        inner.view.version = app.package_info().version.to_string();
+        let version = app.package_info().version.to_string();
+        let seen = data.join("notes-seen");
+        // Before there were patch notes, only the list told that FlowZip was here already.
+        inner.view.updated = match std::fs::read_to_string(&seen) {
+            Ok(before) => before != version,
+            Err(_) => data.join("downloads.json").exists(),
+        };
+        if !inner.view.updated {
+            let _ = std::fs::write(&seen, &version);
+        }
+        inner.view.version = version;
         Updates {
             app,
-            told,
+            told: data.join("update-told"),
+            seen,
             back: Default::default(),
             inner: Mutex::new(inner),
         }
@@ -87,6 +105,15 @@ impl Updates {
 
     pub fn view(&self) -> View {
         self.lock().view.clone()
+    }
+
+    /// Show what is new in this version, in the browser. It isn't offered again.
+    pub fn notes(&self) -> anyhow::Result<()> {
+        let version = self.view().version;
+        tauri_plugin_opener::open_url(format!("{NOTES}#v{version}"), None::<&str>)?;
+        let _ = std::fs::write(&self.seen, version);
+        self.change(|v| v.updated = false);
+        Ok(())
     }
 
     fn change(&self, how: impl FnOnce(&mut View)) {

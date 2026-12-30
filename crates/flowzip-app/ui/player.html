@@ -9,8 +9,8 @@
 <div id="bar" data-glass="18">
   <div class="line">
     <div class="side"><button id="mute" aria-label="Mute"></button><input id="volume" type="range" min="0" max="100" value="100" aria-label="Volume"></div>
-    <div class="mid"><button id="back" class="ten" aria-label="Back 10 seconds"></button><button id="play" class="big" aria-label="Pause"></button><button id="fwd" class="ten" aria-label="Forward 10 seconds"></button></div>
-    <div class="side end"><button id="open-tracks" aria-label="Subtitles and sound" aria-expanded="false"></button><button id="open-speed" aria-label="Speed" aria-expanded="false"></button><button id="full" aria-label="Full screen"></button></div>
+    <div class="mid"><button id="prev" aria-label="Previous" title="Previous (P)" hidden></button><button id="back" class="ten" aria-label="Back 10 seconds"></button><button id="play" class="big" aria-label="Pause"></button><button id="fwd" class="ten" aria-label="Forward 10 seconds"></button><button id="next" aria-label="Next" title="Next (N)" hidden></button></div>
+    <div class="side end"><button id="open-list" aria-label="What is played next" title="What is played next" aria-expanded="false" hidden></button><button id="open-adjust" aria-label="Picture and sound" title="Picture and sound" aria-expanded="false"></button><button id="open-tracks" aria-label="Subtitles and sound" aria-expanded="false"></button><button id="open-speed" aria-label="Speed" aria-expanded="false"></button><button id="top" aria-label="Small window over the others" title="Small window over the others (T)" aria-pressed="false"></button><button id="full" aria-label="Full screen" title="Full screen (F)"></button></div>
   </div>
   <div class="line time"><span id="now">0:00</span><input id="at" type="range" min="0" max="1000" value="0" step="0.1" aria-label="Position"><span id="left">0:00</span></div>
 </div>
@@ -23,8 +23,15 @@
     <div class="step"><label for="font">Subtitle font</label><select id="font"></select></div>
   </div>
 </div>
-<div id="speed" class="pop thin" data-glass="18" hidden><h2>Speed</h2><div id="speeds"></div></div>
+<div id="speed" class="pop thin" data-glass="18" hidden><h2>Speed</h2><div id="speeds"></div><h2>Repeat</h2><button id="loop">Repeat a part…</button></div>
+<div id="list" class="pop one" data-glass="18" hidden><h2>In this folder</h2><div id="files" class="list"></div><label class="check"><input id="go-on" type="checkbox"> Play the next one by itself</label></div>
+<div id="adjust" class="pop" data-glass="18" hidden>
+  <section id="picture"><h2>Picture</h2></section>
+  <section><h2>Sound</h2><div id="bands"></div><div class="row"><span class="grow"><select id="preset" aria-label="Equalizer"></select></span></div></section>
+  <div id="adjust-end"><button id="turn">Turn</button><button id="shape">Shape: as it is</button><button id="fill">Fill the window</button><button id="shot">Save picture</button><button id="as-it-was">Reset</button></div>
+</div>
 <p id="say" role="status" hidden></p>
+<p id="again" hidden><span></span><button id="from-start">Start over</button></p>
 <p id="wait" role="status" hidden></p>
 <p id="wrong" hidden></p>
 </body></html>

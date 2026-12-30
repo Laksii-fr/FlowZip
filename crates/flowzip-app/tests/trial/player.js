@@ -1,0 +1,37 @@
+// The player: going on where a film was left, the next episode, a repeated part, the picture and the sound.
+const state = () => invoke("player_state"), run = (what, value = "") => invoke("player_do", { what, value: String(value) });
+await invoke("play", { id: 1 });
+await run("volume", 0);
+await until("the film", async () => (await state())["time-pos"] > 0.3);
+let [files, at] = await invoke("player_list");
+is("episodes in their order", files.map((f) => f.split(/[\\/]/).pop()).join() === "Show 1.mkv,Show 2.mkv,Show 10.mkv" && at === 0, files);
+await run("seek", 200);
+await until("the skip", async () => (await state())["time-pos"] > 200.5);
+await wait(5500);
+is("it is among those to go on with", (await invoke("unfinished"))[0]?.at > 200, await invoke("unfinished"));
+await invoke("player_open", { path: files[1] });
+await until("the next one, from its start", async () => { const s = await state(); return s["media-title"]?.startsWith("Show 2") && s["time-pos"] < 3 && s["time-pos"] > 0.2; });
+await run("seek", 11);
+await until("the one after it, by itself", async () => (await state())["media-title"]?.startsWith("Show 10"), 20000);
+await invoke("play", { id: 1 });
+const s = await until("the first again", async () => { const s = await state(); return s["media-title"]?.startsWith("Show 1.") && s["time-pos"] > 1 && s; });
+is("it goes on where it was left", s["time-pos"] > 200 && s["time-pos"] < 215, s["time-pos"]);
+await within("player", `
+  const $ = (id) => document.getElementById(id), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  tell("ok  says so:", $("again").textContent, String(!$("again").hidden));
+  $("preset").value = "More bass"; $("preset").onchange();
+  $("loop").click(); await wait(1500); $("loop").click(); await wait(300);
+  tell($("loop").textContent === "Stop repeating" && $("at").classList.contains("loops") ? "ok  a part is repeated" : "FAILED to repeat: " + $("loop").textContent);
+  $("open-adjust").click(); await wait(300);
+  tell($("adjust").hidden ? "FAILED: no panel" : "ok  picture and sound");
+`);
+await wait(3500);
+const now = await state();
+is("it stays in the part", now["time-pos"] < s["time-pos"] + 6, [s["time-pos"], now["time-pos"]]);
+is("the sound goes through the equalizer", now.af?.includes("equalizer=f=60"), now.af);
+const shot = await invoke("player_shot");
+tell("SHOT", shot);
+await invoke("player_on_top", { on: true });
+await wait(400);
+await within("player", `tell(innerWidth < 600 ? "ok  small" : "FAILED: still large " + innerWidth)`);
+await invoke("player_on_top", { on: false });

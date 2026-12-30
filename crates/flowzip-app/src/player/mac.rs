@@ -12,6 +12,7 @@ unsafe extern "C" {
     fn fz_state() -> *mut c_char;
     fn fz_fonts() -> *mut c_char;
     fn fz_subtitles(path: *const c_char) -> *mut c_char;
+    fn fz_shot(path: *const c_char);
     fn fz_panel(id: *const c_char, x: f64, y: f64, w: f64, h: f64, r: f64, shown: bool);
     fn free(p: *mut c_void);
 }
@@ -54,6 +55,11 @@ pub fn fonts() -> Vec<String> {
 /// Show the subtitles in the file at `path`: what is wrong with it, or nothing.
 pub fn subtitles(path: &str) -> String {
     unsafe { text(fz_subtitles(c(path).as_ptr())) }
+}
+
+/// Save the picture that is shown as the PNG `path`.
+pub fn shot(path: &str) {
+    unsafe { fz_shot(c(path).as_ptr()) };
 }
 
 pub fn panel(id: &str, [x, y, w, h]: [f64; 4], r: f64, shown: bool) {

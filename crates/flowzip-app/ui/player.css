@@ -6,7 +6,7 @@ body { color: #fff; font: 500 13px/1.4 Inter, sans-serif; user-select: none; -we
 body.idle { cursor: none; }
 header { position: fixed; inset: 0 0 auto; height: 52px; display: grid; place-items: center; transition: opacity .3s; }
 h1 { font-size: 14px; font-weight: 600; text-shadow: 0 1px 4px rgb(0 0 0 / .6); }
-#bar { position: fixed; left: 50%; bottom: 26px; width: min(700px, calc(100vw - 40px)); padding: 10px 18px 14px; transform: translateX(-50%); border-radius: 18px; background: rgb(24 25 28 / .5); transition: opacity .3s; }
+#bar { position: fixed; left: 50%; bottom: 26px; width: min(780px, calc(100vw - 40px)); padding: 10px 18px 14px; transform: translateX(-50%); border-radius: 18px; background: rgb(24 25 28 / .5); transition: opacity .3s; }
 .idle header, .idle #bar { opacity: 0; pointer-events: none; }
 /* A song has no picture: this is there instead. Its cover is mpv's, seen through the hole that #art is
    in the ground around it (`song` in player.js). */
@@ -30,7 +30,7 @@ body:not(.bare) #note { display: none; }
 @media (prefers-reduced-motion: reduce) { .plays .beats i { animation: none; transform: scaleY(.6); } }
 .is-song h1 { visibility: hidden; }
 .line { display: flex; align-items: center; justify-content: space-between; }
-.side { display: flex; align-items: center; gap: 6px; width: 170px; }
+.side { display: flex; align-items: center; gap: 4px; width: 214px; }
 .end { justify-content: flex-end; }
 .mid { display: flex; align-items: center; gap: 14px; }
 .time { gap: 13px; margin-top: 6px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
@@ -48,7 +48,7 @@ input[type=range] { --at: 0%; appearance: none; -webkit-appearance: none; flex: 
 input::-webkit-slider-runnable-track { height: 5px; border-radius: 5px; background: linear-gradient(90deg, var(--fill, #fff) var(--at), transparent 0), var(--there, linear-gradient(transparent, transparent)), rgb(255 255 255 / .3); }
 input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4.5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .4); }
 #at { --fill: #6f9ff0; }
-.pop { position: fixed; bottom: 138px; right: calc(50% - min(350px, 50vw - 20px)); width: 470px; max-height: calc(100vh - 200px); padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; border-radius: 18px; background: rgb(24 25 28 / .5); overflow-y: auto; }
+.pop { position: fixed; bottom: 138px; right: calc(50% - min(390px, 50vw - 20px)); width: 470px; max-height: calc(100vh - 200px); padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; border-radius: 18px; background: rgb(24 25 28 / .5); overflow-y: auto; }
 .thin { width: 170px; grid-template-columns: 1fr; gap: 4px; }
 h2 { margin: 0 9px 5px; font-size: 12px; font-weight: 400; color: rgb(255 255 255 / .72); }
 .list { display: grid; gap: 1px; max-height: 170px; overflow-y: auto; }
@@ -70,3 +70,31 @@ h2 { margin: 0 9px 5px; font-size: 12px; font-weight: 400; color: rgb(255 255 25
 #wait { position: fixed; top: 50%; left: 50%; padding: 10px 16px; border-radius: 9px; background: rgb(26 27 30 / .88); transform: translate(-50%, -50%); z-index: 2; max-width: 80vw; text-align: center; pointer-events: none; }
 #wrong { position: fixed; inset: 0; display: grid; place-items: center; padding: 40px; font-size: 15px; text-align: center; pointer-events: none; }
 .plain #bar, .plain .pop { background: rgb(28 29 32 / .88); border: 1px solid rgb(255 255 255 / .14); }
+
+/* What is in the folder, and how picture and sound are. */
+.one { width: 340px; grid-template-columns: 1fr; gap: 6px; }
+.one .list { max-height: min(300px, 45vh); }
+.check { display: flex; align-items: center; gap: 8px; padding: 9px 9px 2px; border-top: 1px solid rgb(255 255 255 / .16); }
+#speed h2 + button { color: #a9c6fa; }
+#adjust { width: 560px; }
+#picture label { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 10px; height: 30px; padding: 0 9px; }
+#bands { display: flex; justify-content: space-between; height: 122px; padding: 0 9px; }
+#bands label { display: grid; justify-items: center; align-content: end; gap: 4px; width: 26px; font-size: 11px; color: rgb(255 255 255 / .72); }
+#bands input { width: 96px; height: 18px; margin: 39px -39px; transform: rotate(-90deg); flex: none; }
+#preset { width: 100%; height: 30px; margin-top: 8px; padding: 0 9px; border: 1px solid rgb(255 255 255 / .2); border-radius: 8px; background: none; color: inherit; font: inherit; }
+#preset option { background: #222327; }
+#adjust-end { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; padding-top: 12px; border-top: 1px solid rgb(255 255 255 / .16); }
+#adjust-end button { width: auto; border: 1px solid rgb(255 255 255 / .2); border-radius: 8px; }
+#as-it-was { margin-left: auto; }
+#again { position: fixed; left: 24px; bottom: 150px; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 10px; background: rgb(26 27 30 / .88); }
+#again button { width: auto; height: 28px; padding: 0 12px; border-radius: 7px; background: rgb(255 255 255 / .16); }
+#top[aria-pressed=true], #loop[aria-pressed=true] { background: rgb(255 255 255 / .24); }
+/* The part that is repeated, over the timeline. */
+#at.loops { --there: linear-gradient(90deg, transparent var(--a), #ffb938 var(--a) var(--b), transparent var(--b)); }
+/* Beside other work there is room for little. */
+@media (max-width: 640px) {
+  #bar { bottom: 10px; padding: 4px 12px 8px; }
+  #bar .side:first-child, #open-tracks, #open-speed, #open-list, #open-adjust, #prev, #next { display: none !important; }
+  .side { width: auto; } .big { width: 40px; height: 40px; } .ten { width: 34px; height: 34px; } .time { margin-top: 0; }
+  #again { left: 10px; bottom: 96px; } #song { inset: 30px 0 90px; } #art { width: 90px; }
+}

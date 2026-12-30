@@ -5,6 +5,7 @@ mod browser;
 mod extension;
 #[cfg(any(windows, test))]
 mod filetypes;
+mod history;
 mod hub;
 mod manager;
 mod mark;
@@ -18,6 +19,8 @@ mod stream;
 #[cfg(test)]
 mod tests;
 mod torrents;
+#[cfg(debug_assertions)]
+mod trial;
 mod updates;
 mod videos;
 
@@ -319,6 +322,23 @@ async fn play(
     player::play(&app, &path)
 }
 
+/// The films to go on with.
+#[tauri::command]
+fn unfinished(history: State<history::History>) -> Vec<history::Seen> {
+    history.unfinished()
+}
+
+#[tauri::command]
+fn forget_watched(history: State<history::History>, path: Option<PathBuf>) {
+    history.forget(path.as_deref());
+}
+
+/// Play one of [`unfinished`].
+#[tauri::command]
+async fn play_file(app: AppHandle, path: PathBuf) -> Said<()> {
+    player::play(&app, &path)
+}
+
 /// Drag what was downloaded out of the window, as from a folder: it is copied to where it is
 /// dropped. Said again with "dragged" once it was dropped, or wasn't.
 #[tauri::command]
@@ -419,6 +439,12 @@ fn update(news: News) -> updates::View {
 #[tauri::command]
 async fn look_for_update(news: News<'_>, manager: Shared<'_>) -> Said<()> {
     news.look(&manager.settings(), true).await.map_err(said)
+}
+
+/// What is new in this version, on FlowZip's website.
+#[tauri::command]
+async fn patch_notes(news: News<'_>) -> Said<()> {
+    news.notes().map_err(said)
 }
 
 #[tauri::command]
@@ -790,7 +816,8 @@ fn main() {
             app.manage(Data(data.clone(), real));
             app.manage(Ready::default());
             app.manage(stream::Streams::default());
-            let news = Arc::new(Updates::new(app.handle().clone(), data.join("update-told")));
+            app.manage(history::History::open(&data));
+            let news = Arc::new(Updates::new(app.handle().clone(), &data));
             app.manage(news.clone());
             if real {
                 let manager = manager.clone();
@@ -838,6 +865,8 @@ fn main() {
                 .decorations(framed())
                 .build()?;
             ground(&main);
+            #[cfg(debug_assertions)]
+            trial::begin(app.handle());
 
             // The browser's requests: looked for often, and from the start, not once the window
             // is there. The browser's download waits meanwhile.
@@ -957,7 +986,16 @@ fn main() {
             open_ready,
             drag_out,
             play,
+            #[cfg(debug_assertions)]
+            trial::trial,
             player::player_do,
+            player::player_open,
+            player::player_list,
+            player::player_shot,
+            player::player_on_top,
+            unfinished,
+            forget_watched,
+            play_file,
             player::player_state,
             player::player_fonts,
             player::player_subtitles,
@@ -968,6 +1006,7 @@ fn main() {
             update,
             look_for_update,
             install_update,
+            patch_notes,
             choose_folder,
             choose_file,
             default_apps,

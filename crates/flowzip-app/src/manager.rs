@@ -1714,6 +1714,14 @@ impl Manager {
         Ok((film, None))
     }
 
+    /// Where what is played of the download `id` will be once it is finished.
+    pub fn film_path(&self, id: u64) -> Option<PathBuf> {
+        match self.film(id) {
+            Ok((film, _)) if film.of != Of::Picture => Some(film.path),
+            _ => self.path(id),
+        }
+    }
+
     /// Where `film`, which is what is played of the download `id`, has its bytes from `at` on.
     pub fn place(&self, id: u64, film: &Film, at: u64) -> Place {
         let inner = self.lock();

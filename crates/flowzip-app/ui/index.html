@@ -21,6 +21,8 @@
   </nav>
   <nav class="places" aria-label="FlowZip">
     <button class="button blue" id="open-update" hidden><svg class="icon"><use href="icons.svg#arrow-down-to-line"/></svg>Update</button>
+    <button id="open-notes" hidden><svg class="icon"><use href="icons.svg#list"/></svg><span></span></button>
+    <button id="open-watched" hidden><svg class="icon"><use href="icons.svg#play"/></svg><span>Continue watching</span></button>
     <button id="open-apps" title="Choose several apps and install them all at once"><svg class="icon"><use href="icons.svg#layout-grid"/></svg><span>Install apps</span><span class="mono" id="apps-busy" hidden></span></button>
     <button id="open-settings"><svg class="icon"><use href="icons.svg#settings"/></svg><span>Settings</span></button>
   </nav>
@@ -241,6 +243,14 @@
       <p class="note">Can't find it? <button type="button" class="link" id="extend-show">Show the folder</button> and drag it onto the extensions page.</p>
     </div>
     <footer><p id="extend-state" role="status"></p><button type="button" class="button" id="extend-done">Close</button></footer>
+  </form>
+</dialog>
+
+<dialog id="watched" class="sheet" aria-labelledby="watched-title">
+  <form method="dialog">
+    <header><h2 id="watched-title">Continue watching</h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
+    <div class="scroll"><ul id="watched-list"></ul></div>
+    <footer><p></p><button type="button" class="button" id="watched-clear">Clear the list</button></footer>
   </form>
 </dialog>
 

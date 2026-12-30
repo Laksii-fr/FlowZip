@@ -5,6 +5,7 @@ import { openMenu } from "./menu.js";
 import { fileIcon, folderOf, icon, make, settingsPage, wear } from "./settings.js";
 import { inQueue, queueChoice, queueNote, queuesPage, THENS } from "./queues.js";
 import { updates } from "./updates.js";
+import { watched } from "./watched.js";
 import { openDialog, windowButtons } from "./window.js";
 import { bytes, count, fileSign, from, left, plays, short, speedIn, watchable } from "./words.js";
 
@@ -799,6 +800,7 @@ async function extend(browser, then) {
 
 // ---- Settings
 
+watched({ $, call });
 const news = updates({ $, call, event, items: () => view.items, settings: () => view.settings });
 const page = settingsPage({ root: $("settings-page"), nav: $("sections"), search: $("settings-search"), get: () => view.settings, call, short, extend, news });
 const drawQueues = queuesPage({ $, call, get: () => view, shown: () => (place === "home" ? shown.queue : null), choose: (queue) => { change({ queue, status: "all", category: "all" }); show("home"); } });
