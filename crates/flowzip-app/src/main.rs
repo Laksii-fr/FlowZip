@@ -529,7 +529,7 @@ async fn choose_file(app: AppHandle) -> Option<PathBuf> {
     files.blocking_pick_file()?.into_path().ok()
 }
 
-/// Where Windows has the user choose what opens archives, torrents and magnet links.
+/// Where Windows has the user choose what opens archives, videos, songs, torrents and magnet links.
 #[tauri::command]
 fn default_apps() -> Said<()> {
     tauri_plugin_opener::open_url(
@@ -539,8 +539,8 @@ fn default_apps() -> Said<()> {
     .map_err(said)
 }
 
-/// Archives, .torrent files and magnet links the system had FlowZip open, until the window is there
-/// to show them. Nothing is extracted or downloaded before the user says so.
+/// Archives, videos, songs, .torrent files and magnet links the system had FlowZip open, until the
+/// window is there to show them. Nothing is extracted or downloaded before the user says so.
 #[derive(Default)]
 struct Opened(Mutex<Vec<String>>, Mutex<Clicks>);
 
@@ -557,11 +557,22 @@ fn opened(app: &AppHandle, args: impl IntoIterator<Item = String>, cwd: &Path) -
     }
     let found = args.into_iter().filter_map(|arg| to_open(&arg, cwd));
     let found: Vec<String> = found.collect();
-    let small = !found.is_empty() && found.iter().all(|f| is_archive(f));
+    let small = !found.is_empty() && found.iter().all(|f| has_own_window(f));
     let state = app.state::<Opened>();
     let mut all = state.0.lock().unwrap_or_else(|e| e.into_inner());
     all.extend(found);
     small
+}
+
+/// Whether what [`to_open`] found is a video or a song.
+fn is_film(found: &str) -> bool {
+    let path = Path::new(found);
+    path.is_absolute() && player::plays(path)
+}
+
+/// Whether what [`to_open`] found is shown in a small window or the player, not in FlowZip's.
+fn has_own_window(found: &str) -> bool {
+    is_archive(found) || is_film(found)
 }
 
 /// Whether what [`to_open`] found is an archive, not a torrent.
@@ -584,7 +595,9 @@ fn to_open(arg: &str, cwd: &Path) -> Option<String> {
         None => cwd.join(arg),
     };
     let torrent = path.extension()?.eq_ignore_ascii_case("torrent");
-    let named = torrent || flowzip::unpack::is_archive(&path.file_name()?.to_string_lossy());
+    let named = torrent
+        || player::plays(&path)
+        || flowzip::unpack::is_archive(&path.file_name()?.to_string_lossy());
     (named && path.is_file()).then(|| path.to_string_lossy().into_owned())
 }
 
@@ -788,7 +801,7 @@ fn main() {
             // A Mac said so before.
             let before = app.state::<Opened>();
             let before = before.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            let small = small || (!before.is_empty() && before.iter().all(|f| is_archive(f)));
+            let small = small || (!before.is_empty() && before.iter().all(|f| has_own_window(f)));
             if small {
                 small::set_quiet(app.handle(), true);
             }
@@ -852,13 +865,19 @@ fn main() {
                         tauri::async_runtime::spawn(async move { manager.care().await });
                     }
                     let state = app.state::<Opened>();
-                    // Archives have windows of their own, which wait for nothing.
-                    let archives: Vec<String> = {
+                    // Archives and films have windows of their own, which wait for nothing.
+                    let (films, archives): (Vec<String>, Vec<String>) = {
                         let mut all = state.0.lock().unwrap_or_else(|e| e.into_inner());
-                        let (small, rest) = all.drain(..).partition(|f| is_archive(f));
+                        let (own, rest) = all.drain(..).partition(|f| has_own_window(f));
                         *all = rest;
-                        small
+                        let own: Vec<String> = own;
+                        own.into_iter().partition(|f| is_film(f))
                     };
+                    // There is one player: of several, the first is played.
+                    if let Some(film) = films.into_iter().next() {
+                        let app = app.clone();
+                        std::thread::spawn(move || player::play_opened(&app, Path::new(&film)));
+                    }
                     for path in archives {
                         let (path, here) = (path.into(), false);
                         show_small(&app, Given::Archive { path, here });
@@ -1014,7 +1033,7 @@ fn main() {
 
 #[cfg(test)]
 #[test]
-fn only_archives_and_torrents_are_opened() {
+fn only_archives_torrents_and_films_are_opened() {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("a film.TORRENT");
     std::fs::write(&file, "").unwrap();
@@ -1024,6 +1043,11 @@ fn only_archives_and_torrents_are_opened() {
     let zip = tmp.path().join("b.Zip");
     std::fs::write(&zip, "").unwrap();
     assert_eq!(open("b.Zip").as_deref(), zip.to_str());
+    let film = tmp.path().join("हिन्दी film.MP4");
+    std::fs::write(&film, "").unwrap();
+    assert_eq!(open("हिन्दी film.MP4").as_deref(), film.to_str());
+    assert!(is_film(film.to_str().unwrap()) && has_own_window(zip.to_str().unwrap()));
+    assert!(!is_film(zip.to_str().unwrap()) && !has_own_window(&path));
     std::fs::write(tmp.path().join("notes.txt"), "").unwrap();
     assert_eq!(open("MAGNET:?xt=x").as_deref(), Some("MAGNET:?xt=x"));
     for arg in [path.as_str(), url.as_str(), "a film.TORRENT"] {

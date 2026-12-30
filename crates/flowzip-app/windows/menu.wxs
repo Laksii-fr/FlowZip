@@ -9,7 +9,7 @@
         <RemoveRegistryKey Root="HKCU" Key="Software\Classes\*\shell\FlowZip.2" Action="removeOnUninstall" />
         <RemoveRegistryKey Root="HKCU" Key="Software\Classes\*\shell\FlowZip.3" Action="removeOnUninstall" />
         <RemoveRegistryKey Root="HKCU" Key="Software\Classes\AllFilesystemObjects\shell\FlowZip.Zip" Action="removeOnUninstall" />
-        <!-- And the types of archives (src/filetypes.rs). -->
+        <!-- And the types of files (src/filetypes.rs). -->
         <RemoveRegistryKey Root="HKCU" Key="Software\Classes\FlowZip.Archive" Action="removeOnUninstall" />
         <RemoveRegistryKey Root="HKCU" Key="Software\Classes\FlowZip.zip" Action="removeOnUninstall" />
         <RemoveRegistryKey Root="HKCU" Key="Software\Classes\FlowZip.rar" Action="removeOnUninstall" />
@@ -20,6 +20,8 @@
         <RemoveRegistryKey Root="HKCU" Key="Software\Classes\FlowZip.bz2" Action="removeOnUninstall" />
         <RemoveRegistryKey Root="HKCU" Key="Software\Classes\FlowZip.zst" Action="removeOnUninstall" />
         <RemoveRegistryKey Root="HKCU" Key="Software\Classes\FlowZip.Torrent" Action="removeOnUninstall" />
+        <RemoveRegistryKey Root="HKCU" Key="Software\Classes\FlowZip.Video" Action="removeOnUninstall" />
+        <RemoveRegistryKey Root="HKCU" Key="Software\Classes\FlowZip.Music" Action="removeOnUninstall" />
       </Component>
     </DirectoryRef>
   </Fragment>

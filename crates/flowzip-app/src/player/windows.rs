@@ -24,9 +24,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use super::mpv;
 pub use super::mpv::{has_mpv, run, state, subtitles};
 
+pub const LIBRARY: &str = "libmpv-2.dll";
+
 /// The one beside FlowZip, never one from elsewhere on the computer.
 pub fn library() -> Option<Library> {
-    let file = std::env::current_exe().ok()?.with_file_name("libmpv-2.dll");
+    let file = std::env::current_exe().ok()?.with_file_name(LIBRARY);
     let from = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32;
     // SAFETY: libmpv does nothing when it is loaded.
     let library = unsafe { windows::Library::load_with_flags(file, from) };

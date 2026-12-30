@@ -17,3 +17,7 @@ pub const FILE_TYPES: [(&str, &str, u16, &[&str]); 8] = [
 pub const ARCHIVE_ICON: u16 = 32601;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const TORRENT_ICON: u16 = 32610;
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const VIDEO_ICON: u16 = 32611;
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const MUSIC_ICON: u16 = 32612;

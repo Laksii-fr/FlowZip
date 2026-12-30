@@ -132,6 +132,74 @@
         "name": "Archive",
         "role": "Viewer",
         "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "mp4",
+          "m4v",
+          "mov",
+          "3gp",
+          "mpg",
+          "mpeg",
+          "avi"
+        ],
+        "contentTypes": [
+          "public.mpeg-4",
+          "com.apple.m4v-video",
+          "com.apple.quicktime-movie",
+          "public.3gpp",
+          "public.mpeg",
+          "public.avi"
+        ],
+        "name": "Video",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "mkv",
+          "webm",
+          "wmv",
+          "m2ts",
+          "flv",
+          "ogv"
+        ],
+        "name": "Video",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "mp3",
+          "m4a",
+          "aac",
+          "wav",
+          "aiff",
+          "aif",
+          "flac"
+        ],
+        "contentTypes": [
+          "public.mp3",
+          "com.apple.m4a-audio",
+          "public.mpeg-4-audio",
+          "public.aac-audio",
+          "com.microsoft.waveform-audio",
+          "public.aiff-audio",
+          "org.xiph.flac"
+        ],
+        "name": "Song",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "ogg",
+          "opus",
+          "wma"
+        ],
+        "name": "Song",
+        "role": "Viewer",
+        "rank": "Alternate"
       }
     ]
   },

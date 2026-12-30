@@ -34,13 +34,19 @@ fn player() {
 
 fn main() {
     player();
-    // The icons of archives in Windows' File Explorer, beside the program's own.
+    // The icons of archives, videos and songs in Windows' File Explorer, beside the program's own.
     let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("icons/files");
     println!("cargo:rerun-if-changed={}", icons.display());
     println!("cargo:rerun-if-changed=src/filetypes.rs");
     let mut windows = tauri_build::WindowsAttributes::new();
     let types = FILE_TYPES.iter().map(|t| (t.0, t.2));
-    for (name, number) in types.chain([("archive", ARCHIVE_ICON), ("torrent", TORRENT_ICON)]) {
+    let others = [
+        ("archive", ARCHIVE_ICON),
+        ("torrent", TORRENT_ICON),
+        ("video", VIDEO_ICON),
+        ("music", MUSIC_ICON),
+    ];
+    for (name, number) in types.chain(others) {
         let file = icons.join(format!("{name}.ico"));
         let file = file.display().to_string().replace('\\', "/");
         windows = windows.append_rc_content(format!("{number} ICON \"{file}\"\n"));

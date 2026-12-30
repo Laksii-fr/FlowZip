@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 #[cfg(windows)]
-use crate::filetypes::{ARCHIVE_ICON, FILE_TYPES, TORRENT_ICON};
+use crate::filetypes::{ARCHIVE_ICON, FILE_TYPES, MUSIC_ICON, TORRENT_ICON, VIDEO_ICON};
 
 /// What browsers know this program by.
 const HOST: &str = "io.github.laksii_fr.flowzip";
@@ -504,12 +504,12 @@ pub fn register(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Have Windows list FlowZip among what can open archives, .torrent files and magnet links, under
-/// "Open with" and in its settings. What opens them now stays until the user chooses another.
+/// Have Windows list FlowZip among what can open archives, .torrent files, magnet links, videos and
+/// songs, under "Open with" and in its settings. What opens them now stays until the user chooses another.
 #[cfg(windows)]
-fn offer_to_open(program: &Path) -> windows_registry::Result<()> {
+fn offer_to_open(user: &windows_registry::Key, program: &Path) -> windows_registry::Result<()> {
     let set = |key: &str, name: &str, value: &str| {
-        let key = windows_registry::CURRENT_USER.create(format!("Software\\{key}"))?;
+        let key = user.create(format!("Software\\{key}"))?;
         key.set_string(name, value)
     };
     let command = format!("\"{}\" \"%1\"", program.display());
@@ -518,7 +518,7 @@ fn offer_to_open(program: &Path) -> windows_registry::Result<()> {
     set(
         can,
         "ApplicationDescription",
-        "Opens archives, and downloads files and torrents",
+        "Opens archives, plays videos and music, and downloads files and torrents",
     )?;
     set(
         &format!("{can}\\URLAssociations"),
@@ -531,21 +531,29 @@ fn offer_to_open(program: &Path) -> windows_registry::Result<()> {
     // first of these, which stays for them.
     let any = ("Archive", "Archive", ARCHIVE_ICON, &[][..]);
     let torrent = ("Torrent", "Torrent", TORRENT_ICON, &[][..]);
+    let mut all = vec![any, torrent];
+    all.extend(FILE_TYPES);
+    // Not without the player's library, which a build of one's own may lack.
+    if program.with_file_name(crate::player::LIBRARY).is_file() {
+        all.push(("Video", "Video", VIDEO_ICON, crate::player::VIDEOS));
+        all.push(("Music", "Song", MUSIC_ICON, crate::player::SONGS));
+    }
     let mut new = false;
-    for (name, words, number, types) in [any, torrent].into_iter().chain(FILE_TYPES) {
+    for (name, words, number, types) in all {
         let id = format!("FlowZip.{name}");
         let key = format!("Classes\\{id}");
         set(&key, "", words)?;
         set(&format!("{key}\\shell\\open\\command"), "", &command)?;
         let icon = format!("{},-{number}", program.display());
         let at = format!("{key}\\DefaultIcon");
-        let there = windows_registry::CURRENT_USER.open(format!("Software\\{at}"));
+        let there = user.open(format!("Software\\{at}"));
         new |= there.and_then(|k| k.get_string("")).ok().as_ref() != Some(&icon);
         set(&at, "", &icon)?;
-        for ext in types {
+        // To most who have .ts files they are programs, not videos.
+        for ext in types.iter().filter(|ext| **ext != "ts") {
             set(&files, &format!(".{ext}"), &id)?;
             let with = format!("Software\\Classes\\.{ext}\\OpenWithProgids");
-            let with = windows_registry::CURRENT_USER.create(with)?;
+            let with = user.create(with)?;
             with.set_string(&id, "")?;
             // FlowZip isn't listed twice.
             let _ = with.remove_value("FlowZip.Archive");
@@ -578,7 +586,7 @@ pub fn register(data: &Path) -> io::Result<()> {
     let Some(program) = program() else {
         return Ok(());
     };
-    offer_to_open(&program).map_err(io::Error::other)?;
+    offer_to_open(windows_registry::CURRENT_USER, &program).map_err(io::Error::other)?;
     for (family, name, browsers) in [
         (
             Family::Chromium,
@@ -708,14 +716,15 @@ mod tests {
     }
 
     #[test]
-    fn each_type_of_archive_has_an_icon_and_the_uninstallers_know_it() {
+    fn each_type_of_archive_has_an_icon_and_the_uninstallers_know_all_types() {
         use crate::filetypes::FILE_TYPES;
         let mut types: Vec<_> = FILE_TYPES.iter().flat_map(|t| t.3).copied().collect();
         let mut all = flowzip::unpack::TYPES.to_vec();
         types.sort_unstable();
         all.sort_unstable();
         assert_eq!(types, all);
-        for name in FILE_TYPES.iter().map(|t| t.0).chain(["Archive", "Torrent"]) {
+        let others = ["Archive", "Torrent", "Video", "Music"];
+        for name in FILE_TYPES.iter().map(|t| t.0).chain(others) {
             let key = format!("\"Software\\Classes\\FlowZip.{name}\"");
             for list in [
                 include_str!("../windows/hooks.nsh"),
@@ -724,6 +733,36 @@ mod tests {
                 assert!(list.contains(&key), "{key}");
             }
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_offers_flowzip_for_videos_where_there_is_a_player() {
+        let tmp = tempfile::tempdir().unwrap();
+        let program = tmp.path().join("flowzip-app.exe");
+        // Not among the user's own.
+        let place = format!("Software\\FlowZip-test-{}", std::process::id());
+        let user = windows_registry::CURRENT_USER.create(&place).unwrap();
+        let offers = |ext: &str| {
+            let can = user.open("Software\\FlowZip\\Capabilities\\FileAssociations");
+            let with = format!("Software\\Classes\\.{ext}\\OpenWithProgids");
+            let id = can.unwrap().get_string(format!(".{ext}")).ok()?;
+            user.open(with).unwrap().get_string(&id).unwrap();
+            let opens = format!("Software\\Classes\\{id}\\shell\\open\\command");
+            let opens = user.open(opens).unwrap().get_string("").unwrap();
+            assert_eq!(opens, format!("\"{}\" \"%1\"", program.display()));
+            Some(id)
+        };
+        offer_to_open(&user, &program).unwrap();
+        let without = (offers("zip"), offers("mp4"));
+        std::fs::write(program.with_file_name(crate::player::LIBRARY), "").unwrap();
+        offer_to_open(&user, &program).unwrap();
+        let with = ["zip", "mp4", "mkv", "mp3", "ts"].map(offers);
+        windows_registry::CURRENT_USER.remove_tree(&place).unwrap();
+        assert_eq!(without, (Some("FlowZip.zip".into()), None));
+        let want = ["zip", "Video", "Video", "Music"].map(|n| Some(format!("FlowZip.{n}")));
+        assert_eq!(with[..4], want);
+        assert_eq!(with[4], None);
     }
 
     #[test]

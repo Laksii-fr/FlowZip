@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The icons archives and torrents have in Windows' File Explorer, one for each type: a page in the
-type's colour, with a zip and its name. Drawn anew for each size, and without the name where it
+"""The icons archives, torrents, videos and songs have in Windows' File Explorer, one for each type: a
+page in the type's colour, with a zip and its name, or a sign. Drawn anew for each size, and without the name where it
 couldn't be read: python3 crates/flowzip-app/icons/files/make.py. `build.rs` puts them into the program.
 The small ones are in FlowZip's own windows too, with one for each kind of file: `ui/files.svg`."""
 import pathlib, re, sys
@@ -47,6 +47,12 @@ def draw(n, name, text, colour):
         p.fill(stroke("M22 26 V38 C22 52 42 52 42 38 V26", 7.5 if small else 6.5), WHITE)
         for x in (16, 36):
             p.fill(box(x, 31, 12, 2.6), colour)
+    elif name == "video":
+        p.fill(path("M24 25 L45 38 L24 51 Z"), WHITE)
+    elif name == "music":
+        p.fill(stroke("M27 47 V28 L42 25 V44", 4.6 if small else 4), WHITE)
+        for x, y in ((18, 42), (33, 39)):
+            p.fill(box(x, y, 11, 11, 5.5), WHITE)
     elif small or not text:
         for x, y in ((20, 20), (30, 29), (20, 38), (30, 47)):
             p.fill(box(x, y, 10, 6, 1), WHITE)
@@ -86,6 +92,8 @@ if __name__ == "__main__":
     sheet()
     for name, (text, colour) in TYPES.items():
         (here / f"{name}.ico").write_bytes(ico([(n, draw(n, name, text, colour)) for n in SIZES]))
+    for name in ("video", "music"):
+        (here / f"{name}.ico").write_bytes(ico([(n, draw(n, name, "", KINDS[name][1])) for n in SIZES]))
     # What goes with the pointer while a download is dragged out of the window (`src/main.rs`).
     page = Picture(64, 64)
     page.fill(path(PAGE), (86, 92, 107))

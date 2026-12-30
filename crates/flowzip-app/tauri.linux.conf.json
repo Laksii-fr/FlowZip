@@ -96,6 +96,155 @@
         ],
         "name": "Archive",
         "mimeType": "application/x-zstd-compressed-tar"
+      },
+      {
+        "ext": [
+          "mp4"
+        ],
+        "name": "Video",
+        "mimeType": "video/mp4"
+      },
+      {
+        "ext": [
+          "m4v"
+        ],
+        "name": "Video",
+        "mimeType": "video/x-m4v"
+      },
+      {
+        "ext": [
+          "mov"
+        ],
+        "name": "Video",
+        "mimeType": "video/quicktime"
+      },
+      {
+        "ext": [
+          "mkv"
+        ],
+        "name": "Video",
+        "mimeType": "video/x-matroska"
+      },
+      {
+        "ext": [
+          "webm"
+        ],
+        "name": "Video",
+        "mimeType": "video/webm"
+      },
+      {
+        "ext": [
+          "avi"
+        ],
+        "name": "Video",
+        "mimeType": "video/x-msvideo"
+      },
+      {
+        "ext": [
+          "wmv"
+        ],
+        "name": "Video",
+        "mimeType": "video/x-ms-wmv"
+      },
+      {
+        "ext": [
+          "mpg",
+          "mpeg"
+        ],
+        "name": "Video",
+        "mimeType": "video/mpeg"
+      },
+      {
+        "ext": [
+          "m2ts"
+        ],
+        "name": "Video",
+        "mimeType": "video/mp2t"
+      },
+      {
+        "ext": [
+          "flv"
+        ],
+        "name": "Video",
+        "mimeType": "video/x-flv"
+      },
+      {
+        "ext": [
+          "3gp"
+        ],
+        "name": "Video",
+        "mimeType": "video/3gpp"
+      },
+      {
+        "ext": [
+          "ogv"
+        ],
+        "name": "Video",
+        "mimeType": "video/ogg"
+      },
+      {
+        "ext": [
+          "mp3"
+        ],
+        "name": "Song",
+        "mimeType": "audio/mpeg"
+      },
+      {
+        "ext": [
+          "m4a"
+        ],
+        "name": "Song",
+        "mimeType": "audio/mp4"
+      },
+      {
+        "ext": [
+          "aac"
+        ],
+        "name": "Song",
+        "mimeType": "audio/aac"
+      },
+      {
+        "ext": [
+          "flac"
+        ],
+        "name": "Song",
+        "mimeType": "audio/flac"
+      },
+      {
+        "ext": [
+          "wav"
+        ],
+        "name": "Song",
+        "mimeType": "audio/x-wav"
+      },
+      {
+        "ext": [
+          "ogg"
+        ],
+        "name": "Song",
+        "mimeType": "audio/ogg"
+      },
+      {
+        "ext": [
+          "opus"
+        ],
+        "name": "Song",
+        "mimeType": "audio/x-opus+ogg"
+      },
+      {
+        "ext": [
+          "wma"
+        ],
+        "name": "Song",
+        "mimeType": "audio/x-ms-wma"
+      },
+      {
+        "ext": [
+          "aiff",
+          "aif"
+        ],
+        "name": "Song",
+        "mimeType": "audio/x-aiff"
       }
     ]
   },

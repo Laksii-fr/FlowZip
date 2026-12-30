@@ -4,11 +4,11 @@
 
 use std::path::{Path, PathBuf};
 
-const VIDEOS: &[&str] = &[
+pub const VIDEOS: &[&str] = &[
     "mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "mpg", "mpeg", "ts", "m2ts", "flv", "3gp",
     "ogv",
 ];
-const SONGS: &[&str] = &[
+pub const SONGS: &[&str] = &[
     "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "wma", "aiff", "aif",
 ];
 /// What macOS plays by itself, when mpv isn't there.
@@ -23,11 +23,16 @@ fn is(path: &Path, kinds: &[&str]) -> bool {
     kinds.iter().any(|k| k.eq_ignore_ascii_case(end))
 }
 
+/// Whether the file at `path` is a video or a song, by its name.
+pub fn plays(path: &Path) -> bool {
+    is(path, VIDEOS) || is(path, SONGS)
+}
+
 /// What to play of the download at `path`: itself, or the largest video in its folder; without one,
 /// the first song by its name.
 fn film(path: &Path) -> Option<PathBuf> {
     if !path.is_dir() {
-        return (is(path, VIDEOS) || is(path, SONGS)).then(|| path.to_owned());
+        return plays(path).then(|| path.to_owned());
     }
     let (mut videos, mut songs) = (Vec::new(), Vec::new());
     let mut todo = vec![(path.to_owned(), 0)];
@@ -50,6 +55,8 @@ fn film(path: &Path) -> Option<PathBuf> {
     largest.or_else(|| songs.into_iter().min())
 }
 
+#[cfg(windows)]
+pub use system::LIBRARY;
 pub use window::*;
 
 #[cfg(not(target_os = "macos"))]
@@ -202,29 +209,54 @@ mod window {
 
     /// Play what the finished download at `path` holds. Not on the main thread.
     pub fn play(app: &AppHandle, path: &Path) -> Result<(), String> {
-        static ONE: Mutex<()> = Mutex::new(());
-        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let film = film(path).ok_or("There is no video or song in it.")?;
         // Without mpv, what else the user has for it may well play it.
-        let alone = cfg!(target_os = "macos") && is(&film, APPLES);
+        if show(app, &film)? {
+            return Ok(());
+        }
+        tauri_plugin_opener::open_path(&film, None::<&str>).map_err(said)
+    }
+
+    /// Play the file at `path`, which the system had FlowZip open. If that can't be, the user is told:
+    /// asked to open it, the system might only hand it to FlowZip again. Not on the main thread.
+    pub fn play_opened(app: &AppHandle, path: &Path) {
+        let wrong = match show(app, path) {
+            Ok(true) => return,
+            Ok(false) if cfg!(target_os = "linux") => {
+                "FlowZip needs mpv to play this. Install mpv, or open it with another program."
+                    .to_owned()
+            }
+            Ok(false) => "FlowZip's player can't start. Open it with another program.".to_owned(),
+            Err(e) => e,
+        };
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        app.dialog().message(wrong).title(name).blocking_show();
+    }
+
+    /// Play `film` in the player's window. False: there can't be one here.
+    fn show(app: &AppHandle, film: &Path) -> Result<bool, String> {
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let alone = cfg!(target_os = "macos") && is(film, APPLES);
         if !asked(app, system::has_mpv)? && !alone {
-            return tauri_plugin_opener::open_path(&film, None::<&str>).map_err(said);
+            return Ok(false);
         }
         let window = match window(app) {
             Ok(window) => window,
-            // It can't be here, but maybe elsewhere.
             Err(e) => {
                 eprintln!("{e}");
-                return tauri_plugin_opener::open_path(&film, None::<&str>).map_err(said);
+                return Ok(false);
             }
         };
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+        let film = film.to_string_lossy().into_owned();
         asked(app, move || {
             system::run("pause", "no");
-            system::run("open", &film.to_string_lossy())
-        })
+            system::run("open", &film)
+        })?;
+        Ok(true)
     }
 
     /// Ask the player for something: "seek" to a second, "pause", "volume" and so on.

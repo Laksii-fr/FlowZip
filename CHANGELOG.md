@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.1
+
+- FlowZip's player opens videos and music from outside FlowZip too: it is under "Open with" for MP4, MKV,
+  WebM, AVI, MP3, FLAC and the others, on Windows, Mac and Linux, and can be made the default. On Windows
+  that is also under Settings, Archives. What opens them now stays until you choose FlowZip.
+- Videos and songs that open with FlowZip have icons of their own in Windows' File Explorer.
+
 ## 0.12.0
 
 - A player for videos and music, in a window of its own: press Play on a finished download. It plays MP4,
