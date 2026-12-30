@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.2
+
+- FlowZip goes by its own name everywhere: a few messages about a download, and what it tells some websites it
+  is, still had the name of the project its engine is based on. That project is credited in
+  [ATTRIBUTION.md](https://github.com/Laksii-fr/FlowZip/blob/master/ATTRIBUTION.md).
+- Downloads work as before, and unfinished ones go on after the update.
+
 ## 0.13.1
 
 - Windows: the player has FlowZip's own top bar instead of the system's. Its buttons lie over the film and go
