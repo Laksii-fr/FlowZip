@@ -4,7 +4,7 @@ import { APPS } from "./apps";
 import { DownloadButton, DownloadNote } from "./DownloadButton";
 import { FileIcon, Icon } from "./icons";
 import { Player } from "./Player";
-import { latestRelease, REPO } from "./release";
+import { latestRelease, REPO, totalDownloads } from "./release";
 import { Said } from "./Said";
 import { EXTENSION, Foot, Nav, Teeth } from "./Shell";
 import { Data, questions, SITE, software } from "./site";
@@ -79,7 +79,7 @@ const Opening = () => (
 );
 
 export default async function Page() {
-  const [{ version, files }, said] = await Promise.all([latestRelease(), testimonials()]);
+  const [{ version, files }, said, downloads] = await Promise.all([latestRelease(), testimonials(), totalDownloads()]);
   return (
     <>
       <div className="hero" id="top">
@@ -91,7 +91,10 @@ export default async function Page() {
           <DownloadButton />
           <a className="text-link" href="#download">All systems</a>
         </div>
-        <div className="hero-foot wrap"><p>Free and <br />open source</p><p>No ads, <br />no account</p></div>
+        <div className="hero-foot wrap">
+          {downloads ? <p className="count"><strong>{downloads.toLocaleString("en-US")}</strong> downloads</p> : <p>Free and <br />open source</p>}
+          <p>{downloads ? <>Free, no ads, <br />no account</> : <>No ads, <br />no account</>}</p>
+        </div>
       </div>
 
       <main>
