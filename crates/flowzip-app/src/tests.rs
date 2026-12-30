@@ -1234,3 +1234,105 @@ async fn a_torrents_film_is_played_while_it_downloads() {
     assert!(whole.1 == film);
     seeder.session.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_torrent_is_set_to_what_the_user_wants_while_it_runs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let files = vec![
+        ("a.bin", bytes(1, 4 << 20)),
+        ("b.bin", bytes(2, 4 << 20)),
+        ("c.bin", bytes(3, 4 << 20)),
+    ];
+    let seeder = seeder(tmp.path(), "Three", files).await;
+    let m = open_lab(tmp.path(), seeder.at);
+    let file = tmp.path().join("three.torrent");
+    std::fs::write(&file, &seeder.torrent).unwrap();
+    let look = m.look_at_file(&file).await.unwrap();
+    let id = m.add(m.usual(&look)).unwrap();
+    let tune = crate::torrents::Tune {
+        limit: 600,
+        up: 50,
+        levels: vec![0, 0, 2],
+        in_order: false,
+    };
+    m.tune(id, tune.clone()).await;
+    until(&m, |i| i[0]["downloaded"].as_u64() > Some(1 << 20)).await;
+    let d = m.details(id).await.unwrap();
+    let t = &d["torrent"];
+    assert_eq!(d["tune"]["limit"], 600);
+    assert_eq!(t["files"].as_array().unwrap().len(), 3);
+    let there = |n: usize| t["files"][n][3].as_u64().unwrap();
+    assert!(there(2) > there(0) + there(1), "the one wanted first: {t}");
+    assert!(t["magnet"].as_str().unwrap().starts_with("magnet:?"));
+
+    // Two of them are no longer wanted, and it is soon done.
+    m.pick(id, vec!["c.bin".into()]).await.unwrap();
+    assert!(m.pick(id, vec!["nothing".into()]).await.is_err());
+    m.tune(id, Default::default()).await;
+    let now = until(&m, |i| i[0]["status"] == "done").await;
+    assert_eq!(now[0]["size"], 4 << 20);
+    assert!(std::fs::read(tmp.path().join("saved/Three/c.bin")).unwrap() == seeder.files[2].1);
+
+    // A tracker is added once, and nonsense isn't.
+    let ask = |text: &'static str| m.about_torrent(id, "ask", text);
+    assert_eq!(ask("udp://tracker.example:1337/announce").await.unwrap(), 1);
+    assert_eq!(ask("udp://tracker.example:1337/announce").await.unwrap(), 0);
+    assert!(ask("hello").await.is_err());
+    let d = m.details(id).await.unwrap();
+    let trackers = d["torrent"]["trackers"].as_array().unwrap();
+    assert_eq!(trackers.len(), 1);
+    seeder.session.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_users_own_files_are_made_a_torrent_and_kept() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mine = tmp.path().join("My Photos");
+    std::fs::create_dir(&mine).unwrap();
+    for n in 0..3u8 {
+        std::fs::write(mine.join(format!("{n}.jpg")), bytes(n.into(), 300_000)).unwrap();
+    }
+    let m = open_lab(tmp.path(), ([127, 0, 0, 1], 1).into());
+    let made = m
+        .make_torrent(&mine, "udp://tracker.example:1337")
+        .await
+        .unwrap();
+    assert_eq!(made, tmp.path().join("My Photos.torrent"));
+    assert_eq!(
+        mdm_torrent::files_from_bytes(&std::fs::read(&made).unwrap())
+            .unwrap()
+            .len(),
+        3
+    );
+    let now = until(&m, |i| i[0]["sharing"] == true).await;
+    let id = now[0]["id"].as_u64().unwrap();
+    // Off the list with "files": they are the user's, and stay.
+    m.remove(id, true).await.unwrap();
+    for n in 0..3u8 {
+        assert!(std::fs::read(mine.join(format!("{n}.jpg"))).unwrap() == bytes(n.into(), 300_000));
+    }
+    assert!(
+        m.make_torrent(&tmp.path().join("nothing"), "")
+            .await
+            .is_err()
+    );
+}
+
+#[test]
+fn hours_go_past_midnight() {
+    use crate::settings::Hours;
+    let days = [true, false, false, false, false, false, false];
+    let night = Hours {
+        from: 22 * 60,
+        to: 6 * 60,
+        days,
+    };
+    assert!(night.has(0, 23 * 60) && night.has(1, 60), "Monday's night");
+    assert!(!night.has(0, 60) && !night.has(1, 23 * 60) && !night.has(0, 12 * 60));
+    let noon = Hours {
+        from: 600,
+        to: 720,
+        days,
+    };
+    assert!(noon.has(0, 600) && !noon.has(0, 720) && !noon.has(6, 650));
+}

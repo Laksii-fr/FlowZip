@@ -16,6 +16,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 anyhow.workspace = true
+chrono.workspace = true
 drag = "2.2"
 flowzip = { path = "../flowzip" }
 keepawake = "0.6"

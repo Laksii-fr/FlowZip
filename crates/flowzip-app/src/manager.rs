@@ -26,7 +26,7 @@ use crate::peek::Peeks;
 use crate::player;
 use crate::queues::{self, Mode, Queue, Then};
 use crate::settings::{Settings, is_junk};
-use crate::torrents::{self, Swarm, Transfer};
+use crate::torrents::{self, Swarm, Transfer, Tune};
 use crate::videos::{self, Quality, Videos};
 
 /// How often a running download's numbers are written down.
@@ -125,6 +125,11 @@ pub struct Item {
     /// What is done once it is.
     #[serde(default)]
     pub then: Then,
+    #[serde(default)]
+    pub tune: Tune,
+    /// A torrent of the user's own files, which are only given to others and never deleted.
+    #[serde(default)]
+    pub mine: bool,
 }
 
 fn yes() -> bool {
@@ -529,7 +534,7 @@ impl Manager {
             }
         }
         let manager = Manager {
-            limiter: Arc::new(Limiter::new(rate(saved.settings.limit))),
+            limiter: Arc::new(Limiter::new(rate(saved.settings.limit_now()))),
             inner: Mutex::new(Inner {
                 items: saved.items,
                 settings: saved.settings,
@@ -684,6 +689,7 @@ impl Manager {
             return;
         };
         let mut opts = self.options(&inner.settings, &item.url);
+        opts.speed_limit = rate(item.tune.limit);
         let headers = as_the_browser(inner.asks.get(&id), &mut opts);
         let _in = self.rt.enter();
         let work = match (item.kind, &item.archive) {
@@ -740,8 +746,12 @@ impl Manager {
             (Kind::Torrent, _) => {
                 let (hash, folder) = item.torrent.clone().unwrap_or_default();
                 let (swarm, picked) = (self.swarm.clone(), item.picked.clone());
-                let settings = inner.settings.clone();
-                let transfer = Transfer::start(swarm, hash, folder, picked, settings);
+                let mut settings = inner.settings.clone();
+                if item.mine {
+                    settings.share_ratio = -1.0;
+                }
+                let tune = item.tune.clone();
+                let transfer = Transfer::start(swarm, hash, folder, picked, settings, tune);
                 Ok(Work::Torrent(transfer, item.url.clone()))
             }
             (Kind::File, _) | (_, Some(_)) => {
@@ -1237,6 +1247,8 @@ impl Manager {
             queue: order.queue,
             now: false,
             then: order.then,
+            tune: Tune::default(),
+            mine: false,
         });
         if order.start == Some(true)
             && let Some(q) = inner.queues.iter_mut().find(|q| Some(q.id) == order.queue)
@@ -1355,6 +1367,8 @@ impl Manager {
             queue: None,
             now: false,
             then: Then::Nothing,
+            tune: Tune::default(),
+            mine: false,
         });
         inner.changed = true;
         Ok(id)
@@ -1494,6 +1508,173 @@ impl Manager {
         }
     }
 
+    /// How the download `id` is, for its page.
+    pub async fn details(&self, id: u64) -> anyhow::Result<serde_json::Value> {
+        let (item, snap) = {
+            let inner = self.lock();
+            let item = inner.items.iter().find(|i| i.id == id).cloned();
+            let item = item.context("It is no longer in the list.")?;
+            (item, inner.jobs.get(&id).map(|j| j.snap.clone()))
+        };
+        let torrent = match &item.torrent {
+            Some((hash, _)) => Some(
+                self.swarm
+                    .details(hash, item.picked.as_deref(), &item.tune)
+                    .await?,
+            ),
+            None => None,
+        };
+        let connections = snap.iter().flat_map(|s| &s.connections).map(|c| {
+            use mdm_engine::download::ConnStatus as Is;
+            let how = match &c.status {
+                Is::Connecting => "Connecting".to_owned(),
+                Is::Receiving => "Receiving".to_owned(),
+                Is::Finished => "Finished".to_owned(),
+                Is::Retrying(e) => format!("Trying again: {}", said(e)),
+                Is::Failed(e) => format!("Failed: {}", said(e)),
+                Is::Retired { .. } | Is::Closed { .. } => "Closed".to_owned(),
+            };
+            (c.id, c.downloaded, c.speed, how)
+        });
+        let events = snap.iter().flat_map(|s| &s.events).map(|e| e.text.clone());
+        Ok(serde_json::json!({
+            "tune": item.tune, "connections": connections.collect::<Vec<_>>(),
+            "events": events.collect::<Vec<_>>(), "torrent": torrent,
+            "resumable": snap.as_ref().and_then(|s| s.resumable),
+        }))
+    }
+
+    /// Set the download `id` to `tune`, also while it runs.
+    pub async fn tune(&self, id: u64, tune: Tune) {
+        let hash = {
+            let mut inner = self.lock();
+            inner.changed = true;
+            let limit = rate(tune.limit);
+            match inner.jobs.get(&id).map(|j| &j.work) {
+                Some(Work::File(d)) => d.set_speed_limit(limit),
+                Some(Work::Extract(x)) => x.fetch.set_speed_limit(limit),
+                Some(Work::Video(v, _)) => v.set_speed_limit(limit),
+                _ => {}
+            }
+            let Some(item) = inner.items.iter_mut().find(|i| i.id == id) else {
+                return;
+            };
+            item.tune = tune.clone();
+            item.torrent.as_ref().map(|t| t.0.clone())
+        };
+        if let Some(hash) = hash {
+            self.swarm.tune(&hash, &tune).await;
+        }
+    }
+
+    fn hash(&self, id: u64) -> anyhow::Result<String> {
+        let inner = self.lock();
+        let item = inner.items.iter().find(|i| i.id == id);
+        let torrent = item.and_then(|i| i.torrent.clone());
+        Ok(torrent.context("It is no longer in the list.")?.0)
+    }
+
+    /// Download only the files `picked` of the torrent `id` from now on.
+    pub async fn pick(&self, id: u64, picked: Vec<String>) -> anyhow::Result<()> {
+        self.swarm.pick(&self.hash(id)?, &picked).await?;
+        let mut inner = self.lock();
+        inner.changed = true;
+        if let Some(item) = inner.items.iter_mut().find(|i| i.id == id) {
+            item.picked = Some(picked);
+        }
+        Ok(())
+    }
+
+    /// Something else about the torrent `id`: "check" what is there, "announce" it, or have it
+    /// "ask" the trackers and peers in `text` too. What came of it.
+    pub async fn about_torrent(&self, id: u64, what: &str, text: &str) -> anyhow::Result<usize> {
+        let hash = self.hash(id)?;
+        match what {
+            "check" => self.swarm.check(&hash).await.map(|()| 0),
+            "announce" => self.swarm.announce(&hash).await.map(|()| 0),
+            _ => self.swarm.ask_too(&hash, text).await,
+        }
+    }
+
+    /// Have nothing to do with the peer at `address` any more.
+    pub async fn ban(&self, id: u64, address: &str) -> anyhow::Result<()> {
+        let peer: std::net::SocketAddr = address.parse()?;
+        let mut settings = self.settings();
+        let ip = peer.ip().to_string();
+        if !settings.banned.contains(&ip) {
+            settings.banned.push(ip);
+        }
+        let hash = self.hash(id)?;
+        self.swarm.set(&settings).await;
+        self.set(settings)?;
+        // It is let go of as the torrent begins anew, with what it has.
+        self.swarm.again(&hash).await
+    }
+
+    /// Make a torrent of the user's own `from`, saved beside it, and give it to others from here
+    /// on. Where the .torrent file is.
+    pub async fn make_torrent(&self, from: &Path, trackers: &str) -> anyhow::Result<PathBuf> {
+        let trackers = trackers.split_whitespace().map(str::to_owned).collect();
+        let meta = Swarm::make(from, trackers).await?;
+        let beside = from.parent().context("Choose a file or a folder.")?;
+        let to = free_name(beside, &format!("{}.torrent", meta.name), |_| false);
+        std::fs::write(&to, &meta.torrent).with_context(|| format!("{}", to.display()))?;
+        self.swarm.keep(&meta)?;
+        let url: Url = mdm_torrent::magnet_link(&meta.torrent)
+            .context("no link")?
+            .parse()?;
+        let mut inner = self.lock();
+        let its = |i: &Item| {
+            i.torrent
+                .as_ref()
+                .is_some_and(|(h, _)| *h == meta.info_hash)
+        };
+        if inner.items.iter().any(its) {
+            return Ok(to);
+        }
+        // A folder's files are laid out in it, a single one in where it is.
+        let inside = if from.is_dir() { from } else { beside };
+        let id = inner.items.iter().map(|i| i.id).max().unwrap_or(0) + 1;
+        let size = meta.total();
+        let category = inner.settings.category(&meta.name, &url).to_owned();
+        inner.items.push(Item {
+            id,
+            url,
+            name: meta.name.clone(),
+            kind: Kind::Torrent,
+            status: Status::Queued,
+            path: from.to_owned(),
+            size: Some(size),
+            downloaded: 0,
+            picked: None,
+            files: 0,
+            skipped: Vec::new(),
+            error: None,
+            added: now(),
+            finished: None,
+            category,
+            own: false,
+            tries: 0,
+            archive: None,
+            unpack: false,
+            local: false,
+            here: false,
+            remove: false,
+            sources: Vec::new(),
+            press: Press::default(),
+            quality: None,
+            sealed: false,
+            torrent: Some((meta.info_hash.clone(), inside.to_owned())),
+            queue: None,
+            now: false,
+            then: Then::Nothing,
+            tune: Tune::default(),
+            mine: true,
+        });
+        inner.changed = true;
+        Ok(to)
+    }
+
     /// What was about to be done with the computer: do it at once, or not at all.
     pub fn power(&self, go: bool) {
         let mut inner = self.lock();
@@ -1525,7 +1706,7 @@ impl Manager {
             }
         }
         if let Some((hash, _)) = &item.torrent {
-            let unfinished = item.status != Status::Done && !sharing;
+            let unfinished = item.status != Status::Done && !sharing && !item.mine;
             self.swarm.forget(hash, unfinished).await;
             if unfinished {
                 // Whatever folders it was given are empty now.
@@ -1578,7 +1759,7 @@ impl Manager {
         let again = self.swarm.outdated(&settings);
         let (swarm, new) = (self.swarm.clone(), settings.clone());
         self.rt.spawn(async move { swarm.set(&new).await });
-        self.limiter.set(rate(settings.limit));
+        self.limiter.set(rate(settings.limit_now()));
         let mut inner = self.lock();
         // Those of a category that is gone.
         for at in 0..inner.items.len() {

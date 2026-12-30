@@ -8,8 +8,7 @@ const SIGNS = {
   back: '<path d="M14 5.5A9.5 9.5 0 1 1 5.77 10.25"/><path d="M14.6 1.9v7.2L9 5.5z" fill="currentColor" stroke-width="1"/>', fwd: '<path d="M14 5.5A9.5 9.5 0 1 0 22.23 10.25"/><path d="M13.4 1.9v7.2L19 5.5z" fill="currentColor" stroke-width="1"/>',
   sound: '<path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.8 6.6a7.8 7.8 0 0 1 0 10.8"/>', silent: '<path d="M11 5 6.5 9H3v6h3.5L11 19zM16 10l5 5M21 10l-5 5"/>',
   tracks: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 14.5h5M15 14.5h2M7 11h2M12 11h5"/>', speed: '<path d="M4.5 17a9 9 0 1 1 15 0M12 14l4-5"/>',
-  prev: '<path d="M18 6.2v11.6a.8.8 0 0 1-1.25.66L8.5 12.7a.85.85 0 0 1 0-1.4l8.25-5.76A.8.8 0 0 1 18 6.2z" fill="currentColor" stroke="none"/><path d="M6 5.5v13"/>', next: '<path d="M6 6.2v11.6a.8.8 0 0 0 1.25.66l8.25-5.76a.85.85 0 0 0 0-1.4L7.25 5.54A.8.8 0 0 0 6 6.2z" fill="currentColor" stroke="none"/><path d="M18 5.5v13"/>',
-  list: '<path d="M4 6h12M4 12h12M4 18h7M19 10v8M19 10l2.5 1.5"/><circle cx="17.2" cy="18" r="1.8"/>', adjust: '<path d="M5 4v6M5 14v6M12 4v9M12 17v3M19 4v3M19 11v9M3 12h4M10 15h4M17 9h4"/>', top: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><rect x="11.5" y="11" width="7" height="5.5" rx="1.2" fill="currentColor" stroke="none"/>',
+  list: '<path d="M4 6.5h16M4 12h9M4 17.5h9"/><path d="M16.5 11.4v6.8a.6.6 0 0 0 .93.5l5-3.4a.6.6 0 0 0 0-1l-5-3.4a.6.6 0 0 0-.93.5z" fill="currentColor" stroke="none"/>',
   full: '<path d="M9 4H6a2 2 0 0 0-2 2v3M15 4h3a2 2 0 0 1 2 2v3M9 20H6a2 2 0 0 1-2-2v-3M15 20h3a2 2 0 0 0 2-2v-3"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
 };
 const TEN = '<text x="14" y="18.1" text-anchor="middle" font-size="8.6" font-weight="700" fill="currentColor" stroke="none">10</text>';
@@ -19,7 +18,7 @@ const mac = navigator.userAgent.includes("Mac"), FONT = mac ? "Helvetica Neue" :
 document.documentElement.classList.toggle("plain", !mac);
 const call = (what, value = "") => core.invoke("player_do", { what, value: String(value) });
 const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); const p = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600); return h ? `${h}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
-for (const [id, sign] of [["back", "back"], ["fwd", "fwd"], ["mute", "sound"], ["open-tracks", "tracks"], ["open-speed", "speed"], ["full", "full"], ["play", "pause"], ["prev", "prev"], ["next", "next"], ["open-list", "list"], ["open-adjust", "adjust"], ["top", "top"]]) draw($(id), sign);
+for (const [id, sign] of [["back", "back"], ["fwd", "fwd"], ["mute", "sound"], ["open-tracks", "tracks"], ["open-speed", "speed"], ["open-list", "list"], ["full", "full"], ["play", "pause"]]) draw($(id), sign);
 
 // ---- The frosted panel is the system's, behind this page: it is told where it goes.
 const told = {};
@@ -83,7 +82,7 @@ async function look() {
   $("wrong").hidden = !now.error && !empty; $("wrong").textContent = now.error ?? "Drop a video or a song here";
   // The next film's subtitles are on time until somebody says otherwise.
   if (look.opened !== now.opened) { look.opened = now.opened; delay = now["sub-delay"] ?? 0; timing(); awake(); fresh(); }
-  $("add-subs").hidden = $("timing").hidden = $("open-adjust").hidden = $("loop").hidden = now.engine !== "mpv";
+  $("add-subs").hidden = $("timing").hidden = now.engine !== "mpv";
   const tracks = JSON.parse(now["track-list"] ?? "[]"), key = JSON.stringify(tracks.map((t) => [t.id, t.type, t.selected]));
   if (key !== look.key) { look.key = key; choices(tracks); }
   song(tracks);
@@ -98,20 +97,20 @@ const nameOf = (path) => path.split(/[\\/]/).pop().replace(/\.\w{2,4}$/, "");
 async function fresh() {
   ended = false;
   loops(null);
+  // A film that opens slowly isn't anywhere yet.
+  for (let n = 0; n < 30 && now["time-pos"] == null; n++) await new Promise((r) => setTimeout(r, 100));
   const at = now["time-pos"] || 0;
   $("again").hidden = at < 20;
   if (at >= 20) { $("again").firstElementChild.textContent = `Going on at ${clock(at)}`; clearTimeout(fresh.gone); fresh.gone = setTimeout(() => ($("again").hidden = true), 7000); }
   const [files, n] = await core.invoke("player_list");
   list = { files, at: n };
   const more = files.length > 1;
-  $("prev").hidden = !more || n === 0; $("next").hidden = !more || n === files.length - 1; $("open-list").hidden = !more;
+  $("open-list").hidden = !more;
   if (!more && !$("list").hidden) pop(null);
   $("files").replaceChildren(...files.map((path, i) => { const b = document.createElement("button"); b.setAttribute("aria-checked", i === n); b.title = nameOf(path); b.append(Object.assign(document.createElement("span"), { textContent: nameOf(path) })); b.onclick = () => play(i); return b; }));
 }
 const play = (n) => { const path = list.files[n]; if (path) open(path); };
 const open = (path) => core.invoke("player_open", { path }).catch((e) => say(String(e), true));
-$("prev").onclick = () => play(list.at - 1);
-$("next").onclick = () => play(list.at + 1);
 $("from-start").onclick = () => { call("seek", 0); $("again").hidden = true; };
 /** At its end the next one begins, unless nobody wants that. */
 function goOn() {
@@ -150,8 +149,6 @@ let part = null;
 function loops(to) {
   part = to;
   call("ab-loop-a", part ? part[0] : "no"); call("ab-loop-b", part?.[1] ?? "no");
-  $("loop").textContent = !part ? "Repeat a part…" : part[1] == null ? "Repeat until here" : "Stop repeating";
-  $("loop").setAttribute("aria-pressed", !!part);
   const all = now.duration || 1;
   $("at").classList.toggle("loops", part?.[1] != null);
   if (part?.[1] != null) { $("at").style.setProperty("--a", `${(part[0] / all) * 100}%`); $("at").style.setProperty("--b", `${(part[1] / all) * 100}%`); }
@@ -190,15 +187,13 @@ $("shape").onclick = () => { shape = (shape + 1) % SHAPES.length; call("video-as
 $("fill").onclick = () => { filled = !filled; call("panscan", filled ? 1 : 0); $("fill").textContent = filled ? "Show all of it" : "Fill the window"; };
 const shot = () => core.invoke("player_shot").then((path) => say(`Saved in Pictures, FlowZip: ${path.split(/[\\/]/).pop()}`, true), (e) => say(String(e), true));
 $("shot").onclick = shot;
-$("loop").onclick = loop;
 $("as-it-was").onclick = () => {
   for (const el of looks) { el.value = 0; el.oninput(); }
   tune("Flat", PRESETS.Flat);
   turned = 270; $("turn").click(); shape = SHAPES.length - 1; $("shape").click(); filled = true; $("fill").click();
 };
 let small = false;
-const onTop = async () => { small = !small; if (small) await full(false); pop(null); await core.invoke("player_on_top", { on: small }); $("top").setAttribute("aria-pressed", small); };
-$("top").onclick = onTop;
+const onTop = async () => { small = !small; if (small) await full(false); pop(null); await core.invoke("player_on_top", { on: small }); };
 $("go-on").onchange = () => kept("next", $("go-on").checked ? "yes" : "no");
 
 let saying;
@@ -265,26 +260,74 @@ $("back").onclick = () => call("skip", -10);
 $("fwd").onclick = () => call("skip", 10);
 const full = async (on) => { const w = win.getCurrentWindow(), is = await w.isFullscreen(); if (is !== (on ?? !is)) w.setFullscreen(!is); };
 $("full").onclick = () => full();
-const POPS = [["open-tracks", "tracks"], ["open-speed", "speed"], ["open-list", "list"], ["open-adjust", "adjust"]], quiet = () => POPS.every(([, box]) => $(box).hidden);
+const POPS = [["open-tracks", "tracks"], ["open-speed", "speed"], ["open-list", "list"], [null, "adjust"]], quiet = () => POPS.every(([, box]) => $(box).hidden);
 function pop(id) {
-  for (const [button, box] of POPS) { const on = box === id && $(box).hidden; $(box).hidden = !on; $(button).setAttribute("aria-expanded", on); }
+  for (const [button, box] of POPS) { const on = box === id && $(box).hidden; $(box).hidden = !on; if (button) $(button).setAttribute("aria-expanded", on); }
   glass();
   if (id === "tracks") $("subs").querySelector("[aria-checked=true]")?.scrollIntoView({ block: "nearest" });
 }
 $("open-tracks").onclick = () => pop("tracks");
+const showList = () => { if (list.files.length < 2) return; pop("list"); $("files").querySelector("[aria-checked=true]")?.scrollIntoView({ block: "nearest" }); };
+function faster(by) { const all = [...$("speeds").children].map((b) => parseFloat(b.textContent)), at = all.indexOf(now.speed ?? 1) + by; if (all[at]) { $("speeds").children[at].click(); say(`Speed: ${all[at]}x`); } }
+function louder(by) { const v = $("volume"); v.value = +v.value + by; v.oninput(); say(`Volume: ${v.value}%`); }
+
+// ---- Everything there is: in a menu at the pointer, and each with a key
+const MORE = () => { const mpv = now.engine === "mpv", many = list.files.length > 1; return [
+  [now.pause ? "Play" : "Pause", "Space", toggle],
+  ["Back 10 seconds", "←", () => call("skip", -10)],
+  ["Forward 10 seconds", "→", () => call("skip", 10)],
+  many && list.at < list.files.length - 1 && ["Next", "N", () => play(list.at + 1)],
+  many && list.at > 0 && ["Previous", "P", () => play(list.at - 1)],
+  many && ["What is played next…", "E", showList],
+  ["Start over", "0", () => call("seek", 0)],
+  "line",
+  [+$("volume").value ? "Mute" : "Unmute", "M", () => $("mute").click()],
+  ["Louder", "↑", () => louder(5)],
+  ["Quieter", "↓", () => louder(-5)],
+  "line",
+  ["Subtitles and sound…", "C", () => pop("tracks")],
+  mpv && ["Open a subtitle file…", "O", () => $("add-subs").click()],
+  ["Speed…", "[ ]", () => pop("speed")],
+  mpv && ["Picture and equalizer…", "V", () => pop("adjust")],
+  mpv && [!part ? "Repeat from here" : part[1] == null ? "Repeat until here" : "Stop repeating", "L", loop],
+  "line",
+  mpv && ["Save this picture", "S", shot],
+  ["Small window over the others", "T", onTop, small],
+  ["Full screen", "F", () => full()],
+].filter(Boolean); };
+function menu(x, y) {
+  pop(null);
+  const box = $("menu");
+  box.replaceChildren(...MORE().map((one) => {
+    if (one === "line") return document.createElement("hr");
+    const [text, key, run, on] = one, b = document.createElement("button");
+    b.setAttribute("role", on == null ? "menuitem" : "menuitemcheckbox");
+    if (on != null) b.setAttribute("aria-checked", on);
+    b.append(Object.assign(document.createElement("span"), { textContent: text }), Object.assign(document.createElement("kbd"), { textContent: key }));
+    b.onclick = () => { shut(); run(); };
+    return b;
+  }));
+  box.hidden = false;
+  const { width, height } = box.getBoundingClientRect(), top = Math.max(8, Math.min(y, innerHeight - height - 8));
+  // Where it ends is said, not where it begins: the frosted panel under it asks for that.
+  box.style.left = `${Math.max(8, Math.min(x, innerWidth - width - 8))}px`; box.style.bottom = `${innerHeight - top - height}px`;
+  glass();
+}
+const shut = () => { if (!$("menu").hidden) { $("menu").hidden = true; glass(); return true; } };
+addEventListener("contextmenu", (e) => { e.preventDefault(); if (!e.target.closest(".pop, #bar")) menu(e.clientX, e.clientY); });
+$("open-list").onclick = showList;
 $("open-speed").onclick = () => pop("speed");
-$("open-list").onclick = () => { pop("list"); $("files").querySelector("[aria-checked=true]")?.scrollIntoView({ block: "nearest" }); };
-$("open-adjust").onclick = () => pop("adjust");
+addEventListener("pointerdown", (e) => { if (e.target.closest("#menu")) return; shut.now = shut(); }, true);
 function awake() {
   document.body.classList.remove("idle"); glass(); clearTimeout(idle);
-  idle = setTimeout(() => { if (now.pause || song.is || holding || !quiet() || document.querySelector("#bar:hover")) return awake(); document.body.classList.add("idle"); glass(); }, 2600);
+  idle = setTimeout(() => { if (now.pause || song.is || holding || !quiet() || !$("menu").hidden || document.querySelector("#bar:hover")) return awake(); document.body.classList.add("idle"); glass(); }, 2600);
 }
 for (const what of ["pointermove", "pointerdown", "keydown"]) addEventListener(what, awake);
-document.body.onclick = (e) => { if (e.target === document.body || e.target === document.documentElement) quiet() ? toggle() : pop(null); };
+document.body.onclick = (e) => { if (shut.now) return void (shut.now = false); if (e.target === document.body || e.target === document.documentElement) quiet() ? toggle() : pop(null); };
 document.body.ondblclick = (e) => { if (e.target === document.body) $("full").click(); };
 addEventListener("keydown", (e) => {
   if (e.target.tagName === "SELECT") return;
-  const run = { " ": toggle, ArrowLeft: () => call("skip", -10), ArrowRight: () => call("skip", 10), f: () => $("full").click(), m: () => $("mute").click(), ".": () => call("frame"), g: () => shift(-0.1), h: () => shift(0.1), n: () => play(list.at + 1), p: () => play(list.at - 1), l: loop, s: shot, t: onTop, Escape: () => (quiet() ? full(false) : pop(null)) }[e.key];
+  const run = { " ": toggle, ArrowLeft: () => call("skip", -10), ArrowRight: () => call("skip", 10), f: () => $("full").click(), m: () => $("mute").click(), ".": () => call("frame"), g: () => shift(-0.1), h: () => shift(0.1), n: () => play(list.at + 1), p: () => play(list.at - 1), e: showList, 0: () => call("seek", 0), o: () => $("add-subs").click(), c: () => pop("tracks"), v: () => pop("adjust"), "[": () => faster(-1), "]": () => faster(1), ArrowUp: () => louder(5), ArrowDown: () => louder(-5), l: loop, s: shot, t: onTop, Escape: () => (shut() ? null : quiet() ? full(false) : pop(null)) }[e.key];
   if (run && !(e.target.type === "range" && e.key.startsWith("Arrow"))) { e.preventDefault(); run(); }
 });
 event.listen("tauri://drag-drop", (e) => {
@@ -292,6 +335,7 @@ event.listen("tauri://drag-drop", (e) => {
   if (film) open(film);
   setTimeout(() => subs.forEach(add), film ? 600 : 0);
 }, { target: "player" });
+if (!kept("menu")) { kept("menu", "said"); setTimeout(() => say("Right-click for everything it can do"), 3000); }
 $("go-on").checked = kept("next") !== "no";
 try { const [name, gains] = JSON.parse(kept("bands") || "null") ?? []; if (gains?.length === BANDS.length) tune(name, gains); } catch { /* flat */ }
 for (const el of [...looks, ...bands]) fill(el);

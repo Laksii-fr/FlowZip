@@ -123,11 +123,21 @@ pub struct Settings {
     pub upload_limit: u64,
     /// Let others connect first, asking the router to let them through.
     pub torrent_listen: bool,
+    /// The port others connect to; 0: one that is free.
+    pub torrent_port: u16,
+    /// Connections to others: `prefer` encrypted ones, have them `always` so, or `off`.
+    pub encryption: String,
+    /// A list of addresses to have nothing to do with.
+    pub blocklist: Option<PathBuf>,
+    /// Addresses the user banned.
+    pub banned: Vec<String>,
     // Network
     pub connections: u32,
     pub sites: Vec<SiteRule>,
     /// KB/s for all downloads together; 0: no limit.
     pub limit: u64,
+    /// Another limit at certain hours.
+    pub quiet: Quiet,
     /// Empty: the one the engine chooses.
     pub agent: String,
     /// `system`, or the id of one of the engine's presets, asked over HTTPS.
@@ -150,6 +160,68 @@ pub struct Settings {
     pub accent: String,
     /// Look for new versions of FlowZip now and then.
     pub updates: bool,
+}
+
+/// Hours of the week, and the speed limit at them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Quiet {
+    pub on: bool,
+    pub hours: Hours,
+    /// KB/s; 0: no limit, though there is one at other hours.
+    pub limit: u64,
+}
+
+impl Default for Quiet {
+    fn default() -> Self {
+        Quiet {
+            on: false,
+            hours: Hours::default(),
+            limit: 500,
+        }
+    }
+}
+
+/// From one minute of the day to another, on some days of the week.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Hours {
+    pub from: u32,
+    pub to: u32,
+    /// Monday first.
+    pub days: [bool; 7],
+}
+
+impl Default for Hours {
+    fn default() -> Self {
+        Hours {
+            from: 9 * 60,
+            to: 17 * 60,
+            days: [true, true, true, true, true, false, false],
+        }
+    }
+}
+
+impl Hours {
+    /// Whether `minute` of the day `day` (0: Monday) is in them. Those past midnight belong to the
+    /// day they begin on.
+    pub fn has(&self, day: usize, minute: u32) -> bool {
+        let on = |day: usize| self.days[day % 7];
+        match self.from <= self.to {
+            true => on(day) && (self.from..self.to).contains(&minute),
+            false => on(day) && minute >= self.from || on(day + 6) && minute < self.to,
+        }
+    }
+}
+
+/// The day of the week (0: Monday) and the minute of the day it is here.
+pub fn clock() -> (usize, u32) {
+    use chrono::{Datelike as _, Timelike as _};
+    let now = chrono::Local::now();
+    (
+        now.weekday().num_days_from_monday() as usize,
+        now.hour() * 60 + now.minute(),
+    )
 }
 
 /// Their colours are in `ui/style.css`.
@@ -182,9 +254,14 @@ impl Default for Settings {
             share_ratio: 0.0,
             upload_limit: 0,
             torrent_listen: true,
+            torrent_port: 0,
+            encryption: "prefer".into(),
+            blocklist: None,
+            banned: Vec::new(),
             connections: 8,
             sites: Vec::new(),
             limit: 0,
+            quiet: Quiet::default(),
             agent: String::new(),
             dns: "system".into(),
             proxy: "none".into(),
@@ -241,6 +318,15 @@ fn categories() -> Vec<Category> {
 }
 
 impl Settings {
+    /// KB/s for all downloads together at this hour; 0: no limit.
+    pub fn limit_now(&self) -> u64 {
+        let (day, minute) = clock();
+        match self.quiet.on && self.quiet.hours.has(day, minute) {
+            true => self.quiet.limit,
+            false => self.limit,
+        }
+    }
+
     /// Mended where they can be, refused with why where they can't.
     pub fn checked(mut self) -> anyhow::Result<Settings> {
         if !self.folder.is_absolute() {
@@ -252,6 +338,13 @@ impl Settings {
         if !ACCENTS.contains(&self.accent.as_str()) {
             self.accent = "blue".into();
         }
+        if !["prefer", "always", "off"].contains(&self.encryption.as_str()) {
+            self.encryption = "prefer".into();
+        }
+        self.banned
+            .retain(|ip| ip.parse::<std::net::IpAddr>().is_ok());
+        self.quiet.hours.from %= 24 * 60;
+        self.quiet.hours.to %= 24 * 60;
         self.connections = self.connections.clamp(1, 32);
         self.at_once = self.at_once.clamp(1, 20);
         self.retries = self.retries.min(50);

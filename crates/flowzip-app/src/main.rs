@@ -322,6 +322,43 @@ async fn play(
     player::play(&app, &path)
 }
 
+#[tauri::command]
+async fn details(manager: Shared<'_>, id: u64) -> Said<serde_json::Value> {
+    manager.details(id).await.map_err(said)
+}
+
+#[tauri::command]
+async fn tune(manager: Shared<'_>, id: u64, tune: torrents::Tune) -> Said<()> {
+    manager.tune(id, tune).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn pick_files(manager: Shared<'_>, id: u64, picked: Vec<String>) -> Said<()> {
+    manager.pick(id, picked).await.map_err(said)
+}
+
+#[tauri::command]
+async fn about_torrent(manager: Shared<'_>, id: u64, what: String, text: String) -> Said<usize> {
+    manager.about_torrent(id, &what, &text).await.map_err(said)
+}
+
+#[tauri::command]
+async fn ban(manager: Shared<'_>, id: u64, address: String) -> Said<()> {
+    manager.ban(id, &address).await.map_err(said)
+}
+
+#[tauri::command]
+async fn make_torrent(manager: Shared<'_>, from: PathBuf, trackers: String) -> Said<PathBuf> {
+    manager.make_torrent(&from, &trackers).await.map_err(said)
+}
+
+/// A file with addresses torrents are to have nothing to do with.
+#[tauri::command]
+async fn choose_blocklist(app: AppHandle) -> Option<PathBuf> {
+    app.dialog().file().blocking_pick_file()?.into_path().ok()
+}
+
 /// The films to go on with.
 #[tauri::command]
 fn unfinished(history: State<history::History>) -> Vec<history::Seen> {
@@ -994,6 +1031,13 @@ fn main() {
             player::player_shot,
             player::player_on_top,
             unfinished,
+            details,
+            tune,
+            pick_files,
+            about_torrent,
+            ban,
+            make_torrent,
+            choose_blocklist,
             forget_watched,
             play_file,
             player::player_state,

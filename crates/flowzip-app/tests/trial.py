@@ -37,6 +37,12 @@ def run(name):
         env = {**os.environ, "FLOWZIP_DATA": str(dir / "data"), "FLOWZIP_TRY": str(script), "HOME": os.environ["HOME"]}
         done = subprocess.run([ROOT / "target/debug/flowzip-app"], env=env, timeout=150, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         print(f"--- {name}\n{done.stdout}", end="")
+        for line in done.stdout.splitlines():
+            if line.startswith("SHOT "):  # among the user's pictures
+                shot = pathlib.Path(line[5:])
+                shot.unlink(missing_ok=True)
+                if not any(shot.parent.iterdir()):
+                    shot.parent.rmdir()
         return done.returncode == 0 and "FAILED" not in done.stdout
     finally:
         shutil.rmtree(dir, ignore_errors=True)

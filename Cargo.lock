@@ -1948,6 +1948,7 @@ version = "0.12.2"
 dependencies = [
  "anyhow",
  "cc",
+ "chrono",
  "drag",
  "flowzip",
  "gtk",

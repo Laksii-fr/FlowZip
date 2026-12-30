@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context as _, anyhow, bail};
-use mdm_torrent::{Config, Meta, Phase, Source, Torrents};
+use mdm_torrent::{Config, Encryption, Meta, Phase, PieceOrder, Source, Torrents};
+use serde::{Deserialize, Serialize};
 
 use crate::settings::Settings;
 
@@ -20,6 +21,39 @@ const FILE_LIST: Duration = Duration::from_secs(90);
 struct Way {
     proxy: Option<String>,
     listen: bool,
+    port: u16,
+    blocklist: Option<PathBuf>,
+}
+
+/// What the user set for one download alone.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tune {
+    /// KB/s down, and given to others; 0: no limit but the one for all.
+    pub limit: u64,
+    pub up: u64,
+    /// Of a torrent's files, by their number: 0 normal, 1 high, 2 first.
+    pub levels: Vec<u8>,
+    /// A torrent's pieces from the start on, not the rarest first.
+    pub in_order: bool,
+}
+
+/// A torrent as its page shows it.
+#[derive(Debug, Default, Serialize)]
+pub struct Details {
+    /// Name, size, how much is there, level, and whether it is wanted; by their number, those
+    /// that only fill up pieces left out.
+    pub files: Vec<(usize, String, u64, u64, u8, bool)>,
+    /// Address, program, bytes from it, bytes to it, encrypted.
+    pub peers: Vec<(String, String, u64, u64, bool)>,
+    pub seen: usize,
+    pub seeds: u32,
+    pub trackers: Vec<String>,
+    pub web_seeds: Vec<String>,
+    pub pieces: (usize, usize),
+    pub uploaded: u64,
+    pub hash: String,
+    pub magnet: Option<String>,
 }
 
 impl Way {
@@ -37,6 +71,8 @@ impl Way {
         Ok(Way {
             proxy,
             listen: settings.torrent_listen,
+            port: settings.torrent_port,
+            blocklist: settings.blocklist.clone(),
         })
     }
 }
@@ -71,7 +107,15 @@ impl Swarm {
             running.stop().await;
             *session = None;
         }
+        let blocklist = match &way.blocklist {
+            Some(list) => Some(self.blocked(list)?),
+            None => None,
+        };
         let config = Config {
+            port: (way.port > 0).then_some(way.port),
+            blocklist,
+            banned: banned(settings),
+            encryption: encryption(settings),
             // Each torrent is given a folder or a name that was free ([`place`]).
             require_authorization: false,
             listen: way.listen,
@@ -99,6 +143,203 @@ impl Swarm {
         limit(&new, settings);
         *session = Some((way, new.clone()));
         Ok(new)
+    }
+
+    /// The user's `list` of addresses to have nothing to do with, as the session reads it.
+    fn blocked(&self, list: &Path) -> anyhow::Result<PathBuf> {
+        let bytes =
+            std::fs::read(list).with_context(|| format!("the blocklist {}", list.display()))?;
+        let read = mdm_torrent::blocklist::convert(&bytes);
+        let read = read.with_context(|| format!("{} isn't a blocklist", list.display()))?;
+        std::fs::create_dir_all(&self.dir)?;
+        let to = self.dir.join("blocklist.p2p");
+        std::fs::write(&to, read.text)?;
+        Ok(to)
+    }
+
+    /// The session, if it runs.
+    async fn running(&self) -> anyhow::Result<Arc<Torrents>> {
+        let session = self.session.lock().await;
+        session
+            .as_ref()
+            .map(|s| s.1.clone())
+            .context("Resume the torrent first.")
+    }
+
+    /// The torrent `hash` as its page shows it: what is only known while it runs is left empty.
+    pub async fn details(
+        &self,
+        hash: &str,
+        picked: Option<&[String]>,
+        tune: &Tune,
+    ) -> anyhow::Result<Details> {
+        let bytes = std::fs::read(self.file(hash)).context("the torrent's file is gone")?;
+        let session = self.running().await.ok();
+        let seen = session.as_ref().and_then(|s| s.seen(hash));
+        let swarm = session
+            .as_ref()
+            .map(|s| s.seen_swarm(hash))
+            .unwrap_or_default();
+        let files = mdm_torrent::files_from_bytes(&bytes)?
+            .into_iter()
+            .enumerate();
+        let files = files.filter(|(_, f)| !f.padding).map(|(n, f)| {
+            let name = name_of(&f.path);
+            let wanted = picked.is_none_or(|p| p.contains(&name));
+            let there = seen
+                .as_ref()
+                .and_then(|s| s.file_done.get(n))
+                .copied()
+                .unwrap_or(0);
+            (
+                n,
+                name,
+                f.size,
+                there,
+                tune.levels.get(n).copied().unwrap_or(0),
+                wanted,
+            )
+        });
+        Ok(Details {
+            files: files.collect(),
+            peers: swarm
+                .peers
+                .into_iter()
+                .map(|p| {
+                    let client = p.client.unwrap_or_default();
+                    (p.addr, client, p.fetched, p.uploaded, p.encrypted)
+                })
+                .collect(),
+            seen: seen.as_ref().map_or(0, |s| s.peers_seen),
+            seeds: seen.as_ref().map_or(0, |s| s.other_seeds),
+            uploaded: seen.as_ref().map_or(0, |s| s.uploaded),
+            trackers: match swarm.trackers.is_empty() {
+                true => mdm_torrent::trackers::listed(&bytes),
+                false => swarm.trackers,
+            },
+            web_seeds: swarm.web_seeds.into_iter().map(|w| w.url).collect(),
+            pieces: (
+                swarm.pieces.iter().filter(|p| **p).count(),
+                swarm.pieces.len(),
+            ),
+            hash: hash.to_owned(),
+            magnet: mdm_torrent::magnet_link(&bytes),
+        })
+    }
+
+    /// Set the running torrent `hash` to `tune`. One that doesn't run is as it starts.
+    pub async fn tune(&self, hash: &str, tune: &Tune) {
+        if let Ok(session) = self.running().await
+            && session.has(hash)
+        {
+            tuned(&session, hash, tune);
+        }
+    }
+
+    /// Download only the files `picked` of the torrent `hash` from now on.
+    pub async fn pick(&self, hash: &str, picked: &[String]) -> anyhow::Result<()> {
+        let files = numbers(&std::fs::read(self.file(hash))?, picked)?;
+        if files.is_empty() {
+            bail!("Keep at least one file.");
+        }
+        if let Ok(session) = self.running().await
+            && session.has(hash)
+        {
+            session.choose(hash, &files.into_iter().collect()).await?;
+        }
+        Ok(())
+    }
+
+    /// Have the torrent `hash` ask the trackers and peers in `text`, a line each, too. How many
+    /// were new.
+    pub async fn ask_too(&self, hash: &str, text: &str) -> anyhow::Result<usize> {
+        let (mut trackers, mut peers) = (Vec::new(), Vec::new());
+        for line in text.split_whitespace() {
+            match (line.parse::<std::net::SocketAddr>(), url::Url::parse(line)) {
+                (Ok(peer), _) => peers.push(peer),
+                (_, Ok(u)) if matches!(u.scheme(), "http" | "https" | "udp") => {
+                    trackers.push(line.to_owned())
+                }
+                _ => bail!(
+                    "“{line}” is neither a tracker's address, such as udp://tracker.example:1337, nor a peer's, such as 1.2.3.4:6881"
+                ),
+            }
+        }
+        let mut bytes = std::fs::read(self.file(hash))?;
+        let session = self.running().await.ok().filter(|s| s.has(hash));
+        let mut new = 0;
+        if !trackers.is_empty() {
+            let have = mdm_torrent::trackers::listed(&bytes);
+            trackers.retain(|t| !have.contains(t));
+            new += trackers.len();
+            if new > 0 {
+                bytes = mdm_torrent::trackers::add(&bytes, &trackers)
+                    .context("the torrent is damaged")?;
+                std::fs::write(self.file(hash), &bytes)?;
+                if let Some(session) = &session {
+                    session.readd(hash, &bytes, false).await?;
+                }
+            }
+        }
+        if !peers.is_empty() {
+            let session = session.context("Resume the torrent first.")?;
+            new += session.add_peers(hash, &bytes, &peers).await?;
+        }
+        Ok(new)
+    }
+
+    /// Read all that is there of the torrent `hash` again, and see whether it is right.
+    pub async fn check(&self, hash: &str) -> anyhow::Result<()> {
+        let session = self.running().await?;
+        Ok(session
+            .readd(hash, &std::fs::read(self.file(hash))?, true)
+            .await?)
+    }
+
+    /// Begin the torrent `hash` anew, with the pieces it has.
+    pub async fn again(&self, hash: &str) -> anyhow::Result<()> {
+        let session = self.running().await?;
+        Ok(session
+            .readd(hash, &std::fs::read(self.file(hash))?, false)
+            .await?)
+    }
+
+    /// Ask the trackers of the torrent `hash` now.
+    pub async fn announce(&self, hash: &str) -> anyhow::Result<()> {
+        Ok(self.running().await?.reannounce(hash).await?)
+    }
+
+    /// Make a torrent of the file or folder `from`, for others to have it from here.
+    pub async fn make(from: &Path, trackers: Vec<String>) -> anyhow::Result<Meta> {
+        use mdm_torrent::librqbit;
+        let name = from
+            .file_name()
+            .context("Choose a file or a folder.")?
+            .to_string_lossy()
+            .into_owned();
+        let options = librqbit::CreateTorrentOptions {
+            name: Some(&name),
+            trackers,
+            piece_length: None,
+        };
+        let spawner = librqbit::spawn_utils::BlockingSpawner::new(2);
+        let made = librqbit::create_torrent(from, options, &spawner).await?;
+        let torrent = made.as_bytes()?.to_vec();
+        let files = mdm_torrent::files_from_bytes(&torrent)?;
+        if files.is_empty() {
+            bail!("There is nothing in that folder.");
+        }
+        let link = mdm_torrent::magnet_link(&torrent).context("the torrent can't be read")?;
+        let info_hash =
+            mdm_torrent::trackers::magnet_hash(&link).context("the torrent can't be read")?;
+        Ok(Meta {
+            name,
+            info_hash,
+            files,
+            torrent,
+            piece_length: 0,
+            peers: Vec::new(),
+        })
     }
 
     /// What the magnet link or .torrent file `source` holds.
@@ -174,9 +415,42 @@ impl Swarm {
     }
 }
 
+fn rate(kb: u64) -> Option<u64> {
+    (kb > 0).then(|| (kb * 1024).max(mdm_torrent::MIN_RATE))
+}
+
+fn banned(settings: &Settings) -> Vec<std::net::IpAddr> {
+    settings
+        .banned
+        .iter()
+        .filter_map(|ip| ip.parse().ok())
+        .collect()
+}
+
+fn encryption(settings: &Settings) -> Encryption {
+    match settings.encryption.as_str() {
+        "off" => Encryption::Disabled,
+        "always" => Encryption::Require,
+        _ => Encryption::Prefer,
+    }
+}
+
+fn tuned(session: &Torrents, hash: &str, tune: &Tune) {
+    session.set_priorities(hash, tune.levels.clone());
+    let _ = session.set_torrent_limits(hash, rate(tune.limit), rate(tune.up));
+    let order = match tune.in_order {
+        true => PieceOrder::InOrder {
+            first_and_last_first: true,
+        },
+        false => PieceOrder::RarestFirst,
+    };
+    let _ = session.set_order(hash, order);
+}
+
 fn limit(session: &Torrents, settings: &Settings) {
-    let rate = |kb: u64| (kb > 0).then(|| (kb * 1024).max(mdm_torrent::MIN_RATE));
-    session.set_download_limit(rate(settings.limit));
+    session.set_banned(&banned(settings));
+    session.set_encryption(encryption(settings));
+    session.set_download_limit(rate(settings.limit_now()));
     session.set_upload_limit(rate(settings.upload_limit));
 }
 
@@ -245,6 +519,7 @@ impl Transfer {
         folder: PathBuf,
         picked: Option<Vec<String>>,
         settings: Settings,
+        tune: Tune,
     ) -> Transfer {
         let (now, stop) = (
             Arc::new(Mutex::new(Now::default())),
@@ -252,7 +527,7 @@ impl Transfer {
         );
         let (n, s) = (now.clone(), stop.clone());
         tokio::spawn(async move {
-            let end = run(&swarm, &hash, &folder, picked, &settings, &n, &s).await;
+            let end = run(&swarm, &hash, &folder, picked, (&settings, &tune), &n, &s).await;
             let mut now = n.lock().unwrap_or_else(|e| e.into_inner());
             (now.down, now.up, now.peers) = (0, 0, 0);
             now.end = Some(end.unwrap_or_else(|e| End::Failed(format!("{e:#}"))));
@@ -275,7 +550,7 @@ async fn run(
     hash: &str,
     folder: &Path,
     picked: Option<Vec<String>>,
-    settings: &Settings,
+    (settings, tune): (&Settings, &Tune),
     now: &Mutex<Now>,
     stop: &AtomicBool,
 ) -> anyhow::Result<End> {
@@ -296,10 +571,13 @@ async fn run(
             Some(picked) => Some(numbers(&torrent, &picked)?),
         };
         std::fs::create_dir_all(folder)?;
+        // Before it asks for its first piece.
+        session.set_priorities(hash, tune.levels.clone());
         session
             .add(&torrent, folder, files, Vec::new(), false)
             .await?;
     }
+    tuned(&session, hash, tune);
     loop {
         if let Some(s) = session.seen(hash) {
             let finished = s.phase == Phase::Finished;
