@@ -532,7 +532,7 @@ input[type=checkbox]:disabled { opacity: .4; }
 
 /* One download, and all that is known of it. */
 .sheet.wide { width: min(760px, calc(100vw - 24px)); }
-#one form { height: min(620px, calc(100vh - 68px)); }
+#one > form { height: min(620px, calc(100vh - 68px)); }
 #one h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #one .tabs { padding: 4px 20px 0; }
 #one table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
@@ -548,7 +548,7 @@ input[type=checkbox]:disabled { opacity: .4; }
 #one .limits { display: grid; gap: 8px; }
 #one .limits .fact { grid-template-columns: 150px minmax(0, 1fr); }
 #one .log pre { max-height: 180px; margin: 8px 0 0; padding: 10px 12px; overflow: auto; border-radius: 8px; background: var(--field); font-size: 12px; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
-.ask-too { display: flex; gap: 8px; } .ask-too input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+.sheet .ask-too { display: flex; flex: none; flex-direction: row; gap: 8px; } .ask-too input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
 #many-list { max-height: min(340px, 45vh); }
 /* Hours and days, of a queue or a speed limit. */
 .hours { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
