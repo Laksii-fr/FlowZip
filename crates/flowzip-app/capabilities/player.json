@@ -1,5 +1,5 @@
 {
   "identifier": "player",
   "windows": ["player"],
-  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-set-fullscreen", "core:window:allow-is-fullscreen"]
+  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-toggle-maximize", "core:window:allow-minimize", "core:window:allow-close", "core:window:allow-set-fullscreen", "core:window:allow-is-fullscreen"]
 }

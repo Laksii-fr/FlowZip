@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1
+
+- Windows: the player has FlowZip's own top bar instead of the system's. Its buttons lie over the film and go
+  away with the controls.
+
 ## 0.13.0
 
 - Watch while it downloads: videos and songs play from links, from torrents and from web pages such as

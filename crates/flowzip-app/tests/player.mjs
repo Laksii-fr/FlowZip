@@ -80,6 +80,21 @@ try {
   const [middle, bar] = seen(at);
   is("mpv's picture is on the screen", middle[1] > 130 && middle[0] < 90 && middle[2] < 90, { at, middle, bar });
   is("the controls are over it", bar[1] < 110, { at, middle, bar });
+  // FlowZip's own bar, not the system's: no more above the page than beside it.
+  const frame = await player("[outerWidth - innerWidth, outerHeight - innerHeight]");
+  is("no title bar of the system's", frame[1] <= frame[0] + 2, frame);
+  const press = (name) => player(`document.querySelector('.window-buttons .${name}').click()`), is_ = (what) => player(`window.__TAURI__.core.invoke('plugin:window|is_${what}')`);
+  await press("maximize");
+  await until("it is maximized", () => is_("maximized"));
+  await until("the button to restore it", () => player("document.querySelector('.window-buttons .maximize').title === 'Restore'"));
+  await press("maximize");
+  await until("it is as before", async () => !(await is_("maximized")));
+  await player("document.getElementById('full').click()");
+  await until("no buttons in full screen", () => player("getComputedStyle(document.querySelector('.window-buttons')).display === 'none'"));
+  await player("document.getElementById('full').click()");
+  await until("the buttons again", () => player("getComputedStyle(document.querySelector('.window-buttons')).display !== 'none'"));
+  await press("minimize");
+  await until("it is minimized", () => is_("minimized"));
   await main("window.__TAURI__.core.invoke('play', { id: 2 })");
   await until("what is wrong with a bad file", async () => /can't be played/.test((await state()).error ?? ""));
   await main("window.__TAURI__.core.invoke('play', { id: 3 })");
@@ -87,7 +102,7 @@ try {
   await main("window.__TAURI__.core.invoke('play', { id: 1 })");
   await until("the film again", async () => { const s = await state(); return !s.error && s["time-pos"] > 0.3 && !s.pause; });
   await until("the film without the song's screen", () => player("document.getElementById('song').hidden"));
-  await main("window.__TAURI__.core.invoke('plugin:window|close', { label: 'player' })");
+  await press("close");
   await wait(1500);
   is("closed, it plays no more, and FlowZip goes on", app.exitCode === null && !(await main("window.__TAURI__.core.invoke('player_state')")).duration);
   await main("window.__TAURI__.core.invoke('play', { id: 1 })");

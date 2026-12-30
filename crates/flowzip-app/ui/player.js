@@ -1,4 +1,5 @@
 // The player's controls (`src/player.rs`). The picture and the panels under them are the window's own.
+import { windowButtons } from "./window.js";
 const { core, event, window: win } = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
 const SIGNS = {
@@ -320,7 +321,7 @@ $("open-speed").onclick = () => pop("speed");
 addEventListener("pointerdown", (e) => { if (e.target.closest("#menu")) return; shut.now = shut(); }, true);
 function awake() {
   document.body.classList.remove("idle"); glass(); clearTimeout(idle);
-  idle = setTimeout(() => { if (now.pause || song.is || holding || !quiet() || !$("menu").hidden || document.querySelector("#bar:hover")) return awake(); document.body.classList.add("idle"); glass(); }, 2600);
+  idle = setTimeout(() => { if (now.pause || song.is || holding || !quiet() || !$("menu").hidden || document.querySelector("#bar:hover, .window-buttons:hover")) return awake(); document.body.classList.add("idle"); glass(); }, 2600);
 }
 for (const what of ["pointermove", "pointerdown", "keydown"]) addEventListener(what, awake);
 document.body.onclick = (e) => { if (shut.now) return void (shut.now = false); if (e.target === document.body || e.target === document.documentElement) quiet() ? toggle() : pop(null); };
@@ -340,4 +341,6 @@ $("go-on").checked = kept("next") !== "no";
 try { const [name, gains] = JSON.parse(kept("bands") || "null") ?? []; if (gains?.length === BANDS.length) tune(name, gains); } catch { /* flat */ }
 for (const el of [...looks, ...bands]) fill(el);
 fill($("volume")); choices([]); awake();
+// Over all of the screen there is nothing to move or enlarge.
+if (windowButtons(core, document.querySelector("header"))) addEventListener("resize", async () => document.documentElement.classList.toggle("over-all", await win.getCurrentWindow().isFullscreen()));
 setInterval(look, 200);

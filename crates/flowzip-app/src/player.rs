@@ -255,6 +255,7 @@ mod window {
             .inner_size(1120.0, 630.0)
             .min_inner_size(720.0, 405.0)
             .theme(Some(tauri::Theme::Dark))
+            .decorations(crate::framed())
             .transparent(true)
             .visible(false)
             .center();
