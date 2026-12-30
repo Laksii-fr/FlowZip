@@ -28,13 +28,9 @@ const item = (id, path) => ({ id, url: "https://a.test/f", name: path.split("/")
 writeFileSync(join(data, "downloads.json"), JSON.stringify({ items: [item(1, film), item(2, bad)], settings: { folder: dir }, queues: [] }));
 
 const said = [];
-let closes = 0;
 const server = createServer((req, res) => {
-  const answer = (text = "") => res.writeHead(200, { "access-control-allow-origin": "*" }).end(text);
-  // The player's window asks whether to close, once.
-  if (req.url === "/close") return answer(said.includes("CLOSE") && !closes++ ? "close" : "");
   let body = "";
-  req.on("data", (d) => (body += d)).on("end", () => { console.log(body); said.push(body); answer(); });
+  req.on("data", (d) => (body += d)).on("end", () => { console.log(body); said.push(body); res.writeHead(200, { "access-control-allow-origin": "*" }).end(); });
 }).listen(8199, "127.0.0.1");
 
 /** Runs in FlowZip's main window. */
@@ -64,7 +60,7 @@ async function tries(subs) {
     await until("what is wrong with a bad file", async () => /can't be played/.test((await state()).error ?? ""));
     await invoke("play", { id: 1 });
     await until("the film again", async () => { const s = await state(); return !s.error && s["time-pos"] > 0.3 && !s.pause; });
-    await tell("CLOSE");
+    await invoke("plugin:window|close", { label: "player" });
     await until("closed, it plays no more", async () => !(await state()).duration);
     await invoke("play", { id: 1 });
     await until("the film in the window opened again", async () => (await state())["time-pos"] > 0.3);
@@ -74,7 +70,6 @@ async function tries(subs) {
 
 cpSync(join(app, "ui"), ui, { recursive: true });
 appendFileSync(join(ui, "app.js"), `\n(${tries})(${JSON.stringify(subs)});\n`);
-appendFileSync(join(ui, "player.js"), `\nsetInterval(async () => { if ((await fetch("http://127.0.0.1:8199/close").then((r) => r.text()).catch(() => "")) === "close") core.invoke("plugin:window|close"); }, 300);\n`);
 const { app: { security: { csp } } } = JSON.parse(readFileSync(join(app, "tauri.conf.json"), "utf8"));
 const config = { build: { frontendDist: ui }, app: { security: { csp: csp.replace("connect-src", "connect-src http://127.0.0.1:8199") } } };
 execFileSync("cargo", ["build", "--locked", "-p", "flowzip-app"], { cwd: root, stdio: "inherit", env: { ...process.env, TAURI_CONFIG: JSON.stringify(config) } });

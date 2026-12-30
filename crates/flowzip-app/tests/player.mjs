@@ -77,7 +77,7 @@ try {
   await until("what is wrong with a bad file", async () => /can't be played/.test((await state()).error ?? ""));
   await main("window.__TAURI__.core.invoke('play', { id: 1 })");
   await until("the film again", async () => { const s = await state(); return !s.error && s["time-pos"] > 0.3 && !s.pause; });
-  await player("window.__TAURI__.core.invoke('plugin:window|close')").catch(() => {});
+  await main("window.__TAURI__.core.invoke('plugin:window|close', { label: 'player' })");
   await wait(1500);
   is("closed, it plays no more, and FlowZip goes on", app.exitCode === null && !(await main("window.__TAURI__.core.invoke('player_state')")).duration);
   await main("window.__TAURI__.core.invoke('play', { id: 1 })");
