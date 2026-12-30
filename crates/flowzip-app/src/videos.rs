@@ -90,6 +90,11 @@ impl Videos {
         self.getting.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// ffmpeg alone, once it is there.
+    pub fn ffmpeg(&self) -> Option<PathBuf> {
+        Some(ffmpeg::installed(&self.dir)?.exe)
+    }
+
     /// yt-dlp and ffmpeg, once everything is there.
     fn programs(&self) -> Option<(PathBuf, PathBuf)> {
         let ytdlp = mdm_tools::installed(&self.dir)?.exe;

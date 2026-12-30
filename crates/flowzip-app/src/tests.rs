@@ -1592,3 +1592,107 @@ async fn archives_are_made_changed_tested_and_rescued() {
     assert!(std::fs::read(out.join("mine/2.bin")).unwrap() == bytes(2, 700_000));
     assert!(zip.exists(), "the damaged one stays");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_phone_sees_the_list_and_adds_to_it() {
+    let s = LabServer::start(Config::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let remote = crate::remote::Remote::default();
+    remote.follow(&m).await.unwrap();
+    assert!(remote.address().is_none(), "off unless it is turned on");
+    let mut settings = m.settings();
+    settings.remote = Some("secret".into());
+    m.set(settings.clone()).unwrap();
+    remote.follow(&m).await.unwrap();
+    let (url, svg) = remote.address().unwrap();
+    assert!(url.ends_with("/secret/") && svg.contains("<svg"));
+    let port = url
+        .rsplit_once(':')
+        .unwrap()
+        .1
+        .split('/')
+        .next()
+        .unwrap()
+        .to_owned();
+    let at = format!("http://127.0.0.1:{port}/secret/");
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let get = async |url: String| client.get(url).send().await.unwrap();
+    assert!(
+        get(at.clone())
+            .await
+            .text()
+            .await
+            .unwrap()
+            .contains("<title>FlowZip</title>")
+    );
+    for wrong in ["", "secre/", "secret/list/../x", "wrong/list"] {
+        assert_eq!(
+            get(format!("http://127.0.0.1:{port}/{wrong}"))
+                .await
+                .status(),
+            404,
+            "{wrong}"
+        );
+    }
+    let ask = async |body: Value, own: bool| {
+        let mut asked = client.post(format!("{at}do")).body(body.to_string());
+        if own {
+            asked = asked.header("x-flowzip", "1");
+        }
+        asked.send().await.unwrap()
+    };
+    let link = json!({ "what": "add", "link": s.url("/gen/8M/a.bin?rate=1M") });
+    assert_eq!(
+        ask(link.clone(), false).await.status(),
+        404,
+        "not from another site"
+    );
+    let said = async |body| ask(body, true).await.json::<Value>().await.unwrap();
+    assert_eq!(said(link).await["ok"], true);
+    assert_eq!(
+        said(json!({ "what": "add", "link": "/etc/passwd" })).await["ok"],
+        false
+    );
+    assert_eq!(
+        said(json!({ "what": "remove", "id": 1 })).await["ok"],
+        false
+    );
+    until(&m, |i| i[0]["status"] == "active").await;
+    let list: Value = get(format!("{at}list")).await.json().await.unwrap();
+    assert_eq!(list["items"][0]["name"], "a.bin");
+    said(json!({ "what": "pause", "id": list["items"][0]["id"] })).await;
+    until(&m, |i| i[0]["status"] == "paused").await;
+    settings.remote = None;
+    m.set(settings).unwrap();
+    remote.follow(&m).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(client.get(&at).send().await.is_err(), "it is gone");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn archives_that_come_into_a_folder_are_extracted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let dir = tmp.path().join("in");
+    std::fs::create_dir(&dir).unwrap();
+    let made = |name: &str| {
+        let mut zip = Vec::new();
+        for f in zip::files().iter().filter(|f| f.name == "readme.txt") {
+            zip = zip::build(std::slice::from_ref(f), false);
+        }
+        std::fs::write(dir.join(name), zip).unwrap();
+    };
+    made("old.zip");
+    let mut settings = m.settings();
+    settings.watch = Some(dir.clone());
+    m.set(settings).unwrap();
+    let watch = tokio::spawn(crate::tidy::watch(m.clone()));
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    made("new.zip");
+    std::fs::write(dir.join("half.zip"), "PK").unwrap();
+    let now = until(&m, |i| i.first().is_some_and(|i| i["status"] == "done")).await;
+    assert!(dir.join("new/readme.txt").exists());
+    assert!(!dir.join("old").exists() && now.len() == 1);
+    watch.abort();
+}

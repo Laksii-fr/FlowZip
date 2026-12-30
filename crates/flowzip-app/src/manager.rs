@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::browser::Ask;
+use crate::convert::{self, Converting, Make};
 use crate::peek::Peeks;
 use crate::player;
 use crate::queues::{self, Mode, Queue, Then};
@@ -45,6 +46,8 @@ pub enum Kind {
     Pack,
     /// A web page's video.
     Video,
+    /// A video or a song made of the user's own.
+    Convert,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,6 +122,9 @@ pub struct Item {
     /// The archive is a damaged ZIP: what can still be had of it.
     #[serde(default)]
     pub rescue: bool,
+    /// What is made of the first of `sources`.
+    #[serde(default)]
+    pub make: Option<Make>,
     /// How a video is to be had ([`Quality::selector`]).
     #[serde(default)]
     pub quality: Option<String>,
@@ -328,6 +334,7 @@ enum Work {
     Unpack(Unpacking, Url),
     Torrent(Transfer, Url),
     Video(Box<VideoJob>, Url),
+    Convert(Converting, Url),
 }
 
 impl Work {
@@ -338,6 +345,7 @@ impl Work {
             Work::Unpack(u, url) => unpacking(u, url),
             Work::Torrent(t, url) => transferring(t, url),
             Work::Video(v, url) => watching(v, url),
+            Work::Convert(c, url) => converting(c, url),
         }
     }
 
@@ -348,6 +356,7 @@ impl Work {
             Work::Unpack(u, _) => u.stop(),
             Work::Torrent(t, _) => t.stop(),
             Work::Video(v, _) => v.stop(),
+            Work::Convert(c, _) => c.stop(),
         }
     }
 
@@ -390,6 +399,17 @@ fn watching(v: &VideoJob, url: &Url) -> Snapshot {
         now.total,
     );
     Snapshot { file, ..snap }
+}
+
+/// A video that is made into another, shown as a download is.
+fn converting(c: &Converting, url: &Url) -> Snapshot {
+    let (state, error) = match c.end() {
+        None => (State::Downloading, None),
+        Some(convert::End::Done) => (State::Done, None),
+        Some(convert::End::Stopped) => (State::Cancelled, None),
+        Some(convert::End::Failed(why)) => (State::Failed, Some(why)),
+    };
+    plain(url, state, error, c.far(), Some(1000))
 }
 
 /// An extraction shown as a download is.
@@ -787,6 +807,19 @@ impl Manager {
                     .start(&item.url, &quality, &item.path, item.size, opts);
                 job.map(|job| Work::Video(Box::new(job), item.url.clone()))
             }
+            (Kind::Convert, _) => {
+                item.downloaded = 0;
+                let from = item.sources.first().cloned().unwrap_or_default();
+                match (self.videos.ffmpeg(), item.make) {
+                    (Some(ffmpeg), Some(make)) => {
+                        let making = Converting::start(ffmpeg, from, item.path.clone(), make);
+                        Ok(Work::Convert(making, item.url.clone()))
+                    }
+                    _ => Err(anyhow::anyhow!(
+                        "The tools for videos are missing. Convert it again to get them"
+                    )),
+                }
+            }
             (Kind::Torrent, _) => {
                 let (hash, folder) = item.torrent.clone().unwrap_or_default();
                 let (swarm, picked) = (self.swarm.clone(), item.picked.clone());
@@ -988,12 +1021,16 @@ impl Manager {
 
     /// What the extension shows of the list: those on their way and the last to finish.
     pub fn brief(&self) -> serde_json::Value {
-        const SHOWN: usize = 6;
+        self.brief_of(6)
+    }
+
+    /// [`Manager::brief`], of the first `most`.
+    pub fn brief_of(&self, most: usize) -> serde_json::Value {
         self.view(|v| {
             let mut rows: Vec<_> = v.items.iter().collect();
             let done = |r: &Row| r.item.status == Status::Done || r.sharing;
             rows.sort_by_key(|r| (done(r), std::cmp::Reverse(r.item.id)));
-            let rows = rows.iter().take(SHOWN).map(|r| {
+            let rows = rows.iter().take(most).map(|r| {
                 let part = r.item.downloaded as f64 / r.item.size.unwrap_or(0).max(1) as f64;
                 serde_json::json!({
                     "id": r.item.id, "name": r.item.name, "done": done(r),
@@ -1366,7 +1403,7 @@ impl Manager {
                 torrent = Some((hash, inside));
                 path
             }
-            Kind::Pack => bail!("a ZIP is made of files, not of a link"),
+            Kind::Pack | Kind::Convert => bail!("that is made of files, not of a link"),
             Kind::Video => {
                 let quality = order.quality.as_ref().context("which quality isn't said")?;
                 // All of its pieces are named after it too.
@@ -1423,6 +1460,7 @@ impl Manager {
             split: None,
             without: None,
             rescue: order.rescue && local.is_some(),
+            make: None,
             sealed: false,
             quality: order.quality.map(|q| q.selector),
             tries: 0,
@@ -1563,6 +1601,7 @@ impl Manager {
             split,
             without: None,
             rescue: false,
+            make: None,
             sealed,
             quality: None,
             torrent: None,
@@ -1613,6 +1652,72 @@ impl Manager {
             // It is the user's: off the list, it isn't deleted.
             item.own = false;
         })
+    }
+
+    /// Make another of the finished download `id`, beside it. Returns its number in the list.
+    pub fn convert(&self, id: u64, make: Make) -> anyhow::Result<u64> {
+        if self.videos.ffmpeg().is_none() {
+            bail!(videos::NO_TOOLS);
+        }
+        if let Make::Part { from, to } = make
+            && !(from >= 0.0 && to > from)
+        {
+            bail!("The end has to come after the start.");
+        }
+        let path = self.whole(id).context("It isn't finished.")?;
+        let from = player::film_in(&path).context("There is no video or song in it.")?;
+        let folder = from.parent().context("It has no folder.")?.to_owned();
+        let order = PackOrder {
+            sources: vec![from.clone()],
+            name: "a".into(),
+            folder: folder.clone(),
+            press: Press::Normal,
+            password: None,
+            seven: false,
+            split: None,
+        };
+        let taken = |inner: &Inner, p: &Path| inner.items.iter().any(|i| i.path == p);
+        let to = free_name(&folder, &make.name(&from), |p| taken(&self.lock(), p));
+        let settings = self.settings();
+        self.pack_as(order, move |item| {
+            item.kind = Kind::Convert;
+            item.name = torrents::name_of(Path::new(to.file_name().unwrap_or_default()));
+            item.url = Url::from_file_path(&to).unwrap_or(item.url.clone());
+            item.category = settings.category(&item.name, &item.url).to_owned();
+            (item.path, item.make) = (to, Some(make));
+        })
+    }
+
+    /// Whether `path` is a download's, or an archive's that is being extracted.
+    pub fn is_its(&self, path: &Path) -> bool {
+        let inner = self.lock();
+        let its = |i: &Item| {
+            i.path == path
+                || i.archive.as_deref() == Some(path)
+                || i.kind == Kind::Pack && its_files(i).iter().any(|p| p == path)
+        };
+        inner.items.iter().any(its)
+    }
+
+    /// What in the folders for downloads may not be needed any more.
+    pub async fn tidy(&self) -> Vec<crate::tidy::Found> {
+        let (folders, busy) = {
+            let inner = self.lock();
+            let s = &inner.settings;
+            let folders = s
+                .categories
+                .iter()
+                .map(|c| s.folder_of(&c.id))
+                .chain([s.folder.clone()]);
+            let runs = |i: &&Item| i.status != Status::Done || inner.jobs.contains_key(&i.id);
+            let busy = inner.items.iter().filter(runs);
+            let busy = busy
+                .flat_map(|i| i.archive.iter().chain([&i.path]))
+                .cloned();
+            (folders.collect::<Vec<_>>(), busy.collect::<HashSet<_>>())
+        };
+        let look = move || crate::tidy::look(&folders, &busy);
+        tokio::task::spawn_blocking(look).await.unwrap_or_default()
     }
 
     /// Get out of the damaged ZIP at `path` what can still be had. Returns its number in the list.
@@ -1941,6 +2046,7 @@ impl Manager {
             split: None,
             without: None,
             rescue: false,
+            make: None,
             quality: None,
             sealed: false,
             torrent: Some((meta.info_hash.clone(), inside.to_owned())),
@@ -1997,13 +2103,17 @@ impl Manager {
             let file = match item.kind {
                 // Whatever has the name of a ZIP that isn't finished isn't it.
                 Kind::Pack if item.status != Status::Done => return Ok(()),
+                Kind::Convert if item.status != Status::Done => {
+                    let _ = std::fs::remove_file(convert::part(&item.path));
+                    return Ok(());
+                }
                 Kind::Video if item.status != Status::Done => {
                     for file in videos::leftovers(&item.path) {
                         let _ = std::fs::remove_file(file);
                     }
                     return Ok(());
                 }
-                Kind::Torrent | Kind::Pack | Kind::Video => None,
+                Kind::Torrent | Kind::Pack | Kind::Video | Kind::Convert => None,
                 Kind::File => Some(&item.path),
                 Kind::Extract => item.archive.as_ref(),
             };
@@ -2484,6 +2594,10 @@ impl Inner {
                     item.downloaded = item.size.unwrap_or(item.downloaded);
                     match &job.work {
                         Work::Torrent(..) => {}
+                        Work::Convert(..) => {
+                            item.size = std::fs::metadata(&item.path).ok().map(|m| m.len());
+                            item.downloaded = item.size.unwrap_or(0);
+                        }
                         Work::Video(..) => {
                             item.path = snap.file.clone().unwrap_or(item.path.clone());
                             let made = std::fs::metadata(&item.path).ok().map(|m| m.len());

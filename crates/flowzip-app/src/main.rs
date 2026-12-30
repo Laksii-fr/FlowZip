@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod browser;
+mod convert;
 mod copied;
 mod extension;
 mod feeds;
@@ -15,11 +16,13 @@ mod menu;
 mod peek;
 mod player;
 mod queues;
+mod remote;
 mod settings;
 mod small;
 mod stream;
 #[cfg(test)]
 mod tests;
+mod tidy;
 mod torrents;
 #[cfg(debug_assertions)]
 mod trial;
@@ -86,6 +89,62 @@ fn add(manager: Shared, order: Order) -> Said<u64> {
 #[tauri::command]
 async fn gather(manager: Shared<'_>, paths: Vec<PathBuf>) -> Said<Gathered> {
     manager.gather(paths).await.map_err(said)
+}
+
+/// Make another video or song of a finished download.
+#[tauri::command]
+fn convert(manager: Shared, id: u64, make: convert::Make) -> Said<u64> {
+    manager.convert(id, make).map_err(said)
+}
+
+/// What the last look through the folders found: nothing else is deleted for it.
+#[derive(Default)]
+struct Tidied(Mutex<Vec<PathBuf>>);
+
+#[tauri::command]
+async fn tidy(manager: Shared<'_>, tidied: State<'_, Tidied>) -> Said<Vec<tidy::Found>> {
+    let found = manager.tidy().await;
+    *tidied.0.lock().unwrap_or_else(|e| e.into_inner()) =
+        found.iter().map(|f| f.path.clone()).collect();
+    Ok(found)
+}
+
+/// Move `paths`, which [`tidy`] found, to the trash. How many were.
+#[tauri::command]
+async fn tidy_trash(tidied: State<'_, Tidied>, paths: Vec<PathBuf>) -> Said<usize> {
+    let found = tidied.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let paths: Vec<_> = paths
+        .into_iter()
+        .filter(|p| found.contains(p) && p.is_file())
+        .collect();
+    let count = paths.len();
+    let gone = tokio::task::spawn_blocking(move || trash::delete_all(paths)).await;
+    gone.map_err(said)?.map_err(said)?;
+    Ok(count)
+}
+
+type Phone<'a> = State<'a, Arc<remote::Remote>>;
+
+/// Have the page for a phone, under a new name, or not.
+#[tauri::command]
+async fn remote_on(
+    manager: Shared<'_>,
+    remote: Phone<'_>,
+    on: bool,
+) -> Said<Option<(String, String)>> {
+    let mut settings = manager.settings();
+    settings.remote = match on {
+        true => Some(mdm_tools::partserve::random_name().map_err(said)?),
+        false => None,
+    };
+    manager.set(settings).map_err(said)?;
+    remote.follow(&manager).await.map_err(said)?;
+    Ok(remote.address())
+}
+
+#[tauri::command]
+fn remote_address(remote: Phone) -> Option<(String, String)> {
+    remote.address()
 }
 
 /// Take files out of the user's own ZIP, and put others in.
@@ -241,6 +300,16 @@ fn set(app: AppHandle, manager: Shared, data: State<Data>, settings: Settings) -
     {
         let _ = manager.set(before);
         return Err(format!("Windows' right-click menu can't be changed: {e}"));
+    }
+    if now.remote != before.remote {
+        // As when all settings are put back.
+        let (manager, remote) = (
+            Arc::clone(&manager),
+            app.state::<Arc<remote::Remote>>().inner().clone(),
+        );
+        tauri::async_runtime::spawn(async move {
+            let _ = remote.follow(&manager).await;
+        });
     }
     if now.theme != before.theme {
         app.set_theme(theme(&now));
@@ -981,6 +1050,7 @@ fn main() {
             app.manage(Ready::default());
             app.manage(stream::Streams::default());
             app.manage(Testing::default());
+            app.manage(Tidied::default());
             app.manage(history::History::open(&data));
             let feeds = Arc::new(feeds::Feeds::open(&data));
             app.manage(feeds.clone());
@@ -994,6 +1064,17 @@ fn main() {
                 });
             }
             copied::watch(app.handle().clone(), manager.clone());
+            tauri::async_runtime::spawn(tidy::watch(manager.clone()));
+            let remote = Arc::new(remote::Remote::default());
+            app.manage(remote.clone());
+            {
+                let manager = manager.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = remote.follow(&manager).await {
+                        eprintln!("The page for a phone isn't there: {e}");
+                    }
+                });
+            }
             let news = Arc::new(Updates::new(app.handle().clone(), &data));
             app.manage(news.clone());
             if real {
@@ -1178,6 +1259,11 @@ fn main() {
             ban,
             make_torrent,
             choose_blocklist,
+            convert,
+            tidy,
+            tidy_trash,
+            remote_on,
+            remote_address,
             change_zip,
             rescue,
             test_archive,

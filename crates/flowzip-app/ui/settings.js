@@ -16,6 +16,7 @@ const SECTIONS = [
     { key: "folder", is: "folder", name: "Main folder", hint: "Where downloads go unless their category has a folder of its own." },
     { key: "by_category", name: "Sort downloads into category folders", hint: "Videos go to Video, songs to Music, and so on. Off: everything goes to the main folder." },
     { key: "remember_folder", name: "Remember the folder I choose", hint: "When you pick another folder for a download, its category uses it from then on." },
+    { is: "tidy", name: "Free up space", hint: "Finds old installers, archives whose files are out, and files you have twice. You choose what goes.", also: "clean delete duplicates" },
     { is: "categories", name: "Categories", hint: "Which file types belong together, and where each kind is saved." },
   ]],
   ["Archives", [
@@ -27,6 +28,7 @@ const SECTIONS = [
     { key: "unpack", name: "Extract RAR and 7z files after downloading", hint: "Also chosen for you, and yours to change each time. Each one gets a folder of its own." },
     { key: "remove_archive", name: "Remove archives I extract myself", hint: "Ticks Remove the archive for you when you open one, and the right-click menu's Extract deletes it too. Only once every file is out. A 7z is taken apart as it is read, so it needs little extra room." },
     { key: "keep_archive", name: "Keep RAR and 7z files after extracting", hint: "Off: each one is deleted once all of its files are out. Until then, your disk needs room for both." },
+    { is: "watch", name: "Extract what comes into a folder", hint: "Every new archive in it is extracted by itself, whichever program downloaded it. Those that are there already stay as they are.", also: "automatic watch" },
     { key: "skip_junk", name: "Leave out system clutter", hint: "Skips __MACOSX, .DS_Store, Thumbs.db and desktop.ini inside ZIPs." },
   ]],
   ["Downloads", [
@@ -71,6 +73,7 @@ const SECTIONS = [
   ["App", [
     { key: "theme", is: "select", options: [["system", "Same as the computer"], ["light", "Light"], ["dark", "Dark"]], name: "Appearance", also: "theme mode night" },
     { key: "accent", is: "accent", name: "Accent colour", hint: "For buttons, links and progress.", also: "color theme" },
+    { is: "phone", name: "Control it from your phone", hint: "A page in your own network that shows your downloads, takes links, and pauses and resumes them.", also: "remote web mobile" },
     { key: "notify", name: "Notify me when a download ends" },
     { key: "keep_awake", name: "Keep the computer awake while downloading" },
     { key: "keep_running", name: "Keep running when I close the window", hint: "Downloads go on. Open FlowZip again from its icon in the menu bar or the notification area." },
@@ -116,7 +119,7 @@ export function folderOf(settings, id) {
 }
 
 /** The page in `root`, its sections listed in `nav`, searched with `search`. `get` gives the settings as they are. */
-export function settingsPage({ root, nav, search, get, call, short, extend, news, feeds, makeTorrent }) {
+export function settingsPage({ root, nav, search, get, call, short, extend, news, feeds, makeTorrent, phone, tidy }) {
   // `proxy_wanted`: a proxy of one's own is chosen, its address still to be typed.
   let section = 0, editing = null, asking = false, proxy_wanted = false;
 
@@ -194,6 +197,9 @@ export function settingsPage({ root, nav, search, get, call, short, extend, news
       make("button", { className: "button", type: "button", title: s.blocklist ?? "", textContent: s.blocklist ? s.blocklist.split(/[\\/]/).pop() : "Choose a file", onclick: async () => { const to = await call("choose_blocklist"); if (to && (await save((s) => (s.blocklist = to)))) draw(); } })),
     banned: (r, s) => make("button", { className: "button", type: "button", title: s.banned.join(", "), textContent: `Allow ${s.banned.length === 1 ? s.banned[0] : `all ${s.banned.length}`} again`, onclick: async () => { await save((s) => (s.banned = [])); draw(); } }),
     make_torrent: () => make("span", { className: "pair" }, ...[["Of a file", false], ["Of a folder", true]].map(([textContent, folders]) => make("button", { className: "button", type: "button", textContent, onclick: async () => { const from = (await call("choose_sources", { folders }))?.[0]; if (from) makeTorrent(from); } }))),
+    tidy: () => make("button", { className: "button", type: "button", textContent: "Have a look", onclick: tidy }),
+    watch: (r, s) => make("span", { className: "pair" }, s.watch ? make("button", { className: "button", type: "button", textContent: "Turn off", onclick: async () => { await save((s) => (s.watch = null)); draw(); } }) : null,
+      s.watch ? folderButton(s.watch, r.name, async (to) => (await save((s) => (s.watch = to))) && draw()) : make("button", { className: "button", type: "button", textContent: "Choose a folder", onclick: async () => { const to = await call("choose_folder"); if (to && (await save((s) => (s.watch = to)))) draw(); } })),
     default_apps: () => make("button", { className: "button", textContent: "Choose in Windows", onclick: () => call("default_apps") }),
     reset: () => asking
       ? make("span", { className: "pair" },
@@ -208,6 +214,7 @@ export function settingsPage({ root, nav, search, get, call, short, extend, news
     if (r.is === "categories") return make("div", { className: "row tall" }, text, categories(s));
     if (r.is === "browsers") return make("div", { className: "row tall" }, text, browsers());
     if (r.is === "updates") return news.row();
+    if (r.is === "phone") return make("div", { className: "row tall" }, text, phone());
     if (r.is === "feeds") return make("div", { className: "row tall" }, text, feeds());
     if (r.is === "quiet") return make("div", { className: "row tall" }, text, quietHours(s));
     if (r.is === "sites") return make("div", { className: "row tall" }, text, sites(s));

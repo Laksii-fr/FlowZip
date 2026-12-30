@@ -93,7 +93,7 @@
   <footer class="status">
     <span class="mono" id="speed"></span>
     <button class="link" id="all"></button>
-    <span class="disk"><span class="mono" id="disk-folder"></span><span class="mono" id="disk-free"></span></span>
+    <span class="disk"><span class="mono" id="disk-folder"></span><button class="link" id="open-tidy" title="Free up space"><span class="mono" id="disk-free"></span></button></span>
   </footer>
 </div>
 </div>
@@ -287,6 +287,35 @@
       <p class="error" id="many-error" role="alert" hidden></p>
     </div>
     <footer><p></p><button class="button blue" id="many-start"></button></footer>
+  </form>
+</dialog>
+
+<dialog id="convert" class="sheet narrow" aria-labelledby="convert-title">
+  <form id="convert-form">
+    <header><h2 id="convert-title">Convert</h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
+    <div class="scroll">
+      <p class="note" id="convert-of"></p>
+      <label class="check"><input type="radio" name="make" value="mp3" checked><span>Its sound, as an MP3</span></label>
+      <label class="check" id="make-small-choice"><input type="radio" name="make" value="small"><span>A smaller video, to send or keep</span></label>
+      <label class="field" id="make-small" hidden>At most
+        <span class="select"><select id="small-height"><option value="1080">1080p</option><option value="720" selected>720p</option><option value="480">480p</option></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+      </label>
+      <label class="check"><input type="radio" name="make" value="part"><span>A part of it</span></label>
+      <div class="where-to halves" id="make-part" hidden>
+        <label class="field">From<input id="part-from" type="text" placeholder="1:30" autocomplete="off"></label>
+        <label class="field">To<input id="part-to" type="text" placeholder="12:05" autocomplete="off"></label>
+      </div>
+      <p class="error" id="convert-error" role="alert" hidden></p>
+    </div>
+    <footer><p>The original stays.</p><button class="button blue" id="convert-start">Convert</button></footer>
+  </form>
+</dialog>
+
+<dialog id="tidy" class="sheet wide" aria-labelledby="tidy-title">
+  <form id="tidy-form">
+    <header><h2 id="tidy-title">Free up space</h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
+    <div class="scroll" id="tidy-list"></div>
+    <footer><p id="tidy-sum"></p><button class="button blue" id="tidy-start">Move to trash</button></footer>
   </form>
 </dialog>
 

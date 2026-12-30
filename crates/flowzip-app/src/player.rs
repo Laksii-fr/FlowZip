@@ -33,6 +33,11 @@ pub fn plays(path: &Path) -> bool {
     is(path, VIDEOS) || is(path, SONGS)
 }
 
+/// The film or song in the download at `path`, as it would be played.
+pub fn film_in(path: &Path) -> Option<PathBuf> {
+    film(path)
+}
+
 /// What to play of the download at `path`: itself, or the largest video in its folder; without one,
 /// the first song by its name.
 fn film(path: &Path) -> Option<PathBuf> {

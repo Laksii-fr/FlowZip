@@ -1,17 +1,41 @@
 # Changelog
 
-## Unreleased
+## 0.13.0
 
-- Videos and songs play while they download, from links, from torrents and from web pages such as YouTube:
-  press Play on a download that is on its way, in the list or under it in the small window. Skip ahead and
-  FlowZip fetches that part first; the timeline shows what is there already. A web page's sound is
-  downloaded before its picture, so Play comes up once that is there. Videos that sites send in pieces
-  (HLS) come in order, so skipping ahead in them waits.
+- Watch while it downloads: videos and songs play from links, from torrents and from web pages such as
+  YouTube before they are finished. Press Play in the list or the small window. Skip ahead and FlowZip
+  fetches that part first; the timeline shows what is there. Videos that sites send in pieces (HLS) come in
+  order, so skipping ahead in them waits.
+- The player goes on where you left a film, and **Continue watching** in the sidebar lists the unfinished
+  ones. It plays the next file in the folder by itself, repeats a part, saves a picture, and stays as a small
+  window over the others. It has an equalizer with presets, and brightness, contrast, colour, shadows, shape
+  and turning. A right click shows everything it can do, each with its key.
+- A page for each download: right-click, **Details**. It has its connections, what happened, and a speed
+  limit of its own. A torrent's shows its files, peers and trackers.
+- Torrents: choose which files come first or not at all, also while it runs. Add trackers and peers, ban
+  peers, check the files, limit what one gives. Settings have encryption, the port and a blocklist. Make a
+  torrent of your own files and share it.
+- Feeds: FlowZip downloads what is new in an RSS or Atom feed by itself, if you like only titles with certain
+  words. In Settings, under Feeds.
+- Whole playlists and channels: paste the address, tick the videos and choose a quality. A page without a
+  video shows the files it links to instead.
+- A queue starts and stops by itself at the hours and days you choose, and there can be another speed limit
+  at certain hours.
+- FlowZip can offer to download links you copy. Off until you turn it on in Settings, under Downloads.
+- Create 7z archives, which hide even the names with a password, and cut a ZIP or a 7z into parts.
+- Open an archive of your own to test it, or to add files to a ZIP and delete some from it. From a damaged
+  ZIP, FlowZip rescues the files that are still whole.
+- Convert a finished video: its sound as an MP3, a smaller one to send, or a part of it.
+- Free up space: a click on the free space below the list finds old installers, archives whose files are out
+  and files you have twice. You choose what goes to the trash.
+- New archives in a folder you choose are extracted by themselves.
+- Control it from your phone: a page in your own network, off until you turn it on in Settings, under App,
+  shows your downloads, takes links, and pauses and resumes them.
 - FlowZip notices a new version within about 10 minutes, and when you come back to its window; it used to
   look only twice a day, and on a Mac the time asleep didn't count. A notification says so when its window
   is closed or behind others, once for each version.
 - After an update, a button in the sidebar opens the patch notes: what is new, with those of every version
-  before, on [flowzip.site](https://flowzip.site/patch-notes). They are in Settings too, under Updates.
+  before, on [flowzip.site](https://flowzip.site/patch-notes). They are in Settings too, under App.
 
 ## 0.12.2
 

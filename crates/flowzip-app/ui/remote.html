@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"><title>FlowZip</title>
+<style>
+  :root { --bg: #18191c; --text: #f3f3f5; --soft: #a6a7ad; --line: #303238; --blue: #4d78d3; }
+  @media (prefers-color-scheme: light) { :root { --bg: #fff; --text: #1d1d1f; --soft: #63636a; --line: #dcdce1; } }
+  * { box-sizing: border-box; margin: 0; } body { max-width: 640px; margin: 0 auto; padding: 20px 16px 60px; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 24px; letter-spacing: -.02em; } form { display: flex; gap: 8px; margin: 16px 0 8px; }
+  input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; font: inherit; }
+  button { height: 46px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 600; } form button { border: 0; background: var(--blue); color: #fff; }
+  #said { min-height: 24px; color: var(--soft); font-size: 14px; } ul { padding: 0; list-style: none; }
+  li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+  b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; } small { color: var(--soft); font-size: 14px; } li button { grid-row: 1 / 3; grid-column: 2; }
+  .meter { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; } .meter i { display: block; height: 100%; background: var(--blue); }
+</style></head>
+<body><h1>FlowZip</h1>
+<form id="add"><input id="link" type="url" placeholder="Paste a link to download" autocomplete="off" aria-label="Link"><button>Add</button></form><p id="said" role="status"></p><ul id="list"></ul>
+<script>
+const $ = (id) => document.getElementById(id), size = (n) => { let u = 0; while (n >= 1000 && u < 4) { n /= 1024; u++; } return `${u && n < 100 ? n.toFixed(1) : Math.round(n)} ${["bytes", "KB", "MB", "GB", "TB"][u]}`; };
+const ask = (what) => fetch("do", { method: "POST", headers: { "X-FlowZip": "1" }, body: JSON.stringify(what) }).then((r) => r.json()).catch(() => ({ why: "The computer doesn't answer." }));
+async function look() {
+  try {
+    const { items } = await (await fetch("list")).json();
+    $("list").replaceChildren(...items.map((i) => {
+      const li = document.createElement("li"), name = document.createElement("b"), far = document.createElement("small"), runs = ["active", "queued"].includes(i.status), b = document.createElement("button");
+      name.textContent = i.name;
+      far.textContent = i.done ? "Finished" : i.error ? `Failed: ${i.error}` : [`${Math.floor(i.part * 100)}%${i.size ? ` of ${size(i.size)}` : ""}`, i.status === "active" ? (i.speed ? `${size(i.speed)}/s` : i.doing ?? "starting") : i.status === "queued" ? "waiting" : "paused"].join(", ");
+      li.append(name, far);
+      if (!i.done) {
+        b.textContent = runs ? "Pause" : "Resume"; b.onclick = () => ask({ what: runs ? "pause" : "resume", id: i.id }).then(look);
+        const m = document.createElement("span"), bar = document.createElement("i"); m.className = "meter"; bar.style.width = `${i.part * 100}%`; m.append(bar); li.append(b, m);
+      }
+      return li;
+    }));
+    if (!items.length) $("list").textContent = "No downloads yet.";
+  } catch { $("said").textContent = "The computer doesn't answer. Is FlowZip open, and your phone in the same network?"; }
+}
+$("add").onsubmit = async (e) => { e.preventDefault(); const link = $("link").value.trim(); if (!link) return; $("said").textContent = "Looking at it…"; const got = await ask({ what: "add", link }); $("said").textContent = got.ok ? "Added" : got.why ?? "It couldn't be added."; if (got.ok) $("link").value = ""; look(); };
+look(); setInterval(() => document.hidden || look(), 1500);
+</script></body></html>

@@ -8,6 +8,7 @@ import { updates } from "./updates.js";
 import { watched } from "./watched.js";
 import { details } from "./details.js";
 import { feedsList } from "./feeds.js";
+import { extras, phone } from "./extras.js";
 import { openDialog, windowButtons } from "./window.js";
 import { bytes, count, fileSign, from, left, plays, short, speedIn, watchable } from "./words.js";
 
@@ -71,6 +72,7 @@ function ago(time) {
 }
 function stateOf(item) {
   if (item.doing && item.status === "active") return item.doing;
+  if (item.kind === "convert" && ["active", "done"].includes(item.status)) return item.status === "done" ? "Converted" : "Converting";
   if (item.kind === "pack" && ["active", "done"].includes(item.status)) return item.status === "done" ? "Created" : "Creating";
   const extract = item.kind === "extract" && !(item.archive && !item.unpack);
   switch (item.status) {
@@ -88,7 +90,7 @@ const hasReady = (i) => i.kind === "extract" && !i.archive && i.own && i.files >
 /** How far a download is, in a few words, and the same in full. */
 function farOf(item, percent) {
   const files = ["extract", "pack"].includes(item.kind) && item.files ? count(item.files, "file") : null;
-  const got = item.size ? `${bytes(item.downloaded)} of ${bytes(item.size)}` : bytes(item.downloaded), all = (...s) => s.filter(Boolean).join(", ");
+  const got = item.kind === "convert" && !finished(item) ? "" : item.size ? `${bytes(item.downloaded)} of ${bytes(item.size)}` : bytes(item.downloaded), all = (...s) => s.filter(Boolean).join(", ");
   if (item.status === "done") return [`${{ Saved: "Finished" }[stateOf(item)] ?? stateOf(item)} ${ago(item.finished ?? item.added)}`, all(files, from(item.url).split("/")[0])];
   if (item.sharing) return [`Sharing, ${bytes(item.uploaded)} shared`, count(item.connections, "peer")];
   const far = item.size ? `${percent}%` : item.downloaded ? bytes(item.downloaded) : null;
@@ -117,11 +119,12 @@ function makeCard(id) {
   q(".remove").onclick = () => {
     const { item } = card;
     if (!view.settings.confirm_remove) return call("remove", { id, files: false });
-    const partial = !finished(item) && item.kind !== "pack" && !item.unpack && (item.kind !== "extract" || !!item.archive);
+    const partial = !finished(item) && !["pack", "convert"].includes(item.kind) && !item.unpack && (item.kind !== "extract" || !!item.archive);
     q(".ask p").textContent = partial ? "Stop and remove this download? The part already downloaded is deleted." : "Remove this download?";
+    if (item.kind === "convert" && !finished(item)) q(".ask p").textContent = "Stop converting? The original stays as it is.";
     if (item.kind === "pack" && !finished(item)) q(".ask p").textContent = "Stop making this ZIP? Your files stay as they are.";
     q(".ask .trash").textContent = item.kind === "pack" ? "Move ZIP to trash" : "Move files to trash";
-    q(".ask .trash").hidden = partial || (item.kind === "pack" && !finished(item)) || !item.own || (item.kind === "extract" && !item.files && !item.unpack);
+    q(".ask .trash").hidden = partial || (["pack", "convert"].includes(item.kind) && !finished(item)) || !item.own || (item.kind === "extract" && !item.files && !item.unpack);
     ask(true);
   };
   q(".ask .cancel").onclick = () => { ask(false); q(".remove").focus(); };
@@ -159,6 +162,7 @@ function offers_of({ q, item }) {
     finished(item) && { text: "Open", icon: "external", run: () => call("open", { id, reveal: false }) },
     there(".reveal") && { text: "Show in folder", icon: "folder-open", run: press(".reveal") },
     { text: "Details", icon: "search", run: () => showDetails(id) },
+    finished(item) && plays(item) && { text: "Convert", icon: "video", run: () => more.convert(item, categoryOf(item).id === "music") },
     finished(item) && item.kind !== "torrent" && { text: "Make a torrent of it", icon: "magnet", run: () => makeTorrent(item.path) },
     there(".options") && "line",
     there(".options") && choose("Move to queue", "list", [[null, "No queue"], ...view.queues.map((q) => [q.id, q.name])], item.queue ?? null, (queue) => call("assign", { id, queue })),
@@ -253,7 +257,7 @@ function fillCard(card, item) {
   q(".far").title = whole;
   set(q(".rate"), item.sharing ? (item.up ? `↑ ${speed(item.up)}` : "") : item.status === "active" && item.speed ? speed(item.speed) : "");
   q(".rate").title = item.connections ? count(item.connections, item.kind === "torrent" ? "peer" : "connection") + (item.up && !item.sharing ? `, ${speed(item.up)} up` : "") : "";
-  const size = item.size ?? (finished(item) ? item.downloaded : null);
+  const size = item.kind === "convert" && !finished(item) ? null : item.size ?? (finished(item) ? item.downloaded : null);
   set(q(".size"), size == null ? "" : bytes(size));
   const toggle = item.sharing ? ["pause", "Stop sharing"] : { active: ["pause", "Pause"], queued: ["pause", "Pause"], paused: ["play", "Resume"], failed: ["rotate-cw", "Try again"] }[inQueue(view, item) ? "paused" : item.status];
   fillOptions(card);
@@ -903,7 +907,9 @@ async function extend(browser, then) {
 watched({ $, call });
 const news = updates({ $, call, event, items: () => view.items, settings: () => view.settings });
 const showDetails = details({ $, call, bytes, count, get: () => view });
-const page = settingsPage({ feeds: () => feedsList({ call, get: () => view }), makeTorrent, root: $("settings-page"), nav: $("sections"), search: $("settings-search"), get: () => view.settings, call, short, extend, news });
+const more = extras({ $, call, bytes, count, toast, home: () => showSettings(false) });
+$("open-tidy").onclick = more.tidy;
+const page = settingsPage({ phone: () => phone({ call }), tidy: more.tidy, feeds: () => feedsList({ call, get: () => view }), makeTorrent, root: $("settings-page"), nav: $("sections"), search: $("settings-search"), get: () => view.settings, call, short, extend, news });
 const drawQueues = queuesPage({ $, call, get: () => view, shown: () => (place === "home" ? shown.queue : null), choose: (queue) => { change({ queue, status: "all", category: "all" }); show("home"); } });
 const hub = appsPage({ $, call, bytes, count });
 function show(which) {

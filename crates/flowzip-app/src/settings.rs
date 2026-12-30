@@ -117,6 +117,8 @@ pub struct Settings {
     pub ask_browser: bool,
     /// Offer to download the links the user copies.
     pub copied: bool,
+    /// Archives that come into this folder are extracted by themselves.
+    pub watch: Option<PathBuf>,
     // Torrents
     /// Go on giving a torrent to others until this many times its size went out; below 0: until
     /// told to stop. 0: no longer than it takes to download.
@@ -148,6 +150,8 @@ pub struct Settings {
     pub proxy: String,
     pub proxy_url: String,
     // The app
+    /// The page for a phone is there, under this name ([`crate::remote`]).
+    pub remote: Option<String>,
     pub notify: bool,
     pub keep_awake: bool,
     /// Closing the window leaves FlowZip running.
@@ -254,6 +258,8 @@ impl Default for Settings {
             confirm_remove: true,
             ask_browser: true,
             copied: false,
+            watch: None,
+            remote: None,
             share_ratio: 0.0,
             upload_limit: 0,
             torrent_listen: true,

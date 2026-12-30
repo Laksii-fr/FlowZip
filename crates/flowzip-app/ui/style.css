@@ -561,3 +561,8 @@ input[type=checkbox]:disabled { opacity: .4; }
 
 #one input[type=number], .hours input[type=number] { width: 96px; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--text); text-align: right; }
 #one input[type=search], #many-search { height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--text); }
+
+.phone .code { width: 180px; height: 180px; padding: 8px; border-radius: 10px; background: #fff; } .phone .code svg { width: 100%; height: 100%; }
+.phone .mono { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
+#tidy-list { min-height: 160px; } #tidy-list .inside-head { justify-content: space-between; } #tidy-list small { color: var(--text-3); }
+#tidy-list .files { flex: none; max-height: 240px; }
