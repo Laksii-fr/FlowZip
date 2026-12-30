@@ -59,7 +59,10 @@ stays ready, and FlowZip fetches only the rest.
 
 <br>
 
-## ▶️ Finished? Press Play
+## ▶️ Press Play before it's finished
+
+Watch a video while it downloads, from a link, a torrent or a web page. Skip ahead and FlowZip fetches
+that part first.
 
 Videos and music open in FlowZip's own player: MP4, MKV, WebM, AVI, MP3, FLAC and more. Choose the
 subtitles, the sound track and the speed. Add a subtitle file of your own, and set its timing, size
