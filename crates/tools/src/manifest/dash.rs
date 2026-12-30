@@ -48,7 +48,7 @@ pub struct Dash;
 
 impl Dash {
     /// Parse a static single-period MPD manifest `text` fetched from `url` (after any redirect).
-    /// Returns `None` for dynamic manifests, multi-period manifests, DRM, or anything MDM is not
+    /// Returns `None` for dynamic manifests, multi-period manifests, DRM, or anything FlowZip is not
     /// proven to read identically to `yt-dlp -J`.
     pub fn parse(text: &str, url: &Url) -> Option<Video> {
         let doc = parse_xml(text)?;
@@ -149,7 +149,7 @@ impl Dash {
                 }
                 let raw_lang = attrs.get("lang").copied();
                 // yt-dlp keeps a language as written, spaces too (its answer's `language`):
-                // MDM's codes have none.
+                // FlowZip's codes have none.
                 if raw_lang.is_some_and(|l| l.trim() != l) {
                     return None;
                 }
@@ -724,7 +724,7 @@ fn unfragmented_proto(scheme: &str, mpd_dir: &str, base: &str) -> Option<Proto> 
 enum Dur {
     Absent,
     Known(f64),
-    /// In a form MDM doesn't mirror (yt-dlp reads many).
+    /// In a form FlowZip doesn't mirror (yt-dlp reads many).
     Unknown,
 }
 
@@ -982,7 +982,7 @@ fn fragments(
 
 /// The fragments of a `$Number$` template without a timeline: `ceil(period / (duration /
 /// timescale))`, as yt-dlp's `float_or_none` works it out (a scale under 1 is its inverse,
-/// truncated). Doubt without a segment duration (yt-dlp raises) or for a period's length MDM may
+/// truncated). Doubt without a segment duration (yt-dlp raises) or for a period's length FlowZip may
 /// read otherwise; none for a period without one.
 fn numbered(ms: &MsInfo, period: Dur) -> Result<u64, Doubt> {
     let duration = ms.segment_duration.ok_or(Doubt)?;
@@ -1196,7 +1196,7 @@ fn xml_char(c: char) -> bool {
     matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..='\u{10FFFF}')
 }
 
-/// A name as MDM reads one: ASCII letters, digits, `_`, `-` and `.`, starting with a letter or
+/// A name as FlowZip reads one: ASCII letters, digits, `_`, `-` and `.`, starting with a letter or
 /// `_`. XML allows more, which no manifest needs and whose rules aren't mirrored.
 fn plain_name(s: &str) -> bool {
     s.bytes()
@@ -1649,7 +1649,7 @@ mod tests {
         ("redirect", "http://127.0.0.1:8095/basic.mpd"),
     ];
 
-    /// What MDM reads of each static MPD manifest matches `yt-dlp -J` (2026.10.26) exactly:
+    /// What FlowZip reads of each static MPD manifest matches `yt-dlp -J` (2026.10.26) exactly:
     /// title, formats in the same order (IDs, widths, heights, frame rates, extensions, codecs,
     /// sizes, approx flags, bitrates, languages), top-level `language`, default `picked` formats,
     /// subtitles, and therefore identical `choices`, `choices_by_language`, and `sub_choices`.
@@ -1857,7 +1857,7 @@ mod tests {
     }
 
     /// Every shape yt-dlp 2026.10.26 raises an error on (each one checked against its own
-    /// `_parse_mpd_formats_and_subtitles`): the look-up fails there, so MDM lists nothing.
+    /// `_parse_mpd_formats_and_subtitles`): the look-up fails there, so FlowZip lists nothing.
     #[test]
     fn what_yt_dlp_raises_on_is_left_to_it() {
         let video = [

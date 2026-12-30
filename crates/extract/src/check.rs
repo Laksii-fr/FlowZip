@@ -9,7 +9,7 @@
 //! file only. Its central directory gives every entry's local header offset; an entry's bytes
 //! run from there to the next entry's header (or the central directory), which covers its
 //! header, data and data descriptor whatever they claim themselves. The damaged entries are found
-//! by MDM's own reader ([`zip_damage`]), and the ranges are given only when it found every entry
+//! by FlowZip's own reader ([`zip_damage`]), and the ranges are given only when it found every entry
 //! 7-Zip named (or 7-Zip wasn't there to name any). 7z and RAR keep entries in solid blocks
 //! whose places 7-Zip's output doesn't give: those, and split archives, are only said to be
 //! damaged.
@@ -50,7 +50,7 @@ pub struct Test<'a> {
     /// 7-Zip's program ([`crate::find_7zip`]); None: a ZIP is tested in process, a 7z or RAR
     /// isn't ([`Error::NoTool`]).
     pub tool: Option<&'a Path>,
-    /// Set from elsewhere to stop (the download was deleted, MDM is closing).
+    /// Set from elsewhere to stop (the download was deleted, FlowZip is closing).
     pub cancel: Option<&'a AtomicBool>,
     /// How far it is, in thousandths, as it reads.
     pub progress: Option<&'a AtomicU32>,
@@ -85,7 +85,7 @@ pub fn test(archive: &Path, how: &Test<'_>) -> Result<Verdict, Error> {
     if split {
         MultiFile::open(archive)?.map_err(Error::MissingVolume)?;
     }
-    // A ZIP whose entries overlap is read by no one, 7-Zip or MDM: damaged as a whole, as
+    // A ZIP whose entries overlap is read by no one, 7-Zip or FlowZip: damaged as a whole, as
     // extraction refuses it. Before 7-Zip, which reads a small one as whole.
     if format == Format::Zip && !spanned && zip_overlaps(archive, split)? {
         return Ok(Verdict::Damaged(Damage {
@@ -108,8 +108,8 @@ pub fn test(archive: &Path, how: &Test<'_>) -> Result<Verdict, Error> {
         Said::MissingVolume => Err(Error::MissingVolume(0)),
         Said::Damaged { ended: true, .. } if several => Err(Error::MissingVolume(0)),
         Said::Damaged { entries, said, .. } => {
-            // Where the damage is: a ZIP in one file, read by MDM's own reader, which must find
-            // every entry 7-Zip named (7-Zip may read a method MDM doesn't).
+            // Where the damage is: a ZIP in one file, read by FlowZip's own reader, which must find
+            // every entry 7-Zip named (7-Zip may read a method FlowZip doesn't).
             let ranges = if format == Format::Zip && !several {
                 match zip_damage(archive, how.cancel, how.progress) {
                     Ok(found) if covers(&found.bad, &entries) => found.ranges(),
@@ -128,7 +128,7 @@ pub fn test(archive: &Path, how: &Test<'_>) -> Result<Verdict, Error> {
     }
 }
 
-/// Every entry 7-Zip named is one MDM's reader found damaged, and it named some (an archive-wide
+/// Every entry 7-Zip named is one FlowZip's reader found damaged, and it named some (an archive-wide
 /// error has no entry to place).
 fn covers(found: &[Bad], named: &[String]) -> bool {
     !named.is_empty()
@@ -168,7 +168,7 @@ fn run_7zip(
     let mut cmd = Command::new(tool);
     cmd.args(["t", "-y", "-bso0", "-bse2", "-bsp1", "-p", "--"])
         .arg(&archive)
-        // Its own folder: never the one MDM was started in (its install folder, #834).
+        // Its own folder: never the one FlowZip was started in (its install folder, #834).
         .current_dir(&dir);
     tracing::info!("archive test: {} t {}", tool.display(), archive.display());
     // Its progress: "  42% 3 - name", rewritten in place with backspaces and carriage returns.
@@ -287,7 +287,7 @@ fn read_said(code: Option<i32>, errors: &str) -> Said {
     }
 }
 
-/// An entry MDM's reader found damaged.
+/// An entry FlowZip's reader found damaged.
 #[derive(Debug)]
 struct Bad {
     name: String,
@@ -296,7 +296,7 @@ struct Bad {
     range: (u64, u64),
 }
 
-/// What MDM's own reader found in a ZIP.
+/// What FlowZip's own reader found in a ZIP.
 #[derive(Debug, Default)]
 struct ZipFound {
     bad: Vec<Bad>,
@@ -725,7 +725,7 @@ mod tests {
     }
 
     /// A ZIP whose entries overlap (2000 entries over one block of 16 MB of zeros: 32 GB to read
-    /// back from 16 KB) is damaged as a whole without being read, by MDM or 7-Zip, in one file
+    /// back from 16 KB) is damaged as a whole without being read, by FlowZip or 7-Zip, in one file
     /// or split: its directory only, at once, as extraction refuses it.
     #[test]
     fn a_zip_whose_entries_overlap_is_damaged_unread() {

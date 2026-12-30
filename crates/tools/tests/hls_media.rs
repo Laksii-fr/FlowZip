@@ -1,9 +1,9 @@
-//! HLS streams of real media through MDM's engine and the real yt-dlp and ffmpeg: MPEG-TS pieces
+//! HLS streams of real media through FlowZip's engine and the real yt-dlp and ffmpeg: MPEG-TS pieces
 //! of several codecs (and fMP4 ones beside them), stopped and started again, joined, and made
 //! the MP4 a player opens, checked with ffprobe and a full decode.
 //!
 //! They need yt-dlp and ffmpeg (with ffprobe beside it), so they're ignored by default:
-//! `MDM_MEDIA_YTDLP=<yt-dlp> MDM_MEDIA_FFMPEG=<ffmpeg> cargo test -p mdm-tools --test hls_media
+//! `FLOWZIP_MEDIA_YTDLP=<yt-dlp> FLOWZIP_MEDIA_FFMPEG=<ffmpeg> cargo test -p flowzip-tools --test hls_media
 //! -- --ignored --test-threads 2`. The media is made by that ffmpeg from its own test sources,
 //! served by the lab server on 127.0.0.1.
 
@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use mdm_tools::video::{State, VideoJob};
+use flowzip_tools::video::{State, VideoJob};
 
 struct Tools {
     ytdlp: PathBuf,
@@ -21,14 +21,14 @@ struct Tools {
 
 fn tools() -> Tools {
     let var = |k: &str| PathBuf::from(std::env::var(k).unwrap_or_else(|_| panic!("{k}")));
-    let ffmpeg = var("MDM_MEDIA_FFMPEG");
+    let ffmpeg = var("FLOWZIP_MEDIA_FFMPEG");
     let name = ffmpeg
         .file_name()
         .unwrap()
         .to_string_lossy()
         .replace("ffmpeg", "ffprobe");
     Tools {
-        ytdlp: var("MDM_MEDIA_YTDLP"),
+        ytdlp: var("FLOWZIP_MEDIA_YTDLP"),
         ffprobe: ffmpeg.with_file_name(name),
         ffmpeg,
     }
@@ -94,11 +94,13 @@ fn stream(t: &Tools, dir: &Path, name: &str, video: &[&str], audio: &[&str], hls
 }
 
 /// The lab server, serving `media` under `/files/`.
-fn lab(rt: &tokio::runtime::Runtime, media: &Path) -> mdm_labserver::LabServer {
-    rt.block_on(mdm_labserver::LabServer::start(mdm_labserver::Config {
-        files: Some(media.to_owned()),
-        ..Default::default()
-    }))
+fn lab(rt: &tokio::runtime::Runtime, media: &Path) -> flowzip_labserver::LabServer {
+    rt.block_on(flowzip_labserver::LabServer::start(
+        flowzip_labserver::Config {
+            files: Some(media.to_owned()),
+            ..Default::default()
+        },
+    ))
     .unwrap()
 }
 
@@ -109,7 +111,7 @@ fn start(
     out: &Path,
     limit: Option<u64>,
 ) -> VideoJob {
-    let opts = mdm_engine::Options {
+    let opts = flowzip_engine::Options {
         max_connections: 3,
         speed_limit: limit,
         retry_delay: Duration::from_millis(200),
@@ -126,7 +128,7 @@ fn start(
         None,
         &Default::default(),
         &Default::default(),
-        Some(mdm_tools::streams::Engine {
+        Some(flowzip_tools::streams::Engine {
             handle: rt.handle().clone(),
             opts,
         }),
@@ -135,7 +137,7 @@ fn start(
 }
 
 /// The job to its end (or Stop once `stop_at` bytes came): its last progress.
-fn follow(job: &VideoJob, stop_at: Option<u64>) -> mdm_tools::video::Progress {
+fn follow(job: &VideoJob, stop_at: Option<u64>) -> flowzip_tools::video::Progress {
     let end = Instant::now() + Duration::from_secs(100);
     let mut stopped = false;
     loop {
@@ -156,7 +158,7 @@ fn follow(job: &VideoJob, stop_at: Option<u64>) -> mdm_tools::video::Progress {
     }
 }
 
-fn log_of(p: &mdm_tools::video::Progress) -> Vec<String> {
+fn log_of(p: &flowzip_tools::video::Progress) -> Vec<String> {
     p.events.iter().map(|(_, e)| e.clone()).collect()
 }
 
@@ -233,7 +235,7 @@ fn plays_through(t: &Tools, file: &Path) {
     }
 }
 
-fn done(p: &mdm_tools::video::Progress) -> PathBuf {
+fn done(p: &flowzip_tools::video::Progress) -> PathBuf {
     match &p.state {
         State::Done(f) => f.clone(),
         other => panic!("{other:?}: {:#?}", log_of(p)),
@@ -264,7 +266,7 @@ fn alone(out: &Path, f: &Path) {
 }
 
 /// H.264 and AAC in MPEG-TS pieces, stopped part-way and started again (a new job, as after
-/// MDM restarts): it goes on from the pieces on disk and ends an MP4 that plays the whole 12 s;
+/// FlowZip restarts): it goes on from the pieces on disk and ends an MP4 that plays the whole 12 s;
 /// fMP4 pieces beside it do too.
 #[test]
 #[ignore]
@@ -568,9 +570,9 @@ fn a_stream_plays_from_its_start_while_it_downloads() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let lab = lab(&rt, m);
     for (name, seconds, container) in [
-        ("ts", 75, mdm_tools::pieces::Container::Ts),
-        ("fmp4", 25, mdm_tools::pieces::Container::Mp4),
-        ("aes", 25, mdm_tools::pieces::Container::Ts),
+        ("ts", 75, flowzip_tools::pieces::Container::Ts),
+        ("fmp4", 25, flowzip_tools::pieces::Container::Mp4),
+        ("aes", 25, flowzip_tools::pieces::Container::Ts),
     ] {
         let stream_bytes = served(&m.join(name));
         let size = stream_bytes.len() as u64;
@@ -588,7 +590,7 @@ fn a_stream_plays_from_its_start_while_it_downloads() {
                 break p;
             }
             assert!(Instant::now() < end, "still running: {:#?}", log_of(&p));
-            if p.merging.is_none() && p.stage() == mdm_tools::video::Stage::Downloading {
+            if p.merging.is_none() && p.stage() == flowzip_tools::video::Stage::Downloading {
                 most = most.max(on_disk(out.path()));
             }
             let share = [30, 60].get(looked.len()).copied();

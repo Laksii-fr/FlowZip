@@ -134,7 +134,7 @@ async fn remote_on(
 ) -> Said<Option<(String, String)>> {
     let mut settings = manager.settings();
     settings.remote = match on {
-        true => Some(mdm_tools::partserve::random_name().map_err(said)?),
+        true => Some(flowzip_tools::partserve::random_name().map_err(said)?),
         false => None,
     };
     manager.set(settings).map_err(said)?;
@@ -907,7 +907,7 @@ async fn choose_folder(app: AppHandle) -> Option<PathBuf> {
 
 /// Do what the browser's extension asks.
 async fn serve(app: AppHandle, manager: Arc<Manager>, inbox: Inbox, id: String, what: Request) {
-    // A browser that uses FlowZip finds it running the next time, as MDM does.
+    // A browser that uses FlowZip finds it running the next time.
     if !matches!(what, Request::List) {
         app.state::<Resident>().set();
         if app.state::<Quiet>().is_on() {

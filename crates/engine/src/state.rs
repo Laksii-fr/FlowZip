@@ -48,9 +48,14 @@ pub struct ResumeState {
     pub checksum: Option<crate::verify::Hash>,
     /// The first run got past a refusal by asking with `Options::agent_fallback` instead of the
     /// browser's User-Agent (#372): a resume asks the same way.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub asked_as_mdm: bool,
-    /// Only MDM's own name (`Options::own_agent`) got past the site's bot check (#1422): a
+    /// Under its earlier name too, in what older versions saved.
+    #[serde(
+        default,
+        alias = "asked_as_mdm",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub asked_as_flowzip: bool,
+    /// Only FlowZip's own name (`Options::own_agent`) got past the site's bot check (#1422): a
     /// resume asks under it too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asked_as_own: bool,
@@ -88,7 +93,7 @@ impl ResumeState {
             content_type: None,
             content_encoding: None,
             checksum: None,
-            asked_as_mdm: false,
+            asked_as_flowzip: false,
             asked_as_own: false,
             final_get: false,
             browser_like: false,
@@ -543,17 +548,11 @@ mod place_tests {
     fn the_shared_storage_by_any_name_is_one_place() {
         let dir = Path::new("data").join("states");
         let at = |p: &str| state_path_in(Some(&dir), Path::new(p));
-        let real = at("/storage/emulated/0/Download/MisterDownloadManager/a.zip");
-        assert_eq!(at("/sdcard/Download/MisterDownloadManager/a.zip"), real);
-        assert_eq!(
-            at("/storage/self/primary/Download/MisterDownloadManager/a.zip"),
-            real
-        );
-        assert_eq!(
-            at("/storage/emulated/0/Download/./MisterDownloadManager//a.zip"),
-            real
-        );
-        assert_ne!(at("/sdcardx/Download/MisterDownloadManager/a.zip"), real);
+        let real = at("/storage/emulated/0/Download/FlowZip/a.zip");
+        assert_eq!(at("/sdcard/Download/FlowZip/a.zip"), real);
+        assert_eq!(at("/storage/self/primary/Download/FlowZip/a.zip"), real);
+        assert_eq!(at("/storage/emulated/0/Download/./FlowZip//a.zip"), real);
+        assert_ne!(at("/sdcardx/Download/FlowZip/a.zip"), real);
     }
 
     /// A state written in the states' folder is read back from there, and replaced in place
@@ -593,6 +592,22 @@ mod migrate_tests {
         );
         assert!(!dir.path().join("a.zip.idmnext.json").exists());
         assert!(!migrate_legacy(&dest), "nothing left to migrate");
+    }
+
+    /// A state saved before its field was renamed is read the same.
+    #[test]
+    fn a_state_saved_under_the_fields_earlier_name_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = Url::parse("https://example.com/a.zip").unwrap();
+        let dest = dir.path().join("a.zip");
+        let mut s = ResumeState::new(url.clone(), url, dest, 10, Validators::default());
+        s.asked_as_flowzip = true;
+        let saved = serde_json::to_string(&s).unwrap();
+        let older = saved.replace("asked_as_flowzip", "asked_as_mdm");
+        assert_ne!(saved, older);
+        let file = dir.path().join("state.json");
+        std::fs::write(&file, older).unwrap();
+        assert!(ResumeState::load(&file).unwrap().asked_as_flowzip);
     }
 }
 

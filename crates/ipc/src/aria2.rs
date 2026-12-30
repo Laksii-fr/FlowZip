@@ -56,7 +56,7 @@ pub struct Add {
     /// `checksum`, as the command line's `--checksum` takes it (`sha256:…`).
     pub checksum: Option<String>,
     /// The call came from this computer (127.0.0.1): `dir` may be any folder. From the local
-    /// network it must be one of MDM's download folders, or inside one.
+    /// network it must be one of FlowZip's download folders, or inside one.
     pub local: bool,
 }
 
@@ -67,11 +67,11 @@ pub enum Act {
     Pause,
     /// `aria2.unpause`: a paused download starts again.
     Unpause,
-    /// `aria2.remove` / `forceRemove`: off MDM's list, its file kept (a running one is stopped
+    /// `aria2.remove` / `forceRemove`: off FlowZip's list, its file kept (a running one is stopped
     /// first); its result stays, `removed`, until purged.
     Remove,
     /// `aria2.removeDownloadResult`: a finished, failed or removed download no longer shown to
-    /// aria2's programs (MDM's list keeps a finished or failed one).
+    /// aria2's programs (FlowZip's list keeps a finished or failed one).
     Forget,
     /// `aria2.pauseAll` / `forcePauseAll`.
     PauseAll,
@@ -128,7 +128,7 @@ pub const STATUSES: [&str; 6] = [
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Row {
     pub gid: String,
-    /// Its id in MDM's list; None while a torrent's files are looked up, and once removed.
+    /// Its id in FlowZip's list; None while a torrent's files are looked up, and once removed.
     pub id: Option<u64>,
     /// One of [`STATUSES`].
     pub status: String,
@@ -190,11 +190,11 @@ pub struct Global {
     /// Options' connections for a new download, and the most a download may have.
     pub connections: u32,
     pub max_connections: u32,
-    /// MDM's version.
+    /// FlowZip's version.
     pub version: String,
 }
 
-/// The start of the GIDs [`gid_of`] makes ("mdm"): never one a program chooses.
+/// The start of the GIDs [`gid_of`] makes ("flowzip"): never one a program chooses.
 pub const OWN_GIDS: &str = "6d646d";
 
 /// The GID of download `id` when no aria2 program gave it one: [`OWN_GIDS`] and the id in ten

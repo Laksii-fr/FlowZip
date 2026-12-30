@@ -11,7 +11,7 @@ this computer only, and yt-dlp's own answer for it:
   `filesize`, `filesize_approx`, `tbr`, `protocol`, `language`, `dynamic_range` (each kept only
   where yt-dlp gave it, nulls included). Formats keep yt-dlp's order.
 
-yt-dlp **2026.10.26** (the Windows `yt-dlp.exe` MDM installs). Each case ran:
+yt-dlp **2026.10.26** (the Windows `yt-dlp.exe` FlowZip installs). Each case ran:
 
     yt-dlp --ignore-config --no-update --proxy "" -J --no-playlist <address>
 
@@ -34,4 +34,4 @@ To make the corpus again (it rewrites these folders; nothing is asked of any oth
     python -I crates/tools/tests/fixtures/dash/capture.py --ytdlp <yt-dlp 2026.10.26> [--out DIR]
 
 With yt-dlp 2026.10.26 it writes these files byte for byte. A newer yt-dlp may answer otherwise:
-then the test says where MDM's reading and yt-dlp's part.
+then the test says where FlowZip's reading and yt-dlp's part.

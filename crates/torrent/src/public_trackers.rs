@@ -1,6 +1,6 @@
 //! A public tracker list (#1776): an option that adds the trackers of a well-known list (or one
 //! at an address the user gives) to public torrents, so they find peers sooner. The list is
-//! fetched with MDM's own downloader ([`download`]) once a day, again after an hour when a fetch
+//! fetched with FlowZip's own downloader ([`download`]) once a day, again after an hour when a fetch
 //! failed; this is what is done with it: read it ([`parse`]), keep it with the time it was tried
 //! and fetched ([`Cache`], a file in the torrent data folder, the last good list kept when a
 //! fetch fails), and add it to a torrent ([`add_to`]), never to a private one (BEP 27). The app
@@ -31,13 +31,13 @@ const MAX_LINE: usize = 512;
 /// How often the list is fetched: at most once a day.
 pub const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// How soon a fetch that failed (or never ended: MDM was closed meanwhile) is tried again.
+/// How soon a fetch that failed (or never ended: FlowZip was closed meanwhile) is tried again.
 pub const RETRY: Duration = Duration::from_secs(60 * 60);
 
 /// The cache's file, in the torrent data folder.
 pub const CACHE_FILE: &str = "public-trackers.json";
 
-/// A list's trackers: one per line, blank lines and `#` comments skipped, each one MDM may
+/// A list's trackers: one per line, blank lines and `#` comments skipped, each one FlowZip may
 /// contact ([`trackers::allowed`], as without a proxy: the session drops the UDP ones itself when
 /// it goes through one), each once, at most [`MAX_TRACKERS`].
 pub fn parse(body: &[u8]) -> Vec<String> {
@@ -161,7 +161,7 @@ impl Cache {
     }
 
     /// What a fetch from `source` sent, at `now`: its trackers, how many. None when it holds
-    /// none MDM may contact (an error page, a list of something else) or `source` isn't the
+    /// none FlowZip may contact (an error page, a list of something else) or `source` isn't the
     /// address tried last: the last good list stays.
     pub fn fetched(&mut self, source: &str, body: &[u8], now: u64) -> Option<usize> {
         if self.source != source.trim() {
@@ -211,27 +211,31 @@ impl Cache {
     }
 }
 
-/// Fetch the list at `url` with MDM's engine (`opts`: the proxy, DNS and network adapter the
+/// Fetch the list at `url` with FlowZip's engine (`opts`: the proxy, DNS and network adapter the
 /// caller uses for its own downloads), into memory, through a temporary file in `dir` that is
 /// removed after (with its resume state). Stopped, and an error, past [`MAX_LIST_BYTES`].
-pub async fn download(url: &str, dir: &Path, opts: mdm_engine::Options) -> Result<Vec<u8>, String> {
-    use mdm_engine::download::State;
+pub async fn download(
+    url: &str,
+    dir: &Path,
+    opts: flowzip_engine::Options,
+) -> Result<Vec<u8>, String> {
+    use flowzip_engine::download::State;
     let url = url::Url::parse(url.trim()).map_err(|e| e.to_string())?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err(format!("{url}: not a web address"));
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!(
-        "public-trackers-{}.part-of-mdm",
+        "public-trackers-{}.part-of-flowzip",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos())
     ));
-    let dl = mdm_engine::Download::start(
-        mdm_engine::Request {
+    let dl = flowzip_engine::Download::start(
+        flowzip_engine::Request {
             url,
             headers: Default::default(),
-            dest: mdm_engine::Destination::File(path.clone()),
+            dest: flowzip_engine::Destination::File(path.clone()),
         },
         opts,
     );
@@ -256,8 +260,8 @@ pub async fn download(url: &str, dir: &Path, opts: mdm_engine::Options) -> Resul
         }
     };
     let _ = std::fs::remove_file(&path);
-    let _ = std::fs::remove_file(mdm_engine::state::state_path(&path));
-    let _ = std::fs::remove_file(mdm_engine::naming::part_path(&path));
+    let _ = std::fs::remove_file(flowzip_engine::state::state_path(&path));
+    let _ = std::fs::remove_file(flowzip_engine::naming::part_path(&path));
     body.and_then(|b| {
         if b.len() as u64 > MAX_LIST_BYTES {
             Err(format!("larger than {MAX_LIST_BYTES} bytes: not a list"))
@@ -337,9 +341,9 @@ mod tests {
         "https://tracker.example.org:443/announce",
     ];
 
-    /// Only trackers MDM may contact are read from a list, each once.
+    /// Only trackers FlowZip may contact are read from a list, each once.
     #[test]
-    fn a_list_keeps_only_trackers_mdm_may_contact() {
+    fn a_list_keeps_only_trackers_flowzip_may_contact() {
         assert_eq!(parse(FIXTURE.as_bytes()), KEPT);
         // An error page or a captive portal's is no list.
         assert!(parse(b"<html><body>Sign in to the Wi-Fi</body></html>").is_empty());
@@ -457,7 +461,7 @@ mod tests {
         let (day, hour) = (EVERY.as_secs(), RETRY.as_secs());
         let t0 = 1_800_000_000;
         let mut c = Cache::default();
-        // Never ended (MDM closed, or crashed, during it): an hour.
+        // Never ended (FlowZip closed, or crashed, during it): an hour.
         c.tried(DEFAULT_LIST, t0);
         assert!(!c.due(DEFAULT_LIST, t0 + 60));
         assert!(!c.due(DEFAULT_LIST, t0 + hour - 1));

@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use anyhow::{Context as _, anyhow, bail};
 use flate2::read::DeflateDecoder;
-use mdm_extract::{Format, volumes::MultiFile, volumes::split_parts};
+use flowzip_extract::{Format, volumes::MultiFile, volumes::split_parts};
 
 use crate::unpack::{self, End, Shared, Unpacking};
 
@@ -189,7 +189,7 @@ fn rescued(archive: &Path, dir: &Path, shared: &Shared) -> anyhow::Result<Vec<St
     let size = from.seek(SeekFrom::End(0))?;
     shared.total.store(size, Relaxed);
     std::fs::create_dir_all(dir)?;
-    mdm_extract::clear_staging(dir)?;
+    flowzip_extract::clear_staging(dir)?;
     let mut bad = Vec::new();
     let (mut at, mut files) = (0, 0u64);
     while let Some(head) = next_head(&mut from, at, size)? {
@@ -360,12 +360,12 @@ fn one(from: &mut dyn Source, at: u64, size: u64, dir: &Path) -> anyhow::Result<
     from.seek(SeekFrom::Start(data))?;
     let again = (&mut *from).take(most);
     let kept = match method {
-        8 => mdm_extract::put_file(dir, &name, whole, &mut DeflateDecoder::new(again)),
-        _ => mdm_extract::put_file(dir, &name, whole, &mut { again }),
+        8 => flowzip_extract::put_file(dir, &name, whole, &mut DeflateDecoder::new(again)),
+        _ => flowzip_extract::put_file(dir, &name, whole, &mut { again }),
     };
     match kept {
         Ok(_) => Ok(One::Kept(end)),
-        Err(mdm_extract::Error::Io(e)) => Err(e).context("a rescued file can't be written"),
+        Err(flowzip_extract::Error::Io(e)) => Err(e).context("a rescued file can't be written"),
         Err(e) => Ok(One::Bad(format!("{name} ({e})"))),
     }
 }

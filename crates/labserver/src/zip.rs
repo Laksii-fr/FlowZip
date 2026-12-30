@@ -18,7 +18,7 @@ use std::io::Write as _;
 use std::sync::OnceLock;
 
 /// The comment at each ZIP's end (a reader finds the end record before it).
-const COMMENT: &[u8] = b"made by the MDM lab server";
+const COMMENT: &[u8] = b"made by the FlowZip lab server";
 
 /// Where the end record of `z` (one of `build`'s) begins.
 fn end_of(z: &[u8]) -> usize {
@@ -295,7 +295,7 @@ pub fn zip(name: &str) -> Option<&'static [u8]> {
 }
 
 /// A valid ZIP of exactly `size` bytes (`/zipgen/{size}/{name}`): one stored file of the
-/// generator's bytes, so any reader, MDM's archive test among them, finds it sound. `None` below
+/// generator's bytes, so any reader, FlowZip's archive test among them, finds it sound. `None` below
 /// 4 KiB or above 512 MiB (it is made in memory).
 pub fn sized(size: u64) -> Option<Vec<u8>> {
     if !(4 << 10..=512 << 20).contains(&size) {

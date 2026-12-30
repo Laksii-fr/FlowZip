@@ -1,26 +1,26 @@
-//! Keeping MDM's own helpers up to date (#1544): yt-dlp, gallery-dl, ffmpeg and Node.js (#1570), the copies
-//! MDM downloaded and checked itself. Sites change all the time, and a newer yt-dlp (or
+//! Keeping FlowZip's own helpers up to date (#1544): yt-dlp, gallery-dl, ffmpeg and Node.js (#1570), the copies
+//! FlowZip downloaded and checked itself. Sites change all the time, and a newer yt-dlp (or
 //! gallery-dl) is usually what fixes a page that stopped working.
 //!
-//! - **When:** a check a few seconds after MDM starts, then again while it runs: yt-dlp and
+//! - **When:** a check a few seconds after FlowZip starts, then again while it runs: yt-dlp and
 //!   gallery-dl at most every 6 hours, Node.js once a day, ffmpeg once a week (about 7 MB, and
-//!   only when MDM's signed list of the builds it checked names a newer one). When the next check is due is kept in
-//!   `<tools>/updates.json`, so starting MDM many times asks GitHub nothing more. A check that
+//!   only when the publisher's signed list of the builds it checked names a newer one). When the next check is due is kept in
+//!   `<tools>/updates.json`, so starting FlowZip many times asks GitHub nothing more. A check that
 //!   failed is tried again an hour later; it is logged, never shown as an error.
 //! - **How:** each tool's own install (`install_latest` and the like): the release's checksum list
-//!   checked against its publisher's key (yt-dlp, gallery-dl, Node.js), or MDM's own signed list
+//!   checked against its publisher's key (yt-dlp, gallery-dl, Node.js), or the publisher's own signed list
 //!   of the builds it checked (ffmpeg), the program against it, never an older version, installed beside the current one in
 //!   its version's folder.
-//! - **The switch** to the new version happens only while no download, look-up or other run of MDM
-//!   (of any copy of MDM on this computer) is using that helper: a run holds the helper's
+//! - **The switch** to the new version happens only while no download, look-up or other run of FlowZip
+//!   (of any copy of FlowZip on this computer) is using that helper: a run holds the helper's
 //!   `.locks/<tool>.in-use` file locked, shared ([`Hold`]), and the switch takes it alone. While it can't, the
 //!   new version waits in `staged.json` and is switched to the moment the last run using the helper
 //!   ends. The previous version is kept to go back to (`previous.json`, [`go_back`]); older ones
 //!   are removed at the switch.
-//! - **Only MDM's own copies:** a program the person chose (`chosen`) or the system's (`system`)
+//! - **Only FlowZip's own copies:** a program the person chose (`chosen`) or the system's (`system`)
 //!   is theirs to update.
 //! - **Self-heal:** a video or gallery that fails with words that usually mean the helper is out of
-//!   date ([`outdated`]) has MDM look for a newer one at once ([`heal`]), the app then trying that
+//!   date ([`outdated`]) has FlowZip look for a newer one at once ([`heal`]), the app then trying that
 //!   download again once with it.
 
 use std::collections::BTreeMap;
@@ -33,13 +33,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Error, Installed, newer};
 
-/// One of MDM's own helpers.
+/// One of FlowZip's own helpers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Tool {
     YtDlp,
     Ffmpeg,
     GalleryDl,
-    /// The JavaScript runtime MDM installs for YouTube (#1570): it takes the place of the Deno
+    /// The JavaScript runtime FlowZip installs for YouTube (#1570): it takes the place of the Deno
     /// earlier versions installed (`check_with`, `jsruntime::retire_deno`).
     Node,
 }
@@ -82,7 +82,7 @@ impl Tool {
         dir.join(self.name())
     }
 
-    /// The person's own program chosen for it (Helpers → Use another program...): then MDM's own
+    /// The person's own program chosen for it (Helpers → Use another program...): then FlowZip's own
     /// copy isn't used, and isn't updated.
     fn chosen(self, dir: &Path) -> Option<Installed> {
         use crate::chosen::Helper;
@@ -90,7 +90,7 @@ impl Tool {
             Tool::YtDlp => Helper::YtDlp,
             Tool::Ffmpeg => Helper::Ffmpeg,
             Tool::GalleryDl => Helper::GalleryDl,
-            // A runtime the person chose: MDM's own Node.js isn't used, nor updated.
+            // A runtime the person chose: FlowZip's own Node.js isn't used, nor updated.
             Tool::Node => {
                 return crate::jsruntime::chosen(dir).map(|r| Installed {
                     version: r.version.unwrap_or_default(),
@@ -99,7 +99,7 @@ impl Tool {
             }
         };
         crate::chosen::chosen(dir, h).filter(|c| {
-            // A gallery-dl too old for MDM is passed over (#236): MDM's own is used.
+            // A gallery-dl too old for FlowZip is passed over (#236): FlowZip's own is used.
             !(self == Tool::GalleryDl && crate::gallery::too_old(&c.version))
         })
     }
@@ -161,7 +161,7 @@ pub fn previous_in(root: &Path) -> Option<Installed> {
         })
 }
 
-/// MDM's own copy of `tool` in the tools folder `dir`, when it is the one used (not overridden by
+/// FlowZip's own copy of `tool` in the tools folder `dir`, when it is the one used (not overridden by
 /// a program the person chose).
 pub fn own(dir: &Path, tool: Tool) -> Option<Installed> {
     if tool.chosen(dir).is_some() {
@@ -170,7 +170,7 @@ pub fn own(dir: &Path, tool: Tool) -> Option<Installed> {
     current_in(&tool.root(dir))
 }
 
-/// The newest version of MDM's own `tool` ready to run: the one waiting to be switched to, else
+/// The newest version of FlowZip's own `tool` ready to run: the one waiting to be switched to, else
 /// the current one. A download tried again after [`heal`] runs it at once.
 pub fn ready(dir: &Path, tool: Tool) -> Option<Installed> {
     let current = own(dir, tool)?;
@@ -238,7 +238,7 @@ const IN_USE: &str = ".in-use";
 /// The lock an install holds while it downloads and unpacks a version.
 const INSTALLING: &str = ".installing";
 
-/// A helper's folder held for an install: one at a time, in this copy of MDM or another.
+/// A helper's folder held for an install: one at a time, in this copy of FlowZip or another.
 pub(crate) struct Installing(#[allow(dead_code)] Locked);
 
 /// Take `root`'s install lock, or say another install has it.
@@ -252,7 +252,7 @@ pub(crate) fn installing(root: &Path, tool: &str) -> Result<Installing, Error> {
 }
 
 /// The helpers a run uses, held for as long as it lives: none of them is switched to a new version
-/// meanwhile (in this copy of MDM or another). Dropped, a new version waiting for them is switched
+/// meanwhile (in this copy of FlowZip or another). Dropped, a new version waiting for them is switched
 /// to at once, as the last run using it ends ([`apply_staged`]).
 #[derive(Default)]
 pub struct Hold {
@@ -260,7 +260,7 @@ pub struct Hold {
 }
 
 impl Hold {
-    /// Hold MDM's own helpers among `paths` (programs, their folders, arguments naming them): each
+    /// Hold FlowZip's own helpers among `paths` (programs, their folders, arguments naming them): each
     /// path inside a tool's folder (one with a `current.json`) holds that tool. Anything else (a
     /// program the person chose, the system's) holds nothing.
     pub fn of<'a>(paths: impl IntoIterator<Item = &'a Path>) -> Hold {
@@ -341,7 +341,7 @@ impl Drop for Hold {
     }
 }
 
-/// Folders of MDM's own helpers that are no tool it updates any more, held all the same while a
+/// Folders of FlowZip's own helpers that are no tool it updates any more, held all the same while a
 /// run uses them, so that their removal waits for it: the Deno earlier versions installed (#1570).
 const RETIRED: [&str; 1] = ["deno"];
 
@@ -362,14 +362,14 @@ fn tool_root(path: &Path) -> Option<PathBuf> {
         .map(Path::to_owned)
 }
 
-/// The tool in `root` held alone (no run of any copy of MDM uses it) until dropped; None while one
+/// The tool in `root` held alone (no run of any copy of FlowZip uses it) until dropped; None while one
 /// does.
 pub(crate) fn alone(root: &Path) -> Option<Locked> {
     let f = lock_file(root, IN_USE).ok()?;
     f.try_lock().ok().map(|()| Locked(f))
 }
 
-/// Whether a run of this copy of MDM or another uses the tool in `root` now.
+/// Whether a run of this copy of FlowZip or another uses the tool in `root` now.
 pub fn in_use(root: &Path) -> bool {
     let Ok(f) = lock_file(root, IN_USE) else {
         return false;
@@ -473,7 +473,7 @@ fn switch_staged(root: &Path, tidy: Tidy) -> Option<Installed> {
 }
 
 /// [`apply_staged`] for every tool in the tools folder `dir`: what waited for runs that ended in
-/// another copy of MDM.
+/// another copy of FlowZip.
 pub fn apply_all_staged(dir: &Path) {
     for t in Tool::ALL {
         apply_staged(&t.root(dir));
@@ -485,8 +485,8 @@ pub fn apply_all_staged(dir: &Path) {
 /// Update installs the newest again.
 pub fn go_back(dir: &Path, tool: Tool) -> Result<Settled, Error> {
     let root = tool.root(dir);
-    let current =
-        own(dir, tool).ok_or_else(|| Error::Missing(format!("{} of MDM's own", tool.name())))?;
+    let current = own(dir, tool)
+        .ok_or_else(|| Error::Missing(format!("{} of FlowZip's own", tool.name())))?;
     let previous = previous_in(&root)
         .filter(|p| newer(&current.version, &p.version))
         .ok_or_else(|| Error::Missing("an earlier version to go back to".into()))?;
@@ -506,7 +506,7 @@ pub fn go_back(dir: &Path, tool: Tool) -> Result<Settled, Error> {
 /// `<tools>/updates.json`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct State {
-    /// "Keep MDM's helpers up to date automatically" (Helpers), on unless turned off.
+    /// "Keep FlowZip's helpers up to date automatically" (Helpers), on unless turned off.
     #[serde(default = "yes")]
     pub auto: bool,
     /// "Also on a metered connection" (Helpers, #2486): off (the default), the automatic checks
@@ -581,7 +581,7 @@ pub fn read(dir: &Path) -> State {
         .unwrap_or_default()
 }
 
-/// Change the update state under its lock (copies of MDM may change it at once) and write it.
+/// Change the update state under its lock (copies of FlowZip may change it at once) and write it.
 /// Returns it as written.
 pub fn change(dir: &Path, f: impl FnOnce(&mut State)) -> State {
     let lock = open_lock(&dir.join(".locks"), "updates")
@@ -647,7 +647,7 @@ pub fn generation() -> u64 {
     GENERATION.load(Ordering::Relaxed)
 }
 
-/// The checks under way in this copy of MDM: the tools folder and the tool, each with its
+/// The checks under way in this copy of FlowZip: the tools folder and the tool, each with its
 /// download's progress.
 type Checks = Vec<(PathBuf, Tool, Arc<crate::update::Progress>)>;
 static LIVE: Mutex<Checks> = Mutex::new(Vec::new());
@@ -693,7 +693,7 @@ impl Drop for Live {
 /// Why a check runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
-    /// MDM's own, while it runs: only when due ([`due`]) and turned on, never past a version the
+    /// FlowZip's own, while it runs: only when due ([`due`]) and turned on, never past a version the
     /// person went back from.
     Auto,
     /// Check for updates, Update, `update-helpers`: now, the newest whatever was gone back from.
@@ -705,7 +705,7 @@ pub enum Why {
 /// What a check found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Checked {
-    /// The person's own program or the system's, or none: not MDM's to update.
+    /// The person's own program or the system's, or none: not FlowZip's to update.
     NotOurs,
     /// Not due yet, or automatic updates are off.
     NotDue,
@@ -734,7 +734,7 @@ pub struct Got {
 /// current version always counts), its download counted into `progress`.
 pub type Install = for<'a> fn(
     &'a Path,
-    &'a mdm_engine::Options,
+    &'a flowzip_engine::Options,
     Option<&'a crate::update::Progress>,
     Option<&'a str>,
 ) -> std::pin::Pin<
@@ -751,12 +751,12 @@ fn install_of(tool: Tool) -> Install {
     }
 }
 
-/// Check `tool` (MDM's own copy in the tools folder `dir`) for a newer version and install it,
+/// Check `tool` (FlowZip's own copy in the tools folder `dir`) for a newer version and install it,
 /// as `why` says, at `now` (seconds since 1970).
 pub async fn check(
     dir: &Path,
     tool: Tool,
-    net: &mdm_engine::Options,
+    net: &flowzip_engine::Options,
     why: Why,
     now: i64,
 ) -> Result<Checked, Error> {
@@ -767,7 +767,7 @@ pub async fn check(
 pub async fn check_with(
     dir: &Path,
     tool: Tool,
-    net: &mdm_engine::Options,
+    net: &flowzip_engine::Options,
     why: Why,
     now: i64,
     install: Install,
@@ -776,7 +776,7 @@ pub async fn check_with(
         return Ok(Checked::NotOurs);
     };
     let every = tool.every();
-    // Claimed before asking: copies of MDM started together ask once.
+    // Claimed before asking: copies of FlowZip started together ask once.
     let mut go = true;
     let state = change(dir, |s| {
         let auto = s.auto;
@@ -875,7 +875,7 @@ pub async fn check_with(
     }
 }
 
-/// MDM's own copy of `tool` installed in the tools folder `dir` at `now` (Helpers, #1801): where
+/// FlowZip's own copy of `tool` installed in the tools folder `dir` at `now` (Helpers, #1801): where
 /// there is none yet, or in place of the system's (#452, #571). The tool's own install, verified
 /// as each update is, under way as a check is ([`checking`]: its download's progress, the other
 /// checks of it waiting), and written down as a check that found it, so the automatic checks go
@@ -883,7 +883,7 @@ pub async fn check_with(
 pub async fn install_own(
     dir: &Path,
     tool: Tool,
-    net: &mdm_engine::Options,
+    net: &flowzip_engine::Options,
     now: i64,
 ) -> Result<Installed, Error> {
     install_own_with(dir, tool, net, now, install_of(tool)).await
@@ -893,7 +893,7 @@ pub async fn install_own(
 pub async fn install_own_with(
     dir: &Path,
     tool: Tool,
-    net: &mdm_engine::Options,
+    net: &flowzip_engine::Options,
     now: i64,
     install: Install,
 ) -> Result<Installed, Error> {
@@ -906,7 +906,7 @@ pub async fn install_own_with(
     let got = match install(dir, net, Some(progress.as_ref()), None).await {
         Ok(got) => got,
         Err(e) => {
-            tracing::warn!("{}: installing MDM's own copy failed: {e}", tool.name());
+            tracing::warn!("{}: installing FlowZip's own copy failed: {e}", tool.name());
             return Err(e);
         }
     };
@@ -927,7 +927,7 @@ pub async fn install_own_with(
     Ok(installed)
 }
 
-/// #1570: MDM's own Deno, from an earlier version, standing for its Node.js in a check of
+/// #1570: FlowZip's own Deno, from an earlier version, standing for its Node.js in a check of
 /// [`Tool::Node`] (`from` "Deno <version>"): the check installs Node.js as an update would, and
 /// the Deno is then removed. Not when the person chose a runtime, nor where Node.js has no build.
 fn deno_to_replace(dir: &Path, tool: Tool) -> Option<Installed> {
@@ -942,9 +942,9 @@ fn deno_to_replace(dir: &Path, tool: Tool) -> Option<Installed> {
 
 /// The automatic checks due at `now`, one tool after the other, and the versions waiting for runs
 /// that ended elsewhere. Nothing is said: each is logged.
-pub async fn run_due(dir: &Path, net: &mdm_engine::Options, now: i64) -> Vec<(Tool, Checked)> {
+pub async fn run_due(dir: &Path, net: &flowzip_engine::Options, now: i64) -> Vec<(Tool, Checked)> {
     apply_all_staged(dir);
-    // A Deno of MDM's own left by a run that used it as its Node.js came (#1570).
+    // A Deno of FlowZip's own left by a run that used it as its Node.js came (#1570).
     crate::jsruntime::retire_deno(dir);
     let mut out = Vec::new();
     for tool in Tool::ALL {
@@ -965,7 +965,7 @@ pub async fn heal(
     dir: &Path,
     tool: Tool,
     used: &str,
-    net: &mdm_engine::Options,
+    net: &flowzip_engine::Options,
     now: i64,
 ) -> Result<Option<Installed>, Error> {
     let newer_ready = || ready(dir, tool).filter(|r| newer(&r.version, used));
@@ -1095,12 +1095,12 @@ mod tests {
         assert!(Tool::Node.every() == 24 * H && Tool::Ffmpeg.every() >= 24 * H);
     }
 
-    /// #1570: a copy of MDM with its own Deno (an earlier version's) gets Node.js by the
+    /// #1570: a copy of FlowZip with its own Deno (an earlier version's) gets Node.js by the
     /// runtime's update check, its Deno kept until Node.js is in place, then removed; a Deno of
     /// the person's own is never touched, and with a runtime the person chose nothing is
     /// installed.
     #[tokio::test]
-    async fn mdms_deno_is_replaced_by_its_node() {
+    async fn flowzips_deno_is_replaced_by_its_node() {
         if !crate::node::available() {
             return; // no Node.js build for this system: the Deno stays
         }
@@ -1128,7 +1128,7 @@ mod tests {
         std::fs::write(&their_deno, b"theirs").unwrap();
         fn installs_node<'a>(
             d: &'a Path,
-            _: &'a mdm_engine::Options,
+            _: &'a flowzip_engine::Options,
             _: Option<&'a crate::update::Progress>,
             _: Option<&'a str>,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>>
@@ -1156,8 +1156,8 @@ mod tests {
                 })
             })
         }
-        let net = crate::net(mdm_engine::Proxy::None);
-        // With a runtime the person chose: not MDM's to install.
+        let net = crate::net(flowzip_engine::Proxy::None);
+        // With a runtime the person chose: not FlowZip's to install.
         crate::chosen::choose_runtime(
             d,
             crate::chosen::ChosenRuntime {
@@ -1190,7 +1190,7 @@ mod tests {
             crate::jsruntime::own(d).unwrap().kind,
             crate::jsruntime::Kind::Node
         );
-        assert!(!deno_root.exists(), "MDM's own Deno removed");
+        assert!(!deno_root.exists(), "FlowZip's own Deno removed");
         assert_eq!(std::fs::read(&their_deno).unwrap(), b"theirs");
         assert_eq!(own(d, Tool::Node).unwrap().version, "26.13.1");
     }
@@ -1205,7 +1205,7 @@ mod tests {
         static ASKED: AtomicU64 = AtomicU64::new(0);
         fn counted<'a>(
             _: &'a Path,
-            _: &'a mdm_engine::Options,
+            _: &'a flowzip_engine::Options,
             _: Option<&'a crate::update::Progress>,
             _: Option<&'a str>,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>>
@@ -1218,7 +1218,7 @@ mod tests {
                 })
             })
         }
-        let net = crate::net(mdm_engine::Proxy::None);
+        let net = crate::net(flowzip_engine::Proxy::None);
         let t0 = 2_000_000_000;
         let run = |now| check_with(d, Tool::YtDlp, &net, Why::Auto, now, counted);
         assert!(matches!(run(t0).await.unwrap(), Checked::UpToDate { .. }));
@@ -1254,14 +1254,14 @@ mod tests {
         fake_current(d, Tool::GalleryDl, "1.30.0");
         fn failing<'a>(
             _: &'a Path,
-            _: &'a mdm_engine::Options,
+            _: &'a flowzip_engine::Options,
             _: Option<&'a crate::update::Progress>,
             _: Option<&'a str>,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>>
         {
             Box::pin(async { Err(Error::Missing("the release".into())) })
         }
-        let net = crate::net(mdm_engine::Proxy::None);
+        let net = crate::net(flowzip_engine::Proxy::None);
         let t0 = 2_000_000_000;
         assert!(
             check_with(d, Tool::GalleryDl, &net, Why::Auto, t0, failing)
@@ -1279,12 +1279,12 @@ mod tests {
         );
     }
 
-    /// Only MDM's own copies: one the person chose, or none, is never checked.
+    /// Only FlowZip's own copies: one the person chose, or none, is never checked.
     #[tokio::test]
     async fn chosen_programs_are_left_alone() {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
-        let net = crate::net(mdm_engine::Proxy::None);
+        let net = crate::net(flowzip_engine::Proxy::None);
         assert_eq!(
             check(d, Tool::YtDlp, &net, Why::Asked, 0).await.unwrap(),
             Checked::NotOurs
@@ -1307,8 +1307,8 @@ mod tests {
         );
     }
 
-    /// #1801: Helpers installs MDM's own copy where there is none yet: under way as a check is
-    /// (its progress shown, a second install refused meanwhile), then MDM's own current copy,
+    /// #1801: Helpers installs FlowZip's own copy where there is none yet: under way as a check is
+    /// (its progress shown, a second install refused meanwhile), then FlowZip's own current copy,
     /// written down as checked, so automatic checks go on from it (not due at once, due after
     /// the tool's interval) and Update finds it. With a program the person chose, nothing is
     /// installed.
@@ -1318,7 +1318,7 @@ mod tests {
         let d = dir.path();
         fn installs<'a>(
             d: &'a Path,
-            n: &'a mdm_engine::Options,
+            n: &'a flowzip_engine::Options,
             p: Option<&'a crate::update::Progress>,
             _: Option<&'a str>,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>>
@@ -1348,10 +1348,10 @@ mod tests {
                 })
             })
         }
-        let net = crate::net(mdm_engine::Proxy::None);
+        let net = crate::net(flowzip_engine::Proxy::None);
         let t0 = 2_000_000_000;
         assert_eq!(own(d, Tool::GalleryDl), None);
-        // Nothing of MDM's own: an update check has nothing to update.
+        // Nothing of FlowZip's own: an update check has nothing to update.
         assert_eq!(
             check_with(d, Tool::GalleryDl, &net, Why::Asked, t0, installs)
                 .await
@@ -1407,7 +1407,7 @@ mod tests {
         .unwrap();
         fn never<'a>(
             _: &'a Path,
-            _: &'a mdm_engine::Options,
+            _: &'a flowzip_engine::Options,
             _: Option<&'a crate::update::Progress>,
             _: Option<&'a str>,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>>
@@ -1429,14 +1429,14 @@ mod tests {
         let d = dir.path();
         fn failing<'a>(
             _: &'a Path,
-            _: &'a mdm_engine::Options,
+            _: &'a flowzip_engine::Options,
             _: Option<&'a crate::update::Progress>,
             _: Option<&'a str>,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>>
         {
             Box::pin(async { Err(Error::BadSignature) })
         }
-        let net = crate::net(mdm_engine::Proxy::None);
+        let net = crate::net(flowzip_engine::Proxy::None);
         assert!(matches!(
             install_own_with(d, Tool::YtDlp, &net, 0, failing).await,
             Err(Error::BadSignature)
@@ -1445,7 +1445,7 @@ mod tests {
         assert!(checking(d, Tool::YtDlp).is_none());
     }
 
-    /// `tool`'s `version` as MDM's own current copy in the tools folder `d`.
+    /// `tool`'s `version` as FlowZip's own current copy in the tools folder `d`.
     fn fake_current(d: &Path, tool: Tool, version: &str) -> Installed {
         let root = tool.root(d);
         let folder = root.join(version);
@@ -1608,7 +1608,7 @@ mod tests {
     /// yt-dlp's install, from the fake GitHub on the lab server ([`LAB`]).
     fn from_lab<'a>(
         dir: &'a Path,
-        net: &'a mdm_engine::Options,
+        net: &'a flowzip_engine::Options,
         progress: Option<&'a crate::update::Progress>,
         floor: Option<&'a str>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>> {
@@ -1636,7 +1636,7 @@ mod tests {
             return; // no yt-dlp build for this system
         };
         if crate::update::WINDOWS_7 {
-            return; // Windows 7's comes from MDM's signed list (win7.rs's own test)
+            return; // Windows 7's comes from the publisher's signed list (win7.rs's own test)
         }
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/helper-update");
         let files = tempfile::tempdir().unwrap();
@@ -1649,14 +1649,14 @@ mod tests {
         }
         let latest = |tag: &str| std::fs::write(repo.join("LATEST"), format!("{tag}\n")).unwrap();
         latest("2026.10.26");
-        let lab = mdm_labserver::LabServer::start(mdm_labserver::Config {
+        let lab = flowzip_labserver::LabServer::start(flowzip_labserver::Config {
             files: Some(files.path().to_owned()),
             ..Default::default()
         })
         .await
         .unwrap();
         LAB.set(lab.url("")).unwrap();
-        let net = crate::net(mdm_engine::Proxy::None);
+        let net = crate::net(flowzip_engine::Proxy::None);
         let tools = tempfile::tempdir().unwrap();
         let d = tools.path();
         let root = Tool::YtDlp.root(d);

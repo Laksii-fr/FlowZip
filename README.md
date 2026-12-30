@@ -221,7 +221,7 @@ with made-up downloads.
 <br>
 
     cargo test
-    cargo test -p mdm-engine --no-default-features
+    cargo test -p flowzip-engine --no-default-features
     python3 crates/flowzip/tests/e2e.py target/release/flowzip
 
 </details>
@@ -259,7 +259,7 @@ makers of the video tools it fetches when you want a video.
 
 ## Credits
 
-FlowZip's engine is based on [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager)
-by Ahmed Nefzaoui and contributors; [ATTRIBUTION.md](ATTRIBUTION.md) says what was changed. Videos and music are played by [mpv](https://mpv.io). FlowZip is free software under the
+FlowZip is built on open-source work by others: [ATTRIBUTION.md](ATTRIBUTION.md) names it all, with its
+authors and licences. Videos and music are played by [mpv](https://mpv.io). FlowZip is free software under the
 [GNU GPL, version 3 or later](LICENSE), without any warranty. Font: Inter (SIL OFL). Icons:
 [Lucide](https://lucide.dev) (ISC).

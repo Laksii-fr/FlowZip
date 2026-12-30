@@ -1,6 +1,6 @@
-//! Which of a torrent's trackers MDM lets librqbit contact (#40). A torrent names its trackers,
+//! Which of a torrent's trackers FlowZip lets librqbit contact (#40). A torrent names its trackers,
 //! and a tracker on this computer or the local network (`127.0.0.1`, `192.168.1.1`, `localhost`)
-//! lets a torrent make MDM send requests into the network it sits in: those are dropped. With a
+//! lets a torrent make FlowZip send requests into the network it sits in: those are dropped. With a
 //! proxy, UDP trackers are dropped too: librqbit sends them around the proxy.
 //!
 //! The list is changed in the torrent itself (`announce`, `announce-list`, outside the info
@@ -8,7 +8,7 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-/// Whether MDM may contact `tracker`.
+/// Whether FlowZip may contact `tracker`.
 pub fn allowed(tracker: &str, proxied: bool) -> bool {
     let Ok(url) = url::Url::parse(tracker.trim()) else {
         return false;
@@ -183,7 +183,7 @@ fn base32_hex(id: &str) -> Option<String> {
     (out.len() == 40).then_some(out)
 }
 
-/// The trackers of `offered` that `have` lacks and MDM may contact ([`allowed`]), each once, in
+/// The trackers of `offered` that `have` lacks and FlowZip may contact ([`allowed`]), each once, in
 /// their order: what a torrent added again brings to the list's copy.
 pub fn missing(have: &[String], offered: &[String], proxied: bool) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -199,7 +199,7 @@ pub fn missing(have: &[String], offered: &[String], proxied: bool) -> Vec<String
     out
 }
 
-/// The parts of a magnet link MDM reads (BEP 9): its hash (`xt`), its name (`dn`) and its
+/// The parts of a magnet link FlowZip reads (BEP 9): its hash (`xt`), its name (`dn`) and its
 /// trackers (`tr`). The rest isn't passed on: the files are chosen in Add torrent, not by the
 /// link (`so=`).
 const MAGNET_KEYS: [&str; 3] = ["xt", "dn", "tr"];
@@ -258,8 +258,8 @@ fn normalize_magnet_xt<'a>(pair: &'a str, value: &str) -> std::borrow::Cow<'a, s
     }
 }
 
-/// A magnet link with only the parts MDM reads ([`MAGNET_KEYS`]), and of its trackers only those
-/// MDM may contact. Each pair is read decoded, its name as well as its value (`%74r=` is a
+/// A magnet link with only the parts FlowZip reads ([`MAGNET_KEYS`]), and of its trackers only those
+/// FlowZip may contact. Each pair is read decoded, its name as well as its value (`%74r=` is a
 /// `tr=`), with the names as librqbit matches them; the pairs kept stay as they were written
 /// (except lowercase Base32 `urn:btih:` hashes, which are uppercased for `librqbit`).
 pub fn filter_magnet(magnet: &str, proxied: bool) -> String {
@@ -286,7 +286,7 @@ pub fn filter_magnet(magnet: &str, proxied: bool) -> String {
     format!("{}?{}", &url[..url::Position::AfterPath], kept.join("&"))
 }
 
-/// A .torrent with only the trackers MDM may contact; everything else byte for byte, so its
+/// A .torrent with only the trackers FlowZip may contact; everything else byte for byte, so its
 /// info hash is the same. An `announce` or `announce-list` that can't be read goes as a whole.
 /// None when it isn't a bencoded dictionary: the torrent is then refused (`lib.rs`).
 pub fn filter_torrent(bytes: &[u8], proxied: bool) -> Option<Vec<u8>> {
@@ -336,7 +336,7 @@ pub fn filter_torrent(bytes: &[u8], proxied: bool) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// An `announce-list`'s tiers with only the trackers MDM may contact, and only the tiers left
+/// An `announce-list`'s tiers with only the trackers FlowZip may contact, and only the tiers left
 /// with one. None when it isn't a list of lists.
 fn kept(value: &[u8], proxied: bool) -> Option<Vec<Vec<&[u8]>>> {
     Some(
@@ -516,7 +516,7 @@ pub fn edit(bytes: &[u8], from: &str, to: &[String]) -> Option<Vec<u8>> {
 }
 
 /// Whether a .torrent is private (BEP 27: `private` is 1 in its info dictionary): its peers come
-/// from its own trackers only, so MDM never adds one to it (#1776). One whose info dictionary
+/// from its own trackers only, so FlowZip never adds one to it (#1776). One whose info dictionary
 /// can't be read, or whose `private` is anything but a plain 0, counts as private; so does one
 /// that gives `info` twice and either says so.
 pub fn private(bytes: &[u8]) -> bool {
@@ -676,7 +676,7 @@ mod tests {
     }
 
     #[test]
-    fn missing_trackers_are_the_new_ones_mdm_may_contact() {
+    fn missing_trackers_are_the_new_ones_flowzip_may_contact() {
         let s = |v: &[&str]| v.iter().map(|u| u.to_string()).collect::<Vec<_>>();
         let have = s(&["https://a.example/announce", "udp://b.example:80"]);
         let offered = s(&[
@@ -770,7 +770,7 @@ mod tests {
     /// Only the hash, the name and the trackers go on: a file range (`so=`) and anything else
     /// the link carries, however its name is written, never reach librqbit.
     #[test]
-    fn magnets_keep_only_the_parts_mdm_reads() {
+    fn magnets_keep_only_the_parts_flowzip_reads() {
         let hash = "xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
         let tr = "tr=udp%3A%2F%2Ft.example%3A1337";
         let m = format!(
@@ -1013,7 +1013,7 @@ mod tests {
     fn filtering_only_takes_trackers_away() {
         let s = |v: &str| format!("{}:{v}", v.len());
         let (public, local) = ("http://t.example/announce", "http://127.0.0.1/announce");
-        // The list names only trackers MDM won't ask: `announce` (not used) doesn't come back.
+        // The list names only trackers FlowZip won't ask: `announce` (not used) doesn't come back.
         let t = format!("d8:announce{}13:announce-listll{}eee", s(public), s(local));
         let out = filter_torrent(t.as_bytes(), false).unwrap();
         assert_eq!(listed(t.as_bytes()), [local]);
@@ -1115,10 +1115,10 @@ mod tests {
         }
     }
 
-    /// What librqbit would read from a filtered magnet: only trackers MDM may contact, however
+    /// What librqbit would read from a filtered magnet: only trackers FlowZip may contact, however
     /// the pair was written.
     #[test]
-    fn magnets_keep_only_trackers_mdm_may_contact() {
+    fn magnets_keep_only_trackers_flowzip_may_contact() {
         let enc = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
         let mut m = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=x".to_owned();
         for host in REFUSED_HOSTS {
@@ -1146,10 +1146,10 @@ mod tests {
         assert_eq!(in_magnet(&filter_magnet(&m, false)), KEPT);
     }
 
-    /// What librqbit would read from a filtered .torrent: only trackers MDM may contact, and
+    /// What librqbit would read from a filtered .torrent: only trackers FlowZip may contact, and
     /// the same info hash.
     #[test]
-    fn torrents_keep_only_trackers_mdm_may_contact() {
+    fn torrents_keep_only_trackers_flowzip_may_contact() {
         let info = b"d6:lengthi5e4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaae";
         let s = |v: &str| format!("{}:{v}", v.len());
         let read = |t: &[u8]| -> Vec<String> {

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use anyhow::{Context as _, bail};
-use mdm_engine::Options;
+use flowzip_engine::Options;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -134,7 +134,7 @@ impl Feeds {
             .ok()
             .filter(|u| matches!(u.scheme(), "http" | "https"));
         let url = url.context("A feed's address starts with http:// or https://")?;
-        let client = mdm_engine::download::http_client(opts, &url)?;
+        let client = flowzip_engine::download::http_client(opts, &url)?;
         let asked = client.get(url).timeout(Duration::from_secs(30)).send();
         let mut answer = asked.await?.error_for_status()?;
         let mut bytes = Vec::new();

@@ -86,11 +86,11 @@ impl RuntimeProvider for Through {
     ) -> Pin<Box<dyn Send + Future<Output = Result<Self::Udp, io::Error>>>> {
         // Never asked for: every server is configured for TCP, TLS or HTTPS. Refused all the same:
         // a UDP socket would be a listening socket to Windows' firewall.
-        Box::pin(async { Err(io::Error::other("MDM asks DNS over TCP only")) })
+        Box::pin(async { Err(io::Error::other("FlowZip asks DNS over TCP only")) })
     }
 }
 
-/// Which DNS answers MDM's own lookups (Options → Connection → DNS).
+/// Which DNS answers FlowZip's own lookups (Options → Connection → DNS).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Dns {
     /// The system's resolver (getaddrinfo: its cache, the hosts file, Windows' own encrypted DNS
@@ -334,7 +334,7 @@ async fn build(
     let servers: Vec<NameServerConfig> = match &choice.dns {
         Dns::System => return Err(setup("the system's DNS isn't asked through hickory".into())),
         // Over TCP only: a UDP socket waiting for answers counts as listening to Windows'
-        // firewall, which would ask the user to allow MDM. An outgoing TCP connection never
+        // firewall, which would ask the user to allow FlowZip. An outgoing TCP connection never
         // does, and every public resolver answers on TCP port 53 (RFC 7766).
         Dns::Plain(servers) => keep(servers)
             .iter()
@@ -956,7 +956,7 @@ mod tests {
         // (`.invalid`, `.localhost`, `.local`, `.onion`) are answered without a query, so they
         // never reach the dead server this test is about. A name under a TLD nobody can hold is
         // queried like any other.
-        let host = "dead-dns-probe.mdm-test";
+        let host = "dead-dns-probe.flowzip-test";
         let started = Instant::now();
         match lookup(&choice, host, 443, &[], &Route::Any).await {
             Err(DnsError::Unreachable { dns, host: got, .. }) => {
@@ -978,7 +978,7 @@ mod tests {
     }
 
     /// Every preset in every mode it offers, against the real services, plus fallback and an
-    /// IP-literal DoH address (`cargo test -p mdm-engine dns::tests::real -- --ignored`).
+    /// IP-literal DoH address (`cargo test -p flowzip-engine dns::tests::real -- --ignored`).
     #[tokio::test]
     #[ignore = "asks the real public DNS services"]
     async fn real_providers_answer_in_every_mode() {
@@ -1018,7 +1018,7 @@ mod tests {
         assert!(matches!(
             lookup(
                 &q9,
-                "no-such-name.invalid-test-mdm.example",
+                "no-such-name.invalid-test-flowzip.example",
                 443,
                 &[],
                 &Route::Any
@@ -1074,9 +1074,9 @@ mod tests {
         );
         // A resolver keeps only the hosts it was given, whatever their case.
         let r = Resolver::new(&[], 80, &DnsChoice::default(), &[], &Route::Any, None)
-            .kept_to(&[("Kept.MDM.test".into(), true)]);
-        assert_eq!(r.family.get("kept.mdm.test"), Some(&true));
-        assert_eq!(r.family.get("other.mdm.test"), None);
+            .kept_to(&[("Kept.FlowZip.test".into(), true)]);
+        assert_eq!(r.family.get("kept.flowzip.test"), Some(&true));
+        assert_eq!(r.family.get("other.flowzip.test"), None);
     }
 
     /// #1660: the other family is asked only of a host the refusing address is one of, that

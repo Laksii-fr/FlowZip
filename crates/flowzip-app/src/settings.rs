@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::bail;
-use mdm_engine::dns::{Mode, Preset};
-use mdm_engine::{Options, Proxy, naming};
+use flowzip_engine::dns::{Mode, Preset};
+use flowzip_engine::{Options, Proxy, naming};
 use serde::{Deserialize, Serialize};
 use url::Url;
 

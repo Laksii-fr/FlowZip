@@ -8,9 +8,9 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use mdm_engine::hub::{self, Apis, HubError, Kind, Package, Site, Source};
-use mdm_engine::{Destination, Download, Error, Options, Request};
-use mdm_labserver::{Config, LabServer, hub as lab};
+use flowzip_engine::hub::{self, Apis, HubError, Kind, Package, Site, Source};
+use flowzip_engine::{Destination, Download, Error, Options, Request};
+use flowzip_labserver::{Config, LabServer, hub as lab};
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
 
 fn opts() -> Options {

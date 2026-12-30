@@ -1,6 +1,6 @@
-//! The torrent session's HTTP clients: MDM's TLS setup (`mdm_engine::tls`) for both, and for
+//! The torrent session's HTTP clients: FlowZip's TLS setup (`flowzip_engine::tls`) for both, and for
 //! the trackers' the rule of `trackers` kept for every address it connects to, not only the one
-//! a torrent names. A tracker's redirect is followed only to a tracker MDM may contact; a name is
+//! a torrent names. A tracker's redirect is followed only to a tracker FlowZip may contact; a name is
 //! looked up and only its addresses on the internet are used; and no request says where it came
 //! from (`Referer`). A proxy's own name (Torrent settings', or the system's) is looked up as it is.
 //!
@@ -44,7 +44,7 @@ impl Guard {
         let system = probes
             .iter()
             .filter_map(|p| url::Url::parse(p).ok())
-            .filter_map(|u| mdm_engine::net::system_proxy(&u));
+            .filter_map(|u| flowzip_engine::net::system_proxy(&u));
         for p in proxy.map(str::to_owned).into_iter().chain(system) {
             if let Some(host) = url::Url::parse(&p)
                 .ok()
@@ -65,11 +65,11 @@ impl Guard {
         }
     }
 
-    /// `builder` as the session's clients are built: MDM's TLS, no `Referer`, redirects and
+    /// `builder` as the session's clients are built: FlowZip's TLS, no `Referer`, redirects and
     /// names checked.
     pub(crate) fn configure(&self, builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
         let proxied = self.proxied;
-        mdm_engine::tls::configure(builder)
+        flowzip_engine::tls::configure(builder)
             .referer(false)
             .redirect(reqwest::redirect::Policy::custom(move |attempt| {
                 if attempt.previous().len() > MAX_REDIRECTS {
@@ -81,7 +81,7 @@ impl Guard {
                 } else {
                     let to = attempt.url().to_string();
                     attempt.error(format!(
-                        "a redirect to {to}, which MDM doesn't contact for torrents, wasn't followed"
+                        "a redirect to {to}, which FlowZip doesn't contact for torrents, wasn't followed"
                     ))
                 }
             }))
@@ -89,11 +89,11 @@ impl Guard {
     }
 }
 
-/// `builder` as UPnP's client is built (the router's description and its port mappings): MDM's
+/// `builder` as UPnP's client is built (the router's description and its port mappings): FlowZip's
 /// TLS, no `Referer`, no proxy (the router is on the local network), no name looked up (a
 /// router's address is never one) and a redirect followed only on the router itself.
 pub(crate) fn configure_upnp(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
-    mdm_engine::tls::configure(builder)
+    flowzip_engine::tls::configure(builder)
         .referer(false)
         .no_proxy()
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
@@ -134,8 +134,8 @@ impl Resolve for NoNames {
     }
 }
 
-/// Whether a request that began at `first` may follow a redirect to `next`: to a tracker MDM may
-/// contact (`trackers::allowed`), as a torrent naming it would be. A request MDM began at an
+/// Whether a request that began at `first` may follow a redirect to `next`: to a tracker FlowZip may
+/// contact (`trackers::allowed`), as a torrent naming it would be. A request FlowZip began at an
 /// address it would refuse a torrent (UPnP's, to the router) stays on that one.
 fn may_follow(first: &url::Url, next: &url::Url, proxied: bool) -> bool {
     if trackers::allowed(first.as_str(), proxied) {
@@ -164,7 +164,7 @@ impl Resolve for Guard {
                 found.into_iter().filter(|a| any || judge(a.ip())).collect();
             if kept.is_empty() {
                 return Err(format!(
-                    "{host} leads only to this computer or the local network, which MDM doesn't \
+                    "{host} leads only to this computer or the local network, which FlowZip doesn't \
                      contact for torrents"
                 )
                 .into());
@@ -266,7 +266,7 @@ mod tests {
 
     /// A tracker on the internet that redirects to this computer, by address or by a name
     /// for it: the second request is never sent, and the first said nothing of where it came
-    /// from. A redirect to another tracker MDM may contact is followed.
+    /// from. A redirect to another tracker FlowZip may contact is followed.
     #[tokio::test]
     async fn a_redirect_into_this_computer_is_not_followed() {
         let target = Stub::start(|_| announced()).await;
@@ -452,7 +452,7 @@ mod tests {
         );
     }
 
-    /// Which redirects are followed, by address: a tracker MDM may contact, and from the
+    /// Which redirects are followed, by address: a tracker FlowZip may contact, and from the
     /// router's address (UPnP) only the same address.
     #[test]
     fn redirects_follow_the_tracker_rule() {

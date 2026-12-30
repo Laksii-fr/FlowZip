@@ -3,7 +3,7 @@
 //! generated multi-file torrent, and a tracker that hands them to whoever announces. Writes
 //! `<out>/Open Movie Night.torrent`, then seeds until stopped.
 //!
-//!   cargo run --release -p mdm-torrent --example swarm -- target/swarm [size MB] [seeders] [port] [lsd|-] [piece KB] [files]
+//!   cargo run --release -p flowzip-torrent --example swarm -- target/swarm [size MB] [seeders] [port] [lsd|-] [piece KB] [files]
 //!
 //! The app leaves out trackers on this computer (#40), so for the app add `lsd`: the seeders
 //! then answer Local Service Discovery, and the app finds them that way (Torrent settings'
@@ -15,11 +15,11 @@
 //! `files` (in a folder of its own): that many small files (1 to 300 bytes, in 40 folders)
 //! instead of the five, for a torrent of thousands of files.
 //!
-//! Two variables for the torrent features' tests: `MDM_SWARM_ENCRYPTION` (`off`, `prefer` or
+//! Two variables for the torrent features' tests: `FLOWZIP_SWARM_ENCRYPTION` (`off`, `prefer` or
 //! `require`; default prefer) is the seeders' protocol encryption (#2654), and
-//! `MDM_SWARM_WEB_SEEDS` (addresses, comma-separated) the torrent's web seeds (#2155, its
-//! `url-list`): `mdm-labserver --files <out>/data` serves the files for one at
-//! `http://127.0.0.1:8090/files/`. A third, `MDM_SWARM_OWN_ADDRESSES=1` (without `lsd`), puts
+//! `FLOWZIP_SWARM_WEB_SEEDS` (addresses, comma-separated) the torrent's web seeds (#2155, its
+//! `url-list`): `flowzip-labserver --files <out>/data` serves the files for one at
+//! `http://127.0.0.1:8090/files/`. A third, `FLOWZIP_SWARM_OWN_ADDRESSES=1` (without `lsd`), puts
 //! each seeder on a loopback address of its own (127.0.0.1, 127.0.0.2, ...): the app counts
 //! other seeds by address (discussion #2746), so seeders sharing 127.0.0.1 count once. Windows
 //! and Linux answer on all of 127.0.0.0/8; macOS only on the addresses given to its `lo0`.
@@ -29,7 +29,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use mdm_torrent::{Config, Phase, Source, Torrents, librqbit};
+use flowzip_torrent::{Config, Phase, Source, Torrents, librqbit};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const NAME: &str = "Open Movie Night";
@@ -67,19 +67,20 @@ async fn main() {
     )
     .await
     .expect("torrent made");
-    made.meta.url_list = std::env::var("MDM_SWARM_WEB_SEEDS")
+    made.meta.url_list = std::env::var("FLOWZIP_SWARM_WEB_SEEDS")
         .unwrap_or_default()
         .split(',')
         .map(str::trim)
         .filter(|u| !u.is_empty())
         .map(str::to_owned)
         .collect();
-    let encryption = match std::env::var("MDM_SWARM_ENCRYPTION").as_deref() {
-        Ok("off") => mdm_torrent::Encryption::Disabled,
-        Ok("require") => mdm_torrent::Encryption::Require,
-        _ => mdm_torrent::Encryption::Prefer,
+    let encryption = match std::env::var("FLOWZIP_SWARM_ENCRYPTION").as_deref() {
+        Ok("off") => flowzip_torrent::Encryption::Disabled,
+        Ok("require") => flowzip_torrent::Encryption::Require,
+        _ => flowzip_torrent::Encryption::Prefer,
     };
-    let own_addresses = !lsd && std::env::var("MDM_SWARM_OWN_ADDRESSES").is_ok_and(|v| v == "1");
+    let own_addresses =
+        !lsd && std::env::var("FLOWZIP_SWARM_OWN_ADDRESSES").is_ok_and(|v| v == "1");
     let torrent = made.as_bytes().expect("torrent written").to_vec();
     let file = out.join(format!("{NAME}.torrent"));
     std::fs::write(&file, &torrent).expect("torrent saved");
@@ -130,7 +131,7 @@ async fn main() {
             meta.files.len(),
             meta.total() >> 20
         );
-        // For an off-screen test copy of the app (MDM_LAB_PEERS, torrents.rs).
+        // For an off-screen test copy of the app (FLOWZIP_LAB_PEERS, torrents.rs).
         let list: Vec<String> = peers.iter().map(|a| a.to_string()).collect();
         println!("peers {}", list.join(","));
     } else {

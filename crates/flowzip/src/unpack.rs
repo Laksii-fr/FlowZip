@@ -17,14 +17,14 @@ use std::time::{Duration, SystemTime};
 
 use anyhow::{Context as _, anyhow, bail};
 use chrono::TimeZone as _;
+use flowzip_engine::disk::{self, human};
+use flowzip_extract::{Limits, Policy, Subfolder, safe};
 use hatchzip_core::archive::storage::{self, Reads};
 use hatchzip_core::archive::{Kind, PasswordNeeded, WrongPassword};
 use hatchzip_core::engine::{self, Outcome, Progress, Run};
 use hatchzip_core::journal::{Journal, Paths};
 use hatchzip_core::replace;
 use hatchzip_core::session::{self, Output, State};
-use mdm_engine::disk::{self, human};
-use mdm_extract::{Limits, Policy, Subfolder, safe};
 use rar_reader::{Archive, Entry, Error as RarError, Unsupported};
 
 const NEEDS_PASSWORD: &str = "it needs a password: open the archive in FlowZip to type it";
@@ -126,7 +126,9 @@ pub fn list(archive: &Path, password: Option<&str>) -> anyhow::Result<Listing> {
         Ok(job) => job,
         Err(e) if locked(&e) => return wrong(),
         // Another way may still extract it ([`other_program`]).
-        Err(_) if mdm_extract::Format::detect(archive)?.is_some() => return Ok(Listing::default()),
+        Err(_) if flowzip_extract::Format::detect(archive)?.is_some() => {
+            return Ok(Listing::default());
+        }
         Err(_) => bail!("This isn't an archive FlowZip can open, or it is damaged"),
     };
     if password.is_some() && job.check_password().is_err() {
@@ -148,7 +150,7 @@ pub fn list(archive: &Path, password: Option<&str>) -> anyhow::Result<Listing> {
 }
 
 fn list_rar(archive: &Path, password: Option<&str>) -> anyhow::Result<Listing> {
-    let tool = mdm_extract::find_7zip().is_some();
+    let tool = flowzip_extract::find_7zip().is_some();
     let rar = match Archive::open_path(archive, rar_limits()) {
         Ok(rar) => rar,
         Err(RarError::Unsupported(what)) => {
@@ -291,7 +293,7 @@ fn unpack(
 ) -> anyhow::Result<Vec<String>> {
     let keep = how.keep || how.local;
     std::fs::create_dir_all(dir).with_context(|| format!("{}", dir.display()))?;
-    mdm_extract::clear_staging(dir)?;
+    flowzip_extract::clear_staging(dir)?;
     let first = how.local.then(|| first_volume(archive));
     let archive = first.as_deref().unwrap_or(archive);
     let remove = how.local && how.remove && how.picked.is_none();
@@ -552,7 +554,7 @@ fn seven_zip(
         Ok(state) => state,
         Err(e) if e.is::<PasswordNeeded>() || e.is::<WrongPassword>() => bail!(NEEDS_PASSWORD),
         // Refused before anything was touched: 7-Zip may know better.
-        Err(e) if !paths.exists() && mdm_extract::find_7zip().is_some() => {
+        Err(e) if !paths.exists() && flowzip_extract::find_7zip().is_some() => {
             let left_out = other_program(
                 archive,
                 dir,
@@ -765,7 +767,7 @@ impl<'a> Rar<'a> {
             }
             if e.is_dir() {
                 if self.how.picked.is_none()
-                    && let Err(why) = mdm_extract::put_folder(self.dir, &e.name)
+                    && let Err(why) = flowzip_extract::put_folder(self.dir, &e.name)
                 {
                     left_out.push(why.to_string());
                 }
@@ -808,7 +810,7 @@ impl<'a> Rar<'a> {
         matches!(meta, Ok(Ok(m)) if m.is_file() && m.len() == e.size)
     }
 
-    /// Write the entry `e`, number `index`, through MDM's own writer, which reads where
+    /// Write the entry `e`, number `index`, through FlowZip's own writer, which reads where
     /// `rar_reader` writes: they meet in a channel.
     fn file<R: Read + io::Seek + Send>(
         &mut self,
@@ -835,7 +837,7 @@ impl<'a> Rar<'a> {
                 at: 0,
                 ended: false,
             };
-            let put = mdm_extract::put_file(dir, &e.name, e.size, &mut data);
+            let put = flowzip_extract::put_file(dir, &e.name, e.size, &mut data);
             // A decoder that still writes is told that nobody reads.
             drop(data);
             let decoded = decoder
@@ -844,7 +846,7 @@ impl<'a> Rar<'a> {
             match (put, decoded) {
                 (Ok(path), Ok(())) => Ok(path),
                 // The disk's own complaint, not the decoder's about nobody reading.
-                (Err(mdm_extract::Error::Io(e)), Ok(()) | Err(RarError::Output(_))) => {
+                (Err(flowzip_extract::Error::Io(e)), Ok(()) | Err(RarError::Output(_))) => {
                     Err(RarError::Output(e))
                 }
                 (_, Err(e)) => Err(e),
@@ -929,7 +931,7 @@ fn modified(e: &Entry) -> Option<SystemTime> {
     Some(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
 }
 
-/// Have 7-Zip extract what can't be here, for the reason `what`, where it is installed. MDM's own
+/// Have 7-Zip extract what can't be here, for the reason `what`, where it is installed. FlowZip's own
 /// code goes before it for ZIPs, tars and single files.
 fn other_program(
     archive: &Path,
@@ -939,9 +941,9 @@ fn other_program(
     on_file: &OnFile,
     shared: &Shared,
 ) -> anyhow::Result<Vec<String>> {
-    use mdm_extract::Format::{Rar, SevenZip};
-    let tool = mdm_extract::find_7zip();
-    let format = mdm_extract::Format::detect(archive)?;
+    use flowzip_extract::Format::{Rar, SevenZip};
+    let tool = flowzip_extract::find_7zip();
+    let format = flowzip_extract::Format::detect(archive)?;
     if tool.is_none() && matches!(format, None | Some(Rar | SevenZip)) {
         if how.password.is_some() && format == Some(Rar) {
             bail!(RAR_PASSWORD);
@@ -966,9 +968,9 @@ fn other_program(
         on_file: &mut |path| on_file(path),
         cancel: Some(&shared.stop),
     };
-    let report = mdm_extract::extract(archive, &mut policy).map_err(|e| match e {
-        mdm_extract::Error::NeedsPassword => anyhow!(NEEDS_PASSWORD),
-        mdm_extract::Error::WrongPassword => anyhow!(WRONG_PASSWORD),
+    let report = flowzip_extract::extract(archive, &mut policy).map_err(|e| match e {
+        flowzip_extract::Error::NeedsPassword => anyhow!(NEEDS_PASSWORD),
+        flowzip_extract::Error::WrongPassword => anyhow!(WRONG_PASSWORD),
         e => anyhow!("{e}"),
     })?;
     if how.picked.is_some() {

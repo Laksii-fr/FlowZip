@@ -1,5 +1,5 @@
 //! A ZIP extracted while it downloads, for FlowZip's command line and its app. The work is the
-//! engine's (`mdm_engine::remotezip`) and the extraction's writer (`mdm_extract::put_file`).
+//! engine's (`flowzip_engine::remotezip`) and the extraction's writer (`flowzip_extract::put_file`).
 //!
 //! A run that stopped goes on when it is started again, with nothing kept beside the files: each
 //! gets its name only once it is whole and checked, so one that is there with the archive's size
@@ -16,9 +16,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use chrono::TimeZone as _;
-use mdm_engine::Options;
-use mdm_engine::remotezip::{Entry, Fetch, Pick, Sink, Wanted};
-use mdm_extract::{
+use flowzip_engine::Options;
+use flowzip_engine::remotezip::{Entry, Fetch, Pick, Sink, Wanted};
+use flowzip_extract::{
     Limits,
     safe::{is_staging, rel_path},
 };
@@ -41,7 +41,7 @@ impl Extraction {
     /// Extract what `select` takes of the ZIP at `url`, asked for with `headers`, into `dir`, whatever is there already
     /// left as it is. With `force`, even when it doesn't fit on the disk. Must be called inside a
     /// Tokio runtime. What a killed run left half-written in `dir` can be removed first
-    /// ([`mdm_extract::clear_staging`]), when `dir` is this extraction's alone.
+    /// ([`flowzip_extract::clear_staging`]), when `dir` is this extraction's alone.
     pub fn start(
         url: url::Url,
         headers: HeaderMap,
@@ -111,14 +111,14 @@ pub fn ready(dir: &Path) -> io::Result<Vec<(String, u64)>> {
 /// Writes each file below `dir`, dated as the archive has it.
 fn sink(dir: PathBuf) -> Sink {
     let io = |e| match e {
-        mdm_extract::Error::Io(e) => e,
+        flowzip_extract::Error::Io(e) => e,
         e => io::Error::other(e.to_string()),
     };
     Box::new(move |e, data| {
         if e.dir {
-            return mdm_extract::put_folder(&dir, &e.name).map_err(io);
+            return flowzip_extract::put_folder(&dir, &e.name).map_err(io);
         }
-        let path = mdm_extract::put_file(&dir, &e.name, e.size, data).map_err(io)?;
+        let path = flowzip_extract::put_file(&dir, &e.name, e.size, data).map_err(io)?;
         // A file whose size wasn't known beforehand couldn't be told to be here already.
         let meant = place(&dir, e).filter(|m| *m != path && e.size == u64::MAX);
         if let Some(meant) = meant

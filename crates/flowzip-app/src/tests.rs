@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use mdm_labserver::{Config, LabServer, zip};
+use flowzip_labserver::{Config, LabServer, zip};
 use serde_json::{Value, json};
 
 use crate::manager::{Kind, Manager, Order, PackOrder, Press};
@@ -474,14 +474,14 @@ async fn the_browsers_sign_in_goes_with_its_download() {
 
 /// Someone who has a torrent: its session, its .torrent file and what is in it.
 struct Seeder {
-    session: mdm_torrent::Torrents,
+    session: flowzip_torrent::Torrents,
     torrent: Vec<u8>,
     at: std::net::SocketAddr,
     files: Vec<(&'static str, Vec<u8>)>,
 }
 
 async fn seeder(dir: &Path, name: &str, files: Vec<(&'static str, Vec<u8>)>) -> Seeder {
-    use mdm_torrent::{Config, Phase, Torrents, librqbit};
+    use flowzip_torrent::{Config, Phase, Torrents, librqbit};
     let data = dir.join(name);
     for (file, bytes) in &files {
         let path = data.join(file);
@@ -536,7 +536,7 @@ fn open_lab(dir: &Path, at: std::net::SocketAddr) -> Arc<Manager> {
 
 fn bytes(seed: u64, len: usize) -> Vec<u8> {
     let mut all = vec![0; len];
-    mdm_labserver::content::fill(seed, 0, &mut all);
+    flowzip_labserver::content::fill(seed, 0, &mut all);
     all
 }
 
@@ -556,7 +556,7 @@ async fn a_torrent_is_looked_into_downloaded_and_shared() {
     std::fs::write(saved.join("Video/Two Films/readme.txt"), "mine").unwrap();
 
     // From its magnet link: the file list comes from the others.
-    let magnet = mdm_torrent::magnet_link(&seeder.torrent).unwrap();
+    let magnet = flowzip_torrent::magnet_link(&seeder.torrent).unwrap();
     let look = m.look(&magnet, None).await.unwrap();
     assert_eq!(
         (look.name.as_str(), look.category.as_str()),
@@ -1307,7 +1307,7 @@ async fn the_users_own_files_are_made_a_torrent_and_kept() {
         .unwrap();
     assert_eq!(made, tmp.path().join("My Photos.torrent"));
     assert_eq!(
-        mdm_torrent::files_from_bytes(&std::fs::read(&made).unwrap())
+        flowzip_torrent::files_from_bytes(&std::fs::read(&made).unwrap())
             .unwrap()
             .len(),
         3
@@ -1523,7 +1523,7 @@ async fn a_download_has_a_limit_of_its_own() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_page_without_a_video_has_its_files_offered() {
-    if mdm_tools_there() {
+    if flowzip_tools_there() {
         let tmp = tempfile::tempdir().unwrap();
         let m = open(tmp.path());
         let (at, _pages) = site(vec![
@@ -1539,7 +1539,7 @@ async fn a_page_without_a_video_has_its_files_offered() {
 }
 
 /// Whether this computer has what looks for videos: else a page is only offered that.
-fn mdm_tools_there() -> bool {
+fn flowzip_tools_there() -> bool {
     let has = |name: &str| {
         std::env::var_os("PATH")
             .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
@@ -1785,7 +1785,7 @@ async fn a_zip_is_changed_by_one_at_a_time_and_stays_locked() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_file_on_an_ftp_server_is_downloaded() {
-    use mdm_labserver::ftp::{FtpConfig, FtpServer};
+    use flowzip_labserver::ftp::{FtpConfig, FtpServer};
     let s = FtpServer::start(([127, 0, 0, 1], 0).into(), FtpConfig::default())
         .await
         .unwrap();

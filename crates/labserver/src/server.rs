@@ -805,7 +805,7 @@ async fn by_host(
 }
 
 /// The index page (`GET /`): every route, parameter and fault.
-pub const HELP: &str = r#"labserver: an HTTP test server for Mister Download Manager
+pub const HELP: &str = r#"labserver: an HTTP test server for FlowZip
 
 FILES  deterministic content: byte i of seed s is the same on every request (src/content.rs)
 GET|HEAD /gen/{size}[/{name}]?seed=N&<file params>&<faults>   size: 12345, 64K, 100M, 1G
@@ -909,7 +909,7 @@ GET|HEAD /gen/{size}[/{name}]?seed=N&<file params>&<faults>   size: 12345, 64K, 
                    say what they are through: 403 with cf-mitigated: challenge (SourceForge's, #1422)
     js_challenge=MS  a bot check passed by running its script (Cloudflare's "Just a moment...",
                    #1494): 403 with cf-mitigated: challenge and a page whose script, after MS ms,
-                   sets the cookie mdm_lab_clearance=1 and loads the address again; with that
+                   sets the cookie flowzip_lab_clearance=1 and loads the address again; with that
                    cookie, the file
     refuse_ranges=STATUS    every request with a Range answered with STATUS (the whole file
                    still served): with browser_only=1, a site that lets the browser-like

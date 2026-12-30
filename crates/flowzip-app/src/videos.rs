@@ -1,4 +1,4 @@
-//! Videos on web pages: MDM's tools for them (`mdm_tools`) behind what the list needs. yt-dlp
+//! Videos on web pages: FlowZip's tools for them (`flowzip_tools`) behind what the list needs. yt-dlp
 //! finds a page's video, our own engine downloads it, ffmpeg joins its picture and sound, and
 //! Node.js solves what YouTube asks of a player. They are fetched the first time someone wants a
 //! video, each checked against its makers' signature, and kept up to date after that.
@@ -8,12 +8,12 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context as _, anyhow, bail};
-use mdm_engine::{FileHook, Options};
-use mdm_tools::proc::{FromBrowser, ProcError};
-use mdm_tools::resolve::{self, Choice, Looked};
-use mdm_tools::update::Progress;
-use mdm_tools::video::{Container, Stage, State, Subs, VideoJob};
-use mdm_tools::{autoupdate, ffmpeg, jsruntime, streams};
+use flowzip_engine::{FileHook, Options};
+use flowzip_tools::proc::{FromBrowser, ProcError};
+use flowzip_tools::resolve::{self, Choice, Looked};
+use flowzip_tools::update::Progress;
+use flowzip_tools::video::{Container, Stage, State, Subs, VideoJob};
+use flowzip_tools::{autoupdate, ffmpeg, jsruntime, streams};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -69,10 +69,10 @@ pub struct Videos {
 
 impl Videos {
     pub fn new(data: &Path) -> Videos {
-        // MDM's own folder is never touched, where MDM is installed too.
-        mdm_ipc::set_data_dir(data.join("video"));
+        // The engine's files for videos go in FlowZip's own data folder, not in the engine's default one.
+        flowzip_ipc::set_data_dir(data.join("video"));
         let dir = data.join("video").join("tools");
-        mdm_tools::use_tools_dir(Some(dir.clone()));
+        flowzip_tools::use_tools_dir(Some(dir.clone()));
         Videos {
             dir,
             getting: Mutex::default(),
@@ -82,8 +82,8 @@ impl Videos {
 
     /// Have the tools go through the proxy and DNS of `opts`, as downloads do.
     pub fn follow(&self, opts: &Options) {
-        mdm_tools::proc::set_proxy(opts.proxy.clone());
-        mdm_tools::proc::set_dns(opts.dns.clone());
+        flowzip_tools::proc::set_proxy(opts.proxy.clone());
+        flowzip_tools::proc::set_dns(opts.dns.clone());
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Getting> {
@@ -97,7 +97,7 @@ impl Videos {
 
     /// yt-dlp and ffmpeg, once everything is there.
     fn programs(&self) -> Option<(PathBuf, PathBuf)> {
-        let ytdlp = mdm_tools::installed(&self.dir)?.exe;
+        let ytdlp = flowzip_tools::installed(&self.dir)?.exe;
         let ffmpeg = ffmpeg::installed(&self.dir)?.exe;
         self.runtime(&ytdlp).then_some((ytdlp, ffmpeg))
     }
@@ -145,8 +145,8 @@ impl Videos {
             p.total.store(1, Relaxed);
             p.got.store(1, Relaxed);
         };
-        if mdm_tools::installed(&self.dir).is_none() {
-            let got = mdm_tools::install_latest(&self.dir, net, Some(&parts[0])).await;
+        if flowzip_tools::installed(&self.dir).is_none() {
+            let got = flowzip_tools::install_latest(&self.dir, net, Some(&parts[0])).await;
             got.context("yt-dlp couldn't be fetched")?;
         }
         full(&parts[0]);
@@ -155,7 +155,7 @@ impl Videos {
             got.context("ffmpeg couldn't be fetched")?;
         }
         full(&parts[1]);
-        let ytdlp = mdm_tools::installed(&self.dir).context("yt-dlp isn't there")?;
+        let ytdlp = flowzip_tools::installed(&self.dir).context("yt-dlp isn't there")?;
         if !self.runtime(&ytdlp.exe) {
             let got = jsruntime::install_latest(&self.dir, net, Some(&parts[2])).await;
             got.context("Node.js couldn't be fetched")?;
@@ -174,7 +174,7 @@ impl Videos {
             self.cared.store(last, Relaxed);
             return;
         }
-        if mdm_tools::installed(&self.dir).is_some() {
+        if flowzip_tools::installed(&self.dir).is_some() {
             autoupdate::run_due(&self.dir, net, now).await;
         }
     }
@@ -252,7 +252,7 @@ impl Videos {
 #[allow(clippy::type_complexity)]
 fn listed(ytdlp: &Path, page: &str) -> anyhow::Result<(Vec<(String, String)>, Option<String>)> {
     let browser = FromBrowser::default();
-    let list = mdm_tools::playlist::Listing::start(ytdlp, page, &browser, 1, Some(LISTED));
+    let list = flowzip_tools::playlist::Listing::start(ytdlp, page, &browser, 1, Some(LISTED));
     let list = list.map_err(|e| anyhow!("{}", said(&e)))?;
     let began = std::time::Instant::now();
     while !list.progress().done && began.elapsed() < LISTING {
@@ -325,7 +325,7 @@ fn stem(path: &Path) -> String {
 /// What there is of an unfinished video that was to be `to`.
 pub fn leftovers(to: &Path) -> Vec<PathBuf> {
     let dir = to.parent().unwrap_or(Path::new("."));
-    mdm_tools::video::own_files(dir, &stem(to), false)
+    flowzip_tools::video::own_files(dir, &stem(to), false)
 }
 
 /// What a running video does besides downloading.

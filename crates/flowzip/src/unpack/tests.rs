@@ -529,7 +529,7 @@ fn a_rar_is_looked_into_and_some_of_it_extracted() {
     assert!(matches!(run.local(None, Some(&[third])), End::Done(_)));
     assert_eq!(run.files().into_keys().collect::<Vec<_>>(), [third]);
     assert!(run.archive.exists());
-    if mdm_extract::find_7zip().is_none() {
+    if flowzip_extract::find_7zip().is_none() {
         let hidden = Run::rar("rar5_encrypted_filenames");
         let why = list(&hidden.archive, None).unwrap_err().to_string();
         assert!(why.contains("7-Zip"), "{why}");

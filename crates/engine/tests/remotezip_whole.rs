@@ -10,10 +10,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
-use mdm_engine::download::State;
-use mdm_engine::remotezip::{Entry, Fetch, Pick, Problem, Sink, Wanted};
-use mdm_engine::{Error, Options};
-use mdm_labserver::zip::{self, File};
+use flowzip_engine::download::State;
+use flowzip_engine::remotezip::{Entry, Fetch, Pick, Problem, Sink, Wanted};
+use flowzip_engine::{Error, Options};
+use flowzip_labserver::zip::{self, File};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -172,7 +172,7 @@ async fn end(f: &Fetch) -> Result<(), Error> {
 
 fn noise(seed: u64, len: usize) -> Vec<u8> {
     let mut data = vec![0; len];
-    mdm_labserver::content::fill(seed, 0, &mut data);
+    flowzip_labserver::content::fill(seed, 0, &mut data);
     data
 }
 

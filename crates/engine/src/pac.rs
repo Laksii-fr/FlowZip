@@ -26,7 +26,7 @@ pub enum Route {
     Proxy(String),
 }
 
-/// The routes for `url` under `script`: its answer's entries that MDM can use, in order (the
+/// The routes for `url` under `script`: its answer's entries that FlowZip can use, in order (the
 /// first is taken). Err if the script doesn't run.
 pub fn routes(script: &Arc<str>, url: &Url) -> Result<Vec<Route>, String> {
     use std::hash::{Hash, Hasher};
@@ -130,8 +130,8 @@ fn run(script: &str, url: &str, host: &str) -> Result<String, String> {
                 end.set((end.get() + start.elapsed()).min(last));
                 ip
             };
-            global.set("__mdmResolve", Function::new(ctx.clone(), lookup)?)?;
-            global.set("__mdmMyIp", Function::new(ctx.clone(), my_ip)?)?;
+            global.set("__flowzipResolve", Function::new(ctx.clone(), lookup)?)?;
+            global.set("__flowzipMyIp", Function::new(ctx.clone(), my_ip)?)?;
             ctx.eval::<(), _>(HELPERS)?;
             ctx.eval::<(), _>(script)?;
             global.get::<_, Value>("FindProxyForURL")
@@ -148,7 +148,7 @@ fn run(script: &str, url: &str, host: &str) -> Result<String, String> {
     })
 }
 
-/// `__mdmResolve(host)`: the host's first IPv4 address, or "".
+/// `__flowzipResolve(host)`: the host's first IPv4 address, or "".
 fn resolve(host: &str) -> String {
     (host, 0)
         .to_socket_addrs()
@@ -158,7 +158,7 @@ fn resolve(host: &str) -> String {
         .unwrap_or_default()
 }
 
-/// `__mdmMyIp()`: this computer's address on its network (the one a connection out would use;
+/// `__flowzipMyIp()`: this computer's address on its network (the one a connection out would use;
 /// nothing is sent), else 127.0.0.1.
 fn my_ip() -> String {
     crate::net::source_address(IpAddr::from([192, 0, 2, 1]))
@@ -177,11 +177,11 @@ function localHostOrDomainIs(host, hostdom) {
   host = String(host).toLowerCase(); hostdom = String(hostdom).toLowerCase();
   return host === hostdom || (host.indexOf('.') < 0 && hostdom.indexOf(host + '.') === 0);
 }
-function dnsResolve(host) { var a = __mdmResolve(String(host)); return a === '' ? null : a; }
+function dnsResolve(host) { var a = __flowzipResolve(String(host)); return a === '' ? null : a; }
 function isResolvable(host) { return dnsResolve(host) !== null; }
-function myIpAddress() { return __mdmMyIp(); }
+function myIpAddress() { return __flowzipMyIp(); }
 function dnsDomainLevels(host) { return String(host).split('.').length - 1; }
-function __mdmAddr(s) {
+function __flowzipAddr(s) {
   var p = String(s).split('.');
   if (p.length !== 4) return null;
   var n = 0;
@@ -193,11 +193,11 @@ function __mdmAddr(s) {
   }
   return n;
 }
-function convert_addr(ipchars) { var n = __mdmAddr(ipchars); return n === null ? 0 : n; }
+function convert_addr(ipchars) { var n = __flowzipAddr(ipchars); return n === null ? 0 : n; }
 function isInNet(host, pattern, mask) {
-  var ip = __mdmAddr(host) !== null ? host : dnsResolve(host);
+  var ip = __flowzipAddr(host) !== null ? host : dnsResolve(host);
   if (ip === null) return false;
-  var a = __mdmAddr(ip), p = __mdmAddr(pattern), m = __mdmAddr(mask);
+  var a = __flowzipAddr(ip), p = __flowzipAddr(pattern), m = __flowzipAddr(mask);
   if (a === null || p === null || m === null) return false;
   return ((a & m) >>> 0) === ((p & m) >>> 0);
 }
@@ -205,21 +205,21 @@ function shExpMatch(str, exp) {
   var re = String(exp).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
   return new RegExp('^' + re + '$').test(String(str));
 }
-var __mdmDays = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-var __mdmMonths = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-function __mdmGmt(args) { return args.length > 0 && String(args[args.length - 1]).toUpperCase() === 'GMT'; }
-function __mdmIn(v, lo, hi) { return lo <= hi ? (v >= lo && v <= hi) : (v >= lo || v <= hi); }
+var __flowzipDays = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+var __flowzipMonths = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+function __flowzipGmt(args) { return args.length > 0 && String(args[args.length - 1]).toUpperCase() === 'GMT'; }
+function __flowzipIn(v, lo, hi) { return lo <= hi ? (v >= lo && v <= hi) : (v >= lo || v <= hi); }
 function weekdayRange() {
-  var a = Array.prototype.slice.call(arguments), gmt = __mdmGmt(a);
+  var a = Array.prototype.slice.call(arguments), gmt = __flowzipGmt(a);
   if (gmt) a.pop();
   var now = new Date(), d = gmt ? now.getUTCDay() : now.getDay();
-  var d1 = __mdmDays.indexOf(String(a[0]).toUpperCase());
-  var d2 = a.length > 1 ? __mdmDays.indexOf(String(a[1]).toUpperCase()) : d1;
+  var d1 = __flowzipDays.indexOf(String(a[0]).toUpperCase());
+  var d2 = a.length > 1 ? __flowzipDays.indexOf(String(a[1]).toUpperCase()) : d1;
   if (d1 < 0 || d2 < 0) return false;
-  return __mdmIn(d, d1, d2);
+  return __flowzipIn(d, d1, d2);
 }
 function timeRange() {
-  var a = Array.prototype.slice.call(arguments), gmt = __mdmGmt(a);
+  var a = Array.prototype.slice.call(arguments), gmt = __flowzipGmt(a);
   if (gmt) a.pop();
   a = a.map(function (x) { return parseInt(x, 10); });
   var now = new Date();
@@ -228,13 +228,13 @@ function timeRange() {
   var s = gmt ? now.getUTCSeconds() : now.getSeconds();
   var t = h * 3600 + m * 60 + s;
   if (a.length === 1) return h === a[0];
-  if (a.length === 2) return __mdmIn(h, a[0], a[1]);
-  if (a.length === 4) return __mdmIn(t, a[0] * 3600 + a[1] * 60, a[2] * 3600 + a[3] * 60 + 59);
-  if (a.length === 6) return __mdmIn(t, a[0] * 3600 + a[1] * 60 + a[2], a[3] * 3600 + a[4] * 60 + a[5]);
+  if (a.length === 2) return __flowzipIn(h, a[0], a[1]);
+  if (a.length === 4) return __flowzipIn(t, a[0] * 3600 + a[1] * 60, a[2] * 3600 + a[3] * 60 + 59);
+  if (a.length === 6) return __flowzipIn(t, a[0] * 3600 + a[1] * 60 + a[2], a[3] * 3600 + a[4] * 60 + a[5]);
   return false;
 }
 function dateRange() {
-  var a = Array.prototype.slice.call(arguments), gmt = __mdmGmt(a);
+  var a = Array.prototype.slice.call(arguments), gmt = __flowzipGmt(a);
   if (gmt) a.pop();
   if (a.length === 0 || a.length > 6) return false;
   var now = new Date();
@@ -243,7 +243,7 @@ function dateRange() {
   // Each argument: a month name, a year (over 31) or a day (1..31).
   var parts = [];
   for (var i = 0; i < a.length; i++) {
-    var x = a[i], m = __mdmMonths.indexOf(String(x).toUpperCase());
+    var x = a[i], m = __flowzipMonths.indexOf(String(x).toUpperCase());
     if (m >= 0) { parts.push({ k: 'm', v: m }); continue; }
     var n = typeof x === 'number' ? x : (/^\d+$/.test(String(x).trim()) ? parseInt(x, 10) : NaN);
     if (!isFinite(n) || Math.floor(n) !== n || n < 1) return false;
@@ -274,7 +274,7 @@ function dateRange() {
     return x;
   };
   var c = key(cur), lo = key(end(loParts)), hi = key(end(hiParts));
-  return kinds.y ? (c >= lo && c <= hi) : __mdmIn(c, lo, hi);
+  return kinds.y ? (c >= lo && c <= hi) : __flowzipIn(c, lo, hi);
 }
 function alert() {}
 "#;

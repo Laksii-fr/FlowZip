@@ -1,6 +1,6 @@
 [package]
 name = "flowzip-app"
-description = "FlowZip: downloads, and extracts ZIPs while they download. Built on Mister Download Manager's engine"
+description = "FlowZip: downloads, and extracts ZIPs while they download."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -22,11 +22,11 @@ drag = "2.2"
 feed-rs = "3"
 flowzip = { path = "../flowzip" }
 keepawake = "0.6"
-mdm-engine.workspace = true
-mdm-extract.workspace = true
-mdm-ipc.workspace = true
-mdm-tools.workspace = true
-mdm-torrent.workspace = true
+flowzip-engine.workspace = true
+flowzip-extract.workspace = true
+flowzip-ipc.workspace = true
+flowzip-tools.workspace = true
+flowzip-torrent.workspace = true
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 reqwest.workspace = true
 serde.workspace = true
@@ -57,7 +57,7 @@ windows-sys = { workspace = true, features = ["Win32_UI_Shell"] }
 
 [dev-dependencies]
 sevenz-rust2 = { version = "0.28", features = ["compress"] }
-mdm-labserver.workspace = true
+flowzip-labserver.workspace = true
 tempfile.workspace = true
 
 [lints]

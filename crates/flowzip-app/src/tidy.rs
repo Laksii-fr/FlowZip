@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use flowzip::unpack::{first_volume, is_archive, volumes};
-use mdm_extract::OnDisk;
+use flowzip_extract::OnDisk;
 use serde::Serialize;
 
 use crate::manager::Manager;
@@ -97,7 +97,7 @@ pub fn look(folders: &[PathBuf], busy: &HashSet<PathBuf>, some: &HashSet<PathBuf
         let age = time.and_then(|t| t.elapsed().ok()).unwrap_or_default();
         if is_archive(&name) && first_volume(path) == *path {
             // Its files are beside it, in a folder of its name.
-            let folder = path.with_file_name(mdm_extract::base_name(path));
+            let folder = path.with_file_name(flowzip_extract::base_name(path));
             if !some.contains(&folder)
                 && std::fs::read_dir(&folder).is_ok_and(|mut d| d.next().is_some())
             {
@@ -195,7 +195,7 @@ pub async fn watch(manager: Arc<Manager>) {
                     continue;
                 }
             }
-            let whole = matches!(mdm_extract::on_disk(&path), Ok(OnDisk::Complete { .. }));
+            let whole = matches!(flowzip_extract::on_disk(&path), Ok(OnDisk::Complete { .. }));
             if whole {
                 seen.insert(path.clone(), None);
                 if first_volume(&path) == path {

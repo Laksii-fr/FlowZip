@@ -1,4 +1,4 @@
-//! Whose cookies the real yt-dlp sends (#229), run through `mdm_tools` as the app runs it,
+//! Whose cookies the real yt-dlp sends (#229), run through `flowzip_tools` as the app runs it,
 //! against the lab server (its log keeps each request's `Cookie` header). Nothing leaves this
 //! computer, and no real browser profile is read: Firefox's cookies come from a throwaway
 //! profile folder made for the test.
@@ -10,14 +10,14 @@
 //! Ignored: it needs yt-dlp's program, and for the browser part a Firefox profile folder whose
 //! `cookies.sqlite` has the cookie `ff=from-firefox` for 127.0.0.1:
 //!
-//!   MDM_TEST_YTDLP=…\yt-dlp.exe [MDM_TEST_FIREFOX_PROFILE=<folder>] cargo test -p mdm-tools --test cookies -- --ignored --nocapture
+//!   FLOWZIP_TEST_YTDLP=…\yt-dlp.exe [FLOWZIP_TEST_FIREFOX_PROFILE=<folder>] cargo test -p flowzip-tools --test cookies -- --ignored --nocapture
 
 use std::time::{Duration, Instant};
 
-use mdm_ipc::BrowserCookie;
-use mdm_labserver::{Config, LabServer};
-use mdm_tools::proc::{BrowserCookies, FromBrowser, set_browser_cookies};
-use mdm_tools::video::{State, Subs, VideoJob};
+use flowzip_ipc::BrowserCookie;
+use flowzip_labserver::{Config, LabServer};
+use flowzip_tools::proc::{BrowserCookies, FromBrowser, set_browser_cookies};
+use flowzip_tools::video::{State, Subs, VideoJob};
 
 /// The cookies the lab saw on each request for `path` since `from` (the log's index).
 fn cookies_seen(lab: &LabServer, path: &str, from: usize) -> Vec<String> {
@@ -47,8 +47,8 @@ fn hosts_and_cookies(
     let (theirs, _file) = browser.args(url).unwrap();
     ours.extend(theirs);
     let at = lab.log().len();
-    let cmd = mdm_tools::proc::ytdlp(exe, &extras, &ours, url).unwrap();
-    let out = mdm_tools::proc::output(cmd, "yt-dlp", Duration::from_secs(90));
+    let cmd = flowzip_tools::proc::ytdlp(exe, &extras, &ours, url).unwrap();
+    let out = flowzip_tools::proc::output(cmd, "yt-dlp", Duration::from_secs(90));
     assert!(out.is_ok(), "{url}: {:?}", out.err());
     lab.log()
         .into_iter()
@@ -62,12 +62,12 @@ fn hosts_and_cookies(
         .collect()
 }
 
-/// A download as the app runs it: yt-dlp finds the clip, MDM's engine downloads it (#769) with
+/// A download as the app runs it: yt-dlp finds the clip, FlowZip's engine downloads it (#769) with
 /// the cookies yt-dlp would send.
 fn download(exe: &std::path::Path, url: &str, browser: &FromBrowser) -> (State, Vec<String>) {
     let dir = tempfile::tempdir().unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let engine = mdm_tools::streams::Engine {
+    let engine = flowzip_tools::streams::Engine {
         handle: rt.handle().clone(),
         opts: Default::default(),
     };
@@ -99,7 +99,8 @@ fn download(exe: &std::path::Path, url: &str, browser: &FromBrowser) -> (State, 
 #[test]
 #[ignore]
 fn whose_cookies_ytdlp_sends() {
-    let exe = std::path::PathBuf::from(std::env::var("MDM_TEST_YTDLP").expect("MDM_TEST_YTDLP"));
+    let exe =
+        std::path::PathBuf::from(std::env::var("FLOWZIP_TEST_YTDLP").expect("FLOWZIP_TEST_YTDLP"));
     let rt = tokio::runtime::Runtime::new().unwrap();
     let lab = rt.block_on(LabServer::start(Config::default())).unwrap();
     let path = "/gen/1M/clip.mp4";
@@ -113,7 +114,7 @@ fn whose_cookies_ytdlp_sends() {
     //    (it had none before #229, and a page that wants a sign-in failed there).
     set_browser_cookies(None);
     let at = lab.log().len();
-    mdm_tools::resolve::look_up(&exe, &url, &ext).unwrap();
+    flowzip_tools::resolve::look_up(&exe, &url, &ext).unwrap();
     let seen = cookies_seen(&lab, path, at);
     println!("1. look-up, extension's cookies: {seen:?}");
     assert!(!seen.is_empty() && seen.iter().all(|c| c.contains("ext=from-extension")));
@@ -130,7 +131,7 @@ fn whose_cookies_ytdlp_sends() {
 
     // 2. No cookies and the option off: none sent.
     let at = lab.log().len();
-    mdm_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap();
+    flowzip_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap();
     let seen = cookies_seen(&lab, path, at);
     println!("2. look-up, nothing: {seen:?}");
     assert!(seen.iter().all(String::is_empty));
@@ -200,15 +201,15 @@ fn whose_cookies_ytdlp_sends() {
         assert!(!cookie.contains("SID="), "{cookie:?}");
     }
 
-    let Ok(profile) = std::env::var("MDM_TEST_FIREFOX_PROFILE") else {
-        println!("MDM_TEST_FIREFOX_PROFILE not set: the browser's part not run");
+    let Ok(profile) = std::env::var("FLOWZIP_TEST_FIREFOX_PROFILE") else {
+        println!("FLOWZIP_TEST_FIREFOX_PROFILE not set: the browser's part not run");
         return;
     };
     // 4. Options → Cookies for video sites: Firefox's (the throwaway profile) when the extension
     //    sent none: a pasted address, the look-up and the download.
     set_browser_cookies(BrowserCookies::new("firefox", &profile));
     let at = lab.log().len();
-    mdm_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap();
+    flowzip_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap();
     let seen = cookies_seen(&lab, path, at);
     println!("4. look-up, Firefox's: {seen:?}");
     assert!(!seen.is_empty() && seen.iter().all(|c| c.contains("ff=from-firefox")));
@@ -252,7 +253,7 @@ fn whose_cookies_ytdlp_sends() {
         "firefox",
         &empty.path().display().to_string(),
     ));
-    let err = mdm_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap_err();
+    let err = flowzip_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap_err();
     println!("6. look-up, empty profile: {err}");
     assert!(
         err.to_string()
@@ -265,13 +266,14 @@ fn whose_cookies_ytdlp_sends() {
 /// Options → Cookies for video sites → From a file (#2691): a clip the lab serves only with the
 /// cookie `sid` is refused without the file, and looked up and downloaded with it; only the
 /// cookies for 127.0.0.1 reach it, the person's file is never changed, and no copy is left in
-/// MDM's folder for them (`MDM_DATA_DIR/cookies` when it is set).
+/// FlowZip's folder for them (`FLOWZIP_DATA_DIR/cookies` when it is set).
 ///
-///   MDM_DATA_DIR=<an empty folder> MDM_TEST_YTDLP=…\yt-dlp.exe cargo test -p mdm-tools --test cookies cookie_file -- --ignored --nocapture
+///   FLOWZIP_DATA_DIR=<an empty folder> FLOWZIP_TEST_YTDLP=…\yt-dlp.exe cargo test -p flowzip-tools --test cookies cookie_file -- --ignored --nocapture
 #[test]
 #[ignore]
 fn cookie_file_signs_in() {
-    let exe = std::path::PathBuf::from(std::env::var("MDM_TEST_YTDLP").expect("MDM_TEST_YTDLP"));
+    let exe =
+        std::path::PathBuf::from(std::env::var("FLOWZIP_TEST_YTDLP").expect("FLOWZIP_TEST_YTDLP"));
     let rt = tokio::runtime::Runtime::new().unwrap();
     let lab = rt.block_on(LabServer::start(Config::default())).unwrap();
     let path = "/gen/1M/clip.mp4";
@@ -287,15 +289,15 @@ fn cookie_file_signs_in() {
     set_browser_cookies(None);
 
     // 1. No file chosen: the site refuses.
-    mdm_tools::cookiefile::set_chosen(None);
-    let err = mdm_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap_err();
+    flowzip_tools::cookiefile::set_chosen(None);
+    let err = flowzip_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap_err();
     println!("1. look-up, no file: {err}");
     assert!(err.to_string().contains("403"), "{err}");
 
     // 2. The file: the look-up and the download get in, with its cookie for this site only.
-    mdm_tools::cookiefile::set_chosen(Some(file.clone()));
+    flowzip_tools::cookiefile::set_chosen(Some(file.clone()));
     let at = lab.log().len();
-    mdm_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap();
+    flowzip_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap();
     let seen = cookies_seen(&lab, path, at);
     println!("2. look-up, the file: {seen:?}");
     assert!(!seen.is_empty());
@@ -324,12 +326,12 @@ fn cookie_file_signs_in() {
         private: true,
         ..Default::default()
     };
-    let err = mdm_tools::resolve::look_up(&exe, &url, &private).unwrap_err();
+    let err = flowzip_tools::resolve::look_up(&exe, &url, &private).unwrap_err();
     println!("3. look-up, a private window: {err}");
 
     // 4. The person's file as it was; no copy left behind.
     assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
-    if let Some(data) = std::env::var_os("MDM_DATA_DIR") {
+    if let Some(data) = std::env::var_os("FLOWZIP_DATA_DIR") {
         let copies = std::path::Path::new(&data).join("cookies");
         let left: Vec<_> = std::fs::read_dir(&copies)
             .map(|d| d.flatten().map(|e| e.file_name()).collect())
@@ -337,5 +339,5 @@ fn cookie_file_signs_in() {
         println!("4. {} holds {left:?}", copies.display());
         assert!(left.is_empty(), "{left:?}");
     }
-    mdm_tools::cookiefile::set_chosen(None);
+    flowzip_tools::cookiefile::set_chosen(None);
 }

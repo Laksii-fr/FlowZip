@@ -11,8 +11,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use mdm_engine::naming;
-use mdm_tools::partserve::{Asked, closed, parse_request, random_name, read_head, reply};
+use flowzip_engine::naming;
+use flowzip_tools::partserve::{Asked, closed, parse_request, random_name, read_head, reply};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 use url::Url;

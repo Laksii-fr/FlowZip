@@ -1,4 +1,4 @@
-//! Torrents: MDM's engine for them (`mdm_torrent`, on librqbit) behind what the list needs. One
+//! Torrents: FlowZip's engine for them (`flowzip_torrent`, on librqbit) behind what the list needs. One
 //! session runs them all, started with the first. What it remembers is only how far each is: the
 //! list says which of them run.
 
@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context as _, anyhow, bail};
-use mdm_torrent::{Config, Encryption, Meta, Phase, PieceOrder, Source, Torrents};
+use flowzip_torrent::{Config, Encryption, Meta, Phase, PieceOrder, Source, Torrents};
 use serde::{Deserialize, Serialize};
 
 use crate::settings::Settings;
@@ -150,7 +150,7 @@ impl Swarm {
     fn blocked(&self, list: &Path) -> anyhow::Result<PathBuf> {
         let bytes =
             std::fs::read(list).with_context(|| format!("the blocklist {}", list.display()))?;
-        let read = mdm_torrent::blocklist::convert(&bytes);
+        let read = flowzip_torrent::blocklist::convert(&bytes);
         let read = read.with_context(|| format!("{} isn't a blocklist", list.display()))?;
         std::fs::create_dir_all(&self.dir)?;
         let to = self.dir.join("blocklist.p2p");
@@ -236,7 +236,7 @@ impl Swarm {
             .as_ref()
             .map(|s| s.seen_swarm(hash))
             .unwrap_or_default();
-        let files = mdm_torrent::files_from_bytes(&bytes)?
+        let files = flowzip_torrent::files_from_bytes(&bytes)?
             .into_iter()
             .enumerate();
         let files = files.filter(|(_, f)| !f.padding).map(|(n, f)| {
@@ -270,7 +270,7 @@ impl Swarm {
             seeds: seen.as_ref().map_or(0, |s| s.other_seeds),
             uploaded: seen.as_ref().map_or(0, |s| s.uploaded),
             trackers: match swarm.trackers.is_empty() {
-                true => mdm_torrent::trackers::listed(&bytes),
+                true => flowzip_torrent::trackers::listed(&bytes),
                 false => swarm.trackers,
             },
             web_seeds: swarm.web_seeds.into_iter().map(|w| w.url).collect(),
@@ -279,7 +279,7 @@ impl Swarm {
                 swarm.pieces.len(),
             ),
             hash: hash.to_owned(),
-            magnet: mdm_torrent::magnet_link(&bytes),
+            magnet: flowzip_torrent::magnet_link(&bytes),
         })
     }
 
@@ -326,11 +326,11 @@ impl Swarm {
         let session = self.running().await.ok().filter(|s| s.has(hash));
         let mut new = 0;
         if !trackers.is_empty() {
-            let have = mdm_torrent::trackers::listed(&bytes);
+            let have = flowzip_torrent::trackers::listed(&bytes);
             trackers.retain(|t| !have.contains(t));
             new += trackers.len();
             if new > 0 {
-                bytes = mdm_torrent::trackers::add(&bytes, &trackers)
+                bytes = flowzip_torrent::trackers::add(&bytes, &trackers)
                     .context("the torrent is damaged")?;
                 std::fs::write(self.file(hash), &bytes)?;
                 if let Some(session) = &session {
@@ -370,7 +370,7 @@ impl Swarm {
 
     /// Make a torrent of the file or folder `from`, for others to have it from here.
     pub async fn make(from: &Path, trackers: Vec<String>) -> anyhow::Result<Meta> {
-        use mdm_torrent::librqbit;
+        use flowzip_torrent::librqbit;
         let name = from
             .file_name()
             .context("Choose a file or a folder.")?
@@ -384,13 +384,13 @@ impl Swarm {
         let spawner = librqbit::spawn_utils::BlockingSpawner::new(2);
         let made = librqbit::create_torrent(from, options, &spawner).await?;
         let torrent = made.as_bytes()?.to_vec();
-        let files = mdm_torrent::files_from_bytes(&torrent)?;
+        let files = flowzip_torrent::files_from_bytes(&torrent)?;
         if files.is_empty() {
             bail!("There is nothing in that folder.");
         }
-        let link = mdm_torrent::magnet_link(&torrent).context("the torrent can't be read")?;
+        let link = flowzip_torrent::magnet_link(&torrent).context("the torrent can't be read")?;
         let info_hash =
-            mdm_torrent::trackers::magnet_hash(&link).context("the torrent can't be read")?;
+            flowzip_torrent::trackers::magnet_hash(&link).context("the torrent can't be read")?;
         Ok(Meta {
             name,
             info_hash,
@@ -406,7 +406,7 @@ impl Swarm {
         let session = self.session(settings).await?;
         let meta = session.metadata(source, FILE_LIST, None).await;
         meta.map_err(|e| match e {
-            mdm_torrent::TorrentError::MetadataTimeout => anyhow!(
+            flowzip_torrent::TorrentError::MetadataTimeout => anyhow!(
                 "Nobody who has this torrent answered. It may have no one left sharing it: try again later"
             ),
             e => e.into(),
@@ -442,8 +442,8 @@ impl Swarm {
     }
 
     /// The files of the torrent `hash`, kept by [`Swarm::keep`].
-    pub fn files(&self, hash: &str) -> anyhow::Result<Vec<mdm_torrent::FileEntry>> {
-        Ok(mdm_torrent::files_from_bytes(&std::fs::read(
+    pub fn files(&self, hash: &str) -> anyhow::Result<Vec<flowzip_torrent::FileEntry>> {
+        Ok(flowzip_torrent::files_from_bytes(&std::fs::read(
             self.file(hash),
         )?)?)
     }
@@ -484,7 +484,7 @@ fn as_it_is(path: &Path) -> std::io::Result<(u64, u64)> {
 
 fn as_they_are(
     folder: &Path,
-    files: &[mdm_torrent::FileEntry],
+    files: &[flowzip_torrent::FileEntry],
 ) -> std::io::Result<Vec<(PathBuf, u64, u64)>> {
     let all = files.iter().filter(|f| !f.padding).map(|f| {
         let path = folder.join(&f.path);
@@ -495,7 +495,7 @@ fn as_they_are(
 }
 
 fn rate(kb: u64) -> Option<u64> {
-    (kb > 0).then(|| (kb * 1024).max(mdm_torrent::MIN_RATE))
+    (kb > 0).then(|| (kb * 1024).max(flowzip_torrent::MIN_RATE))
 }
 
 fn banned(settings: &Settings) -> Vec<std::net::IpAddr> {
@@ -696,7 +696,7 @@ async fn run(
 /// `picked`'s numbers among the files of `torrent`.
 fn numbers(torrent: &[u8], picked: &[String]) -> anyhow::Result<Vec<usize>> {
     let picked: std::collections::HashSet<&String> = picked.iter().collect();
-    let files = mdm_torrent::files_from_bytes(torrent)?;
+    let files = flowzip_torrent::files_from_bytes(torrent)?;
     let its = files.iter().enumerate();
     let its = its.filter(|(_, f)| !f.padding && picked.contains(&name_of(&f.path)));
     Ok(its.map(|(n, _)| n).collect())

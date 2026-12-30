@@ -1,6 +1,6 @@
-//! A stream in pieces downloaded by MDM's engine (#769): HLS (yt-dlp's `m3u8_native`) and DASH
+//! A stream in pieces downloaded by FlowZip's engine (#769): HLS (yt-dlp's `m3u8_native`) and DASH
 //! (`http_dash_segments`), brought in as yt-dlp's own downloaders for them (hlsnative,
-//! dashsegments) do, by MDM: the pieces listed (an HLS media playlist read as hlsnative reads it,
+//! dashsegments) do, by FlowZip: the pieces listed (an HLS media playlist read as hlsnative reads it,
 //! DASH's from yt-dlp's `fragments`), downloaded several at once (as many as Options →
 //! Connection gives a file) over the engine's connections (proxy, network adapter, DNS), under
 //! the speed limits, each kept on disk once whole so that a stop goes on from the pieces there,
@@ -27,9 +27,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use mdm_engine::browserlike::{self, Connection};
-use mdm_engine::download::{ConnStatus, ConnView, SegmentView};
-use mdm_engine::limiter::Limiter;
+use flowzip_engine::browserlike::{self, Connection};
+use flowzip_engine::download::{ConnStatus, ConnView, SegmentView};
+use flowzip_engine::limiter::Limiter;
 use reqwest::header::{HeaderMap, HeaderValue, RANGE};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -51,7 +51,7 @@ pub struct Key {
     pub iv: [u8; 16],
 }
 
-/// Why a playlist's pieces can't be MDM's to download.
+/// Why a playlist's pieces can't be FlowZip's to download.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unlisted {
     /// No end yet: a live stream still being recorded.
@@ -342,7 +342,7 @@ fn identity(p: &Piece) -> String {
 /// another stream's (yt-dlp chose another quality: the site offers a new one, #769), or another
 /// piece at the same place (the playlist changed). They are removed, and this list is written
 /// for the next run. How many went, and how many of the first pieces are still the same ones
-/// (what an earlier run joined of them still counts, [`Joiner`]). A folder an earlier MDM left
+/// (what an earlier run joined of them still counts, [`Joiner`]). A folder an earlier FlowZip left
 /// without a list is taken as it is.
 fn forget_others(dir: &Path, tag: &str, pieces: &[Piece]) -> (usize, usize) {
     let now: Vec<String> = std::iter::once(format!("stream {tag}"))
@@ -493,7 +493,7 @@ impl Joiner {
     /// line, is cut off (that piece's file is still there, joined again).
     fn open(dir: &Path, path: &Path, n: usize, keep: usize) -> std::io::Result<Joiner> {
         use std::io::{Read, Seek, SeekFrom};
-        let part = mdm_engine::naming::part_path(path);
+        let part = flowzip_engine::naming::part_path(path);
         let mut ends: Vec<u64> = Vec::new();
         if let Ok(text) = std::fs::read_to_string(dir.join(JOINED)) {
             ends = journal_ends(&text);
@@ -783,7 +783,7 @@ struct Run {
     /// goes on it from then on (#1289).
     browser: Mutex<Option<Connection>>,
     /// The engine's options, the browser-like connection's (its proxy, DNS, adapter).
-    opts: mdm_engine::Options,
+    opts: flowzip_engine::Options,
     headers: HeaderMap,
     pieces: Mutex<Vec<Piece>>,
     /// Bumped when the list is asked again: a piece of an older list asks again with the new.
@@ -825,7 +825,7 @@ pub async fn download(
     pieces: Vec<Piece>,
     target: Target,
     headers: HeaderMap,
-    opts: mdm_engine::Options,
+    opts: flowzip_engine::Options,
     limiter: Arc<Limiter>,
     cancel: CancellationToken,
     shared: Arc<Shared>,
@@ -854,7 +854,7 @@ pub async fn download(
     let Some(first) = pieces.first() else {
         return Ended::Failed("no pieces".into());
     };
-    let client = match mdm_engine::http_client(&opts, &first.url) {
+    let client = match flowzip_engine::http_client(&opts, &first.url) {
         Ok(c) => c,
         Err(e) => return Ended::Failed(e.to_string()),
     };
@@ -1290,7 +1290,7 @@ fn retry_after(headers: &HeaderMap) -> Option<Duration> {
         .map(Duration::from_secs)
 }
 
-/// An answer on MDM's own connection or on the browser-like one (#1289).
+/// An answer on FlowZip's own connection or on the browser-like one (#1289).
 enum Answer {
     Http(reqwest::Response),
     Browser(browserlike::Answer),
@@ -1360,7 +1360,7 @@ impl Run {
     }
 }
 
-/// `url` (its part `range`) asked on the connection the pieces go on: MDM's own, or the
+/// `url` (its part `range`) asked on the connection the pieces go on: FlowZip's own, or the
 /// browser-like one once a piece needed it. A refusal as a program's (`refuses_programs`) is
 /// asked again the way a browser connects (#1289). The answer as it came, whatever its status;
 /// a refusal of the browser-like connection too is `PieceError::Refused`.
@@ -1396,7 +1396,7 @@ async fn ask(
     };
     let answer = match browser.get(url.clone(), headers, &run.cancel).await {
         Ok(a) => a,
-        Err(mdm_engine::Error::Cancelled) => return Err(PieceError::Stopped),
+        Err(flowzip_engine::Error::Cancelled) => return Err(PieceError::Stopped),
         Err(e) => return Err(PieceError::Again(format!("{what}: {e}"))),
     };
     if browserlike::refuses_programs(answer.status, &answer.headers) {
@@ -1814,7 +1814,7 @@ mod tests {
     fn a_busy_server_gets_fewer_connections() {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let lab = rt
-            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .block_on(flowzip_labserver::LabServer::start(Default::default()))
             .unwrap();
         let dir = tempfile::tempdir().unwrap();
         let n = 6u64;
@@ -1833,7 +1833,7 @@ mod tests {
             .map(|i| dir.path().join(format!("{i}.jpg")))
             .collect();
         let shared = Arc::new(Shared::default());
-        let opts = mdm_engine::Options {
+        let opts = flowzip_engine::Options {
             max_connections: 4,
             retry_delay: Duration::from_millis(50),
             ..Default::default()
@@ -1852,7 +1852,7 @@ mod tests {
         assert!(matches!(ended, Ended::Done(_)), "{ended:?}");
         for (i, p) in paths.iter().enumerate() {
             let mut want = vec![0; 128 * 1024];
-            mdm_labserver::content::fill(40 + i as u64, 0, &mut want);
+            flowzip_labserver::content::fill(40 + i as u64, 0, &mut want);
             assert!(std::fs::read(p).unwrap() == want, "file {i}");
         }
         let notes = shared.take_notes();
@@ -1864,7 +1864,11 @@ mod tests {
 
     /// An HLS playlist's pieces from the lab server, each 96 KiB with the seed 100 + its index
     /// and `faults` of its own, and what they join into.
-    fn lab_playlist(lab: &mdm_labserver::LabServer, n: u64, faults: &str) -> (Vec<Piece>, Vec<u8>) {
+    fn lab_playlist(
+        lab: &flowzip_labserver::LabServer,
+        n: u64,
+        faults: &str,
+    ) -> (Vec<Piece>, Vec<u8>) {
         let mut text = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n".to_owned();
         let mut whole = Vec::new();
         for i in 0..n {
@@ -1873,7 +1877,7 @@ mod tests {
                 100 + i
             ));
             let mut piece = vec![0; 96 * 1024];
-            mdm_labserver::content::fill(100 + i, 0, &mut piece);
+            flowzip_labserver::content::fill(100 + i, 0, &mut piece);
             whole.extend_from_slice(&piece);
         }
         text.push_str("#EXT-X-ENDLIST\n");
@@ -1899,7 +1903,7 @@ mod tests {
             })
         };
         let shared = Arc::new(Shared::default());
-        let opts = mdm_engine::Options {
+        let opts = flowzip_engine::Options {
             max_connections: connections,
             retry_delay: Duration::from_millis(50),
             ..Default::default()
@@ -1924,7 +1928,7 @@ mod tests {
     /// way from the start, several at once; the list isn't asked for again.
     ///
     /// Run where the engine has the connection (`cargo test` of the workspace, whose app asks
-    /// for it, or with `-p mdm-engine` beside `-p mdm-tools`); skipped without it.
+    /// for it, or with `-p flowzip-engine` beside `-p flowzip-tools`); skipped without it.
     #[test]
     fn pieces_behind_a_bot_check_come_the_way_a_browser_connects() {
         if !browserlike::AVAILABLE {
@@ -1933,7 +1937,7 @@ mod tests {
         }
         let rt = tokio::runtime::Runtime::new().unwrap();
         let lab = rt
-            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .block_on(flowzip_labserver::LabServer::start(Default::default()))
             .unwrap();
         let (list, whole) = lab_playlist(&lab, 8, "browser_only=1&rate=1M");
         let dir = tempfile::tempdir().unwrap();
@@ -1982,11 +1986,11 @@ mod tests {
     fn byte_ranges_a_server_ignores_are_cut_from_the_whole_file() {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let lab = rt
-            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .block_on(flowzip_labserver::LabServer::start(Default::default()))
             .unwrap();
         let len = 300 * 1024u64;
         let mut whole = vec![0; len as usize];
-        mdm_labserver::content::fill(7, 0, &mut whole);
+        flowzip_labserver::content::fill(7, 0, &mut whole);
         let mut text = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n".to_owned();
         for (at, n) in [
             (0, 100 * 1024),
@@ -2082,7 +2086,7 @@ mod tests {
     fn pieces_on_disk_are_kept_only_for_the_same_list() {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let lab = rt
-            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .block_on(flowzip_labserver::LabServer::start(Default::default()))
             .unwrap();
         let list = |name: &str, seed: u64, faults: &[&str]| -> (Vec<Piece>, Vec<u8>) {
             let mut text = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n".to_owned();
@@ -2093,7 +2097,7 @@ mod tests {
                     seed + i as u64
                 ));
                 let mut piece = vec![0; 96 * 1024];
-                mdm_labserver::content::fill(seed + i as u64, 0, &mut piece);
+                flowzip_labserver::content::fill(seed + i as u64, 0, &mut piece);
                 whole.extend_from_slice(&piece);
             }
             text.push_str("#EXT-X-ENDLIST\n");
@@ -2160,7 +2164,7 @@ mod tests {
             .map(|i| ts_piece(i, 188 * (3 + i as usize)))
             .collect();
         let put = |i: usize| std::fs::write(piece_file(&dir, i), &pieces[i]).unwrap();
-        let part = mdm_engine::naming::part_path(&path);
+        let part = flowzip_engine::naming::part_path(&path);
         let joined_so_far = |n: usize| pieces[..n].concat();
 
         let mut j = Joiner::open(&dir, &path, 4, 4).unwrap();
@@ -2232,7 +2236,7 @@ mod tests {
             .map(|i| ts_piece(i, 188 * (2 + i as usize)))
             .collect();
         let put = |i: usize| std::fs::write(piece_file(&dir, i), &pieces[i]).unwrap();
-        let part = mdm_engine::naming::part_path(&path);
+        let part = flowzip_engine::naming::part_path(&path);
         let mut j = Joiner::open(&dir, &path, 3, 3).unwrap();
         put(0);
         put(1);
@@ -2279,7 +2283,7 @@ mod tests {
     fn pieces_an_earlier_version_left_are_joined_as_they_are() {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let lab = rt
-            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .block_on(flowzip_labserver::LabServer::start(Default::default()))
             .unwrap();
         let (list, whole) = lab_playlist(&lab, 4, "rate=4M");
         let tmp = tempfile::tempdir().unwrap();
@@ -2294,7 +2298,11 @@ mod tests {
         for i in 0..3 {
             std::fs::write(piece_file(&dir, i), &whole[i * piece..(i + 1) * piece]).unwrap();
         }
-        std::fs::write(mdm_engine::naming::part_path(&path), b"a join that failed").unwrap();
+        std::fs::write(
+            flowzip_engine::naming::part_path(&path),
+            b"a join that failed",
+        )
+        .unwrap();
         let before = lab.log().len();
         let (ended, notes, _) = pieces_of(list, tmp.path(), 2, None);
         assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
@@ -2338,7 +2346,7 @@ mod tests {
         std::fs::write(piece_file(&dir, 0), &piece).unwrap();
         let mut j = Joiner::open(&dir, &path, 1, 1).unwrap();
         j.catch_up().unwrap();
-        let part = mdm_engine::naming::part_path(&path);
+        let part = flowzip_engine::naming::part_path(&path);
         // A player's open: reading, sharing reading and writing but not deleting (the C
         // runtime's, as VLC opens files).
         let player = std::fs::OpenOptions::new()
@@ -2399,13 +2407,13 @@ mod tests {
     fn a_stream_grows_from_its_start_while_it_downloads() {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let lab = rt
-            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .block_on(flowzip_labserver::LabServer::start(Default::default()))
             .unwrap();
         let (list, whole) = lab_playlist(&lab, 12, "rate=1M");
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("v.ts");
         let shared = Arc::new(Shared::default());
-        let opts = mdm_engine::Options {
+        let opts = flowzip_engine::Options {
             max_connections: 3,
             retry_delay: Duration::from_millis(50),
             ..Default::default()
@@ -2457,7 +2465,7 @@ mod tests {
         assert!(seen.windows(2).all(|w| w[0] < w[1]), "{seen:?}");
         assert!(most < 2 * whole.len() as u64, "{most} of {}", whole.len());
         assert!(std::fs::read(&path).unwrap() == whole);
-        assert!(!mdm_engine::naming::part_path(&path).exists());
+        assert!(!flowzip_engine::naming::part_path(&path).exists());
         assert!(!folder(&path).exists());
         assert_eq!(shared.growing(), None);
         assert_eq!(shared.kept(), None);
@@ -2469,7 +2477,7 @@ mod tests {
     fn an_expired_piece_is_listed_again() {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let lab = rt
-            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .block_on(flowzip_labserver::LabServer::start(Default::default()))
             .unwrap();
         let (expired, _) = lab_playlist(&lab, 4, "refuse=403");
         let (fresh, whole) = lab_playlist(&lab, 4, "rate=4M");

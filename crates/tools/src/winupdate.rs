@@ -5,7 +5,7 @@
 //! brought them first and was replaced by KB3063858; the SHA-2 update KB4474419 brings them too,
 //! so the app looks for the functions, never for an update's number.)
 //!
-//! MDM downloads Microsoft's own package of it (`.msu`) from Microsoft's Download Center
+//! FlowZip downloads Microsoft's own package of it (`.msu`) from Microsoft's Download Center
 //! (download.microsoft.com: Windows 7's KB3063858 is no longer in the Microsoft Update Catalog)
 //! through its own engine, and keeps it only when its SHA-256 is the one pinned here (each checked
 //! by hand: Authenticode-signed by Microsoft Corporation), its size pinned too. Running it is the
@@ -50,8 +50,8 @@ pub const KB3063858_X86: Package = Package {
     size: 925_956,
 };
 
-/// The package for a Windows 7 that is 64-bit (`os_64_bit`, whatever MDM's own build: a 32-bit
-/// MDM on 64-bit Windows needs the 64-bit update) or 32-bit.
+/// The package for a Windows 7 that is 64-bit (`os_64_bit`, whatever FlowZip's own build: a 32-bit
+/// FlowZip on 64-bit Windows needs the 64-bit update) or 32-bit.
 pub fn package(os_64_bit: bool) -> &'static Package {
     if os_64_bit {
         &KB3063858_X64
@@ -60,19 +60,19 @@ pub fn package(os_64_bit: bool) -> &'static Package {
     }
 }
 
-/// The folder MDM keeps the downloaded package in, in the tools folder `dir`.
+/// The folder FlowZip keeps the downloaded package in, in the tools folder `dir`.
 fn folder(dir: &Path) -> PathBuf {
     dir.join("windows-update")
 }
 
-/// Downloads `package` into the tools folder `dir` through MDM's engine (its connection settings,
+/// Downloads `package` into the tools folder `dir` through FlowZip's engine (its connection settings,
 /// `net`), and returns its path: kept only when its SHA-256 is the pinned one
 /// ([`Error::BadChecksum`] otherwise, the file gone). One downloaded before and still intact is
 /// used again.
 pub async fn fetch(
     dir: &Path,
     package: &Package,
-    net: &mdm_engine::Options,
+    net: &flowzip_engine::Options,
     progress: Option<&crate::update::Progress>,
 ) -> Result<PathBuf, Error> {
     let expected: [u8; 32] = hex::decode(package.sha256)
@@ -121,10 +121,10 @@ pub fn check(file: &mut std::fs::File, package: &Package) -> Result<(), Error> {
 
 /// Windows Update Standalone Installer (`wusa.exe`) in Windows' System32 folder as Windows gives
 /// it (`system`, GetSystemDirectoryW: never an environment variable, never a search, which would
-/// find a `wusa.exe` planted next to MDM or in the current folder first, and run it with
+/// find a `wusa.exe` planted next to FlowZip or in the current folder first, and run it with
 /// administrator rights).
 ///
-/// The same path for a 32-bit MDM on 64-bit Windows, not `Sysnative`: Windows' elevation (its
+/// The same path for a 32-bit FlowZip on 64-bit Windows, not `Sysnative`: Windows' elevation (its
 /// 64-bit AppInfo service) has no `Sysnative` and answers "the specified path does not exist",
 /// and it starts SysWOW64's `wusa.exe` for a 32-bit caller's System32 path, whatever the
 /// caller's own redirection. That one installs the 64-bit package: the install itself is Windows'
@@ -219,7 +219,7 @@ mod tests {
         let body = b"Microsoft's update, as a test";
         std::fs::write(files.path().join("good.msu"), body).unwrap();
         std::fs::write(files.path().join("bad.msu"), b"something else").unwrap();
-        let lab = mdm_labserver::LabServer::start(mdm_labserver::Config {
+        let lab = flowzip_labserver::LabServer::start(flowzip_labserver::Config {
             files: Some(files.path().to_owned()),
             ..Default::default()
         })
@@ -236,13 +236,13 @@ mod tests {
             size: body.len() as u64,
         };
         let dir = tempfile::tempdir().unwrap();
-        let net = crate::net(mdm_engine::Proxy::None);
+        let net = crate::net(flowzip_engine::Proxy::None);
         let got = fetch(dir.path(), &good, &net, None).await.unwrap();
         assert_eq!(std::fs::read(&got).unwrap(), body);
         // Kept: the second time downloads nothing (the server gone, it still answers).
         drop(lab);
         assert_eq!(fetch(dir.path(), &good, &net, None).await.unwrap(), got);
-        let lab = mdm_labserver::LabServer::start(mdm_labserver::Config {
+        let lab = flowzip_labserver::LabServer::start(flowzip_labserver::Config {
             files: Some(files.path().to_owned()),
             ..Default::default()
         })
@@ -269,10 +269,10 @@ mod tests {
     /// is left of either.
     #[tokio::test]
     async fn refuses_another_size() {
-        let lab = mdm_labserver::LabServer::start(mdm_labserver::Config::default())
+        let lab = flowzip_labserver::LabServer::start(flowzip_labserver::Config::default())
             .await
             .unwrap();
-        let net = crate::net(mdm_engine::Proxy::None);
+        let net = crate::net(flowzip_engine::Proxy::None);
         let pinned = |url: String| Package {
             kb: "KB0000001",
             name: "sized.msu",

@@ -31,7 +31,7 @@ pub enum Family {
     Gecko,
 }
 
-/// A browser MDM knows by name.
+/// A browser FlowZip knows by name.
 #[derive(Debug)]
 pub struct Browser {
     /// Its name in the app (the offer window, Options).
@@ -126,7 +126,7 @@ const MOZILLA: [&str; 2] = [
 ];
 
 /// Linux: every folder for everyone a browser reads host manifests from, with the family whose
-/// manifest goes there: where the .deb and .rpm put theirs (`misterdownloadmanager-nmhost
+/// manifest goes there: where the .deb and .rpm put theirs (`flowzip-nmhost
 /// --package-manifests`), and `--register --all-users` too.
 pub const LINUX_SYSTEM_HOST_DIRS: &[(&str, Family)] = &[
     (ETC_CHROME, Family::Chromium),
@@ -160,7 +160,7 @@ const fn gecko(
     }
 }
 
-/// Every browser MDM names, Chromium's first.
+/// Every browser FlowZip names, Chromium's first.
 pub const BROWSERS: &[Browser] = &[
     // Each channel keeps its own folder (Chromium's chrome_paths_linux.cc and chrome_paths_mac.mm).
     chromium(
@@ -420,7 +420,7 @@ pub fn windows_can_run_extension(program: &str) -> bool {
 }
 
 /// The host manifest's file name, in every folder.
-pub const HOST_MANIFEST: &str = "com.misterdownloadmanager.host.json";
+pub const HOST_MANIFEST: &str = "com.flowzip.host.json";
 
 /// Linux and macOS (`mac`): the folders to write the host manifest into, each with the family
 /// whose manifest goes there, for this user (`home`, `config` = $XDG_CONFIG_HOME) or for
@@ -665,7 +665,7 @@ pub fn manifest_program(manifest: &Path) -> Option<PathBuf> {
 }
 
 /// The native host's name, which its manifests and registry entries carry.
-pub const HOST_NAME: &str = "com.misterdownloadmanager.host";
+pub const HOST_NAME: &str = "com.flowzip.host";
 
 /// Windows: the registry keys the browsers look the native host up under (`<key>\HOST_NAME`'s
 /// default value: the manifest's path), under HKCU for one user or HKLM for everyone, each with
@@ -764,16 +764,16 @@ pub fn names_manifest(value: &str, manifest: &Path) -> bool {
         .eq_ignore_ascii_case(&manifest.to_string_lossy())
 }
 
-/// Off-screen tests only (#1688): `MDM_TEST_REGISTRY`, a key under HKCU starting with this,
+/// Off-screen tests only (#1688): `FLOWZIP_TEST_REGISTRY`, a key under HKCU starting with this,
 /// stands in for every registry entry of the native host. Each view's entries go under its
 /// `user`, `machine32` and `machine64` subkeys there, so the registration, its repair and Test
 /// browser integration run against them, and never against the browsers' real keys or the
 /// computer's (which needs no administrator either).
-pub const TEST_REGISTRY_PREFIX: &str = r"Software\MisterDownloadManager-tests\";
+pub const TEST_REGISTRY_PREFIX: &str = r"Software\FlowZip-tests\";
 
-/// [`TEST_REGISTRY_PREFIX`]'s key from `MDM_TEST_REGISTRY`, when it is one under it.
+/// [`TEST_REGISTRY_PREFIX`]'s key from `FLOWZIP_TEST_REGISTRY`, when it is one under it.
 pub fn test_registry() -> Option<String> {
-    let key = std::env::var("MDM_TEST_REGISTRY").ok()?;
+    let key = std::env::var("FLOWZIP_TEST_REGISTRY").ok()?;
     test_registry_key(key.trim())
 }
 
@@ -847,7 +847,7 @@ impl Holder {
             return Holder::ProgramGone(program);
         }
         // The AppImage's copy of the helper (crates/app/src/unix.rs) starts the AppImage named
-        // in `app-path` beside it when MDM isn't running.
+        // in `app-path` beside it when FlowZip isn't running.
         #[cfg(unix)]
         if let Ok(app) = std::fs::read(program.with_file_name("app-path")) {
             use std::os::unix::ffi::OsStrExt;
@@ -865,7 +865,7 @@ impl Holder {
     }
 }
 
-/// What a copy of MDM does at its start with one browser's registry entries on Windows (#818).
+/// What a copy of FlowZip does at its start with one browser's registry entries on Windows (#818).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Repair {
     /// Nothing: they work (whichever copy they name: two copies are both legitimate, and
@@ -894,7 +894,7 @@ pub fn windows_repair(user: Option<&Holder>, machine: Option<&Holder>) -> Repair
     }
 }
 
-/// Linux and macOS, at MDM's start: whether `program` writes its manifest where `existing` is
+/// Linux and macOS, at FlowZip's start: whether `program` writes its manifest where `existing` is
 /// (None: there is none yet). One that works naming another copy is left alone; one naming this
 /// program is written again (its allowed extensions may have changed), and one that leads
 /// nowhere is taken over (#818).
@@ -1330,7 +1330,7 @@ mod tests {
         ] {
             std::fs::create_dir_all(home.join(d)).unwrap();
         }
-        let helper = root.join("usr/bin/misterdownloadmanager-nmhost");
+        let helper = root.join("usr/bin/flowzip-nmhost");
         std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
         std::fs::write(&helper, "#!/bin/sh\n").unwrap();
         std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -1367,7 +1367,7 @@ mod tests {
         std::fs::remove_dir(home.join(".zen")).unwrap();
 
         // Another helper (an AppImage's copy) isn't covered by the package's.
-        let other = t.path().join("copy/misterdownloadmanager-nmhost");
+        let other = t.path().join("copy/flowzip-nmhost");
         std::fs::create_dir_all(other.parent().unwrap()).unwrap();
         std::fs::copy(&helper, &other).unwrap();
         assert_eq!(dirs(Some(&other)), all(&[chrome, brave, opera, mozilla]));
@@ -1377,7 +1377,7 @@ mod tests {
     }
 
     /// #685: Helium alone, on Linux, reads the package's manifest for everyone in Chromium's
-    /// folder (or Chrome's): no file of MDM's left in its own folder in the home.
+    /// folder (or Chrome's): no file of FlowZip's left in its own folder in the home.
     #[cfg(unix)]
     #[test]
     fn a_manifest_for_everyone_covers_helium() {
@@ -1385,7 +1385,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let (root, home) = (t.path().join("root"), t.path().join("home"));
         std::fs::create_dir_all(home.join(".config/net.imput.helium")).unwrap();
-        let helper = root.join("usr/bin/misterdownloadmanager-nmhost");
+        let helper = root.join("usr/bin/flowzip-nmhost");
         std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
         std::fs::write(&helper, "#!/bin/sh\n").unwrap();
         std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -1523,14 +1523,14 @@ mod tests {
             ("Rar$DIa1234.5678", true),
             ("7zO8A3B1C2D", true),
             ("7zE0F12AB34", true),
-            ("Temp1_MisterDownloadManager-0.5.2-x64.zip", true),
+            ("Temp1_FlowZip-0.5.2-x64.zip", true),
             ("Temp12_x.zip", true),
             ("7-Zip", false),
             ("7zip", false),
             ("7zOops", false),
             ("Templates", false),
             ("Temp_x.zip", false),
-            ("MisterDownloadManager-0.5.2-x64", false),
+            ("FlowZip-0.5.2-x64", false),
             ("Rar", false),
         ];
         for (name, archive) in names {
@@ -1542,24 +1542,27 @@ mod tests {
             ("/tmp", "/home/x")
         };
         let temps = [PathBuf::from(temp)];
-        let at = |p: &str| Path::new(p).join("misterdownloadmanager.exe");
-        let rar = format!(r"{temp}/Rar$EXa34720.17029.rartemp/MisterDownloadManager-0.5.2-x64");
+        let at = |p: &str| Path::new(p).join("flowzip.exe");
+        let rar = format!(r"{temp}/Rar$EXa34720.17029.rartemp/FlowZip-0.5.2-x64");
         assert!(temporary(&at(&rar), &temps));
-        assert!(temporary(&at(&format!("{temp}/mdm")), &temps));
+        assert!(temporary(&at(&format!("{temp}/flowzip")), &temps));
         assert!(temporary(&at(temp), &temps));
         // An archive tool's folder outside the temporary folder (WinRAR's own setting).
         assert!(temporary(&at(&format!("{home}/rt/Rar$EXa1.2")), &temps));
-        assert!(!temporary(&at(&format!("{home}/MDM")), &temps));
-        assert!(!temporary(&at(&format!("{home}/Temporary/MDM")), &temps));
-        assert!(!temporary(&at(&format!("{temp}x/MDM")), &temps));
+        assert!(!temporary(&at(&format!("{home}/FlowZip")), &temps));
+        assert!(!temporary(
+            &at(&format!("{home}/Temporary/FlowZip")),
+            &temps
+        ));
+        assert!(!temporary(&at(&format!("{temp}x/FlowZip")), &temps));
         if cfg!(windows) {
-            let upper = r"C:\USERS\X\APPDATA\LOCAL\TEMP\mdm";
+            let upper = r"C:\USERS\X\APPDATA\LOCAL\TEMP\flowzip";
             assert!(temporary(&at(upper), &temps), "Windows' paths ignore case");
         }
         // The folder itself, read through its links and short names, as the system gives it.
         let d = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(d.path().join("copy")).unwrap();
-        let exe = d.path().join("copy").join("misterdownloadmanager.exe");
+        let exe = d.path().join("copy").join("flowzip.exe");
         std::fs::write(&exe, b"").unwrap();
         assert!(in_temporary_folder(&exe));
         // A temporary folder reached through a link (macOS' /tmp is /private/tmp), with a path
@@ -1599,26 +1602,23 @@ mod tests {
     #[test]
     fn a_registration_leads_to_a_helper_or_nowhere() {
         let d = tempfile::tempdir().unwrap();
-        let helper = d.path().join("mdm").join("misterdownloadmanager-nmhost");
+        let helper = d.path().join("flowzip").join("flowzip-nmhost");
         program(&helper);
-        let m = manifest_naming(&d.path().join("mdm"), &helper);
+        let m = manifest_naming(&d.path().join("flowzip"), &helper);
         assert_eq!(Holder::of(&m), Holder::Alive(helper.clone()));
         assert!(!Holder::of(&m).dead());
         let gone = d.path().join("Rar$EXa1.2").join(HOST_MANIFEST);
         assert_eq!(Holder::of(&gone), Holder::ManifestGone(gone.clone()));
-        let missing = d.path().join("old").join("misterdownloadmanager-nmhost");
+        let missing = d.path().join("old").join("flowzip-nmhost");
         let m = manifest_naming(d.path(), &missing);
         assert_eq!(Holder::of(&m), Holder::ProgramGone(missing));
         assert!(Holder::of(&m).dead());
         // The AppImage's copy of the helper, whose AppImage was deleted.
         #[cfg(unix)]
         {
-            let copy = d
-                .path()
-                .join("browser-host")
-                .join("misterdownloadmanager-nmhost");
+            let copy = d.path().join("browser-host").join("flowzip-nmhost");
             program(&copy);
-            let image = d.path().join("MDM.AppImage");
+            let image = d.path().join("FlowZip.AppImage");
             program(&image);
             std::fs::write(
                 copy.with_file_name("app-path"),
@@ -1637,9 +1637,9 @@ mod tests {
     /// computer's works (the browsers read the user's first).
     #[test]
     fn only_a_dead_registration_is_repaired() {
-        let alive = Holder::Alive(PathBuf::from(r"C:\Other\misterdownloadmanager-nmhost.exe"));
+        let alive = Holder::Alive(PathBuf::from(r"C:\Other\flowzip-nmhost.exe"));
         let gone = Holder::ManifestGone(PathBuf::from(r"C:\Temp\Rar$EXa1\x.json"));
-        let helper = Holder::ProgramGone(PathBuf::from(r"C:\Old\misterdownloadmanager-nmhost.exe"));
+        let helper = Holder::ProgramGone(PathBuf::from(r"C:\Old\flowzip-nmhost.exe"));
         use Repair::*;
         for (user, machine, repair) in [
             (None, None, Keep),
@@ -1668,11 +1668,9 @@ mod tests {
     /// first; at a start it gets the user an entry of their own.
     #[test]
     fn a_32_bit_entry_read_first_is_found_in_the_way() {
-        let ours = Holder::Alive(PathBuf::from(r"I:\MDM\misterdownloadmanager-nmhost.exe"));
-        let other = Holder::Alive(PathBuf::from(r"C:\Old\misterdownloadmanager-nmhost.exe"));
-        let gone = Holder::ManifestGone(PathBuf::from(
-            r"C:\Gone\com.misterdownloadmanager.host.json",
-        ));
+        let ours = Holder::Alive(PathBuf::from(r"I:\FlowZip\flowzip-nmhost.exe"));
+        let other = Holder::Alive(PathBuf::from(r"C:\Old\flowzip-nmhost.exe"));
+        let gone = Holder::ManifestGone(PathBuf::from(r"C:\Gone\com.flowzip.host.json"));
         let entries =
             |user: Option<&Holder>, m32: Option<&Holder>, m64: Option<&Holder>| HostEntries {
                 user: user.cloned(),
@@ -1708,12 +1706,12 @@ mod tests {
         assert_eq!(RegView::Machine64.shown(key), format!(r"HKLM\{key}"));
         assert_eq!(RegView::User.shown(key), format!(r"HKCU\{key}"));
         assert!(names_manifest(
-            r#" "i:\mdm\COM.misterdownloadmanager.host.json" "#,
-            Path::new(r"I:\MDM\com.misterdownloadmanager.host.json")
+            r#" "i:\flowzip\COM.flowzip.host.json" "#,
+            Path::new(r"I:\FlowZip\com.flowzip.host.json")
         ));
         assert!(!names_manifest(
-            r"C:\Gone\com.misterdownloadmanager.host.json",
-            Path::new(r"I:\MDM\com.misterdownloadmanager.host.json")
+            r"C:\Gone\com.flowzip.host.json",
+            Path::new(r"I:\FlowZip\com.flowzip.host.json")
         ));
     }
 
@@ -1723,17 +1721,17 @@ mod tests {
     #[test]
     fn only_a_test_key_stands_in_for_the_registry() {
         let key = r"Software\Microsoft\Edge\NativeMessagingHosts";
-        let test = r"Software\MisterDownloadManager-tests\run1";
+        let test = r"Software\FlowZip-tests\run1";
         assert_eq!(test_registry_key(test).as_deref(), Some(test));
         assert_eq!(
-            test_registry_key(r"software\misterdownloadmanager-TESTS\run1\").as_deref(),
-            Some(r"software\misterdownloadmanager-TESTS\run1")
+            test_registry_key(r"software\flowzip-TESTS\run1\").as_deref(),
+            Some(r"software\flowzip-TESTS\run1")
         );
         for refused in [
-            r"Software\MisterDownloadManager-tests",
-            r"Software\MisterDownloadManager-tests\",
-            r"Software\MisterDownloadManager-tests\..\..\Microsoft",
-            r"Software\MisterDownloadManager-tests\a\\b",
+            r"Software\FlowZip-tests",
+            r"Software\FlowZip-tests\",
+            r"Software\FlowZip-tests\..\..\Microsoft",
+            r"Software\FlowZip-tests\a\\b",
             r"Software\Microsoft\Edge\NativeMessagingHosts",
             "",
         ] {
@@ -1776,8 +1774,8 @@ mod tests {
     #[test]
     fn a_start_takes_over_only_what_leads_nowhere() {
         let d = tempfile::tempdir().unwrap();
-        let me = d.path().join("me").join("misterdownloadmanager-nmhost");
-        let other = d.path().join("other").join("misterdownloadmanager-nmhost");
+        let me = d.path().join("me").join("flowzip-nmhost");
+        let other = d.path().join("other").join("flowzip-nmhost");
         program(&me);
         program(&other);
         assert!(takes_over(None, &me));

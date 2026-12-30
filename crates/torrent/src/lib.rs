@@ -311,7 +311,7 @@ fn set_aside_broken(db: &Path, len: usize, why: &str) {
         Ok(()) => tracing::warn!(
             "torrents: the saved torrent list {} could not be read ({len} bytes: {why}); kept as \
              {}, and the session starts with a new one. The download list's torrents are added \
-             again from MDM's own .torrent copies when they start",
+             again from FlowZip's own .torrent copies when they start",
             db.display(),
             aside.display()
         ),
@@ -326,7 +326,7 @@ fn set_aside_broken(db: &Path, len: usize, why: &str) {
 /// Before librqbit restores its saved torrents (`session.json` and a `<hash>.torrent` for each,
 /// in `dir`), take out the ones the name check refuses, and those saved without their .torrent
 /// (whose names it can't check): the app adds those again itself, through `add` and its own
-/// copy. The rest keep only the trackers MDM may contact (`trackers`, `proxied`), in the list and
+/// copy. The rest keep only the trackers FlowZip may contact (`trackers`, `proxied`), in the list and
 /// in their .torrent; one whose .torrent can't be filtered is taken out as well. Rewritten
 /// through a temporary file (`replace_file`). A list librqbit couldn't read is set aside
 /// (`set_aside_broken`, #1357); one that can't be opened is left to librqbit, whose error says
@@ -366,7 +366,7 @@ fn prepare_saved(dir: &Path, proxied: bool) {
         let kept = match trackers::filter_torrent(&bytes, proxied) {
             Some(filtered) if filtered == bytes => true,
             Some(filtered) => {
-                let tmp = dir.join(format!("{hash}.torrent.mdm-tmp"));
+                let tmp = dir.join(format!("{hash}.torrent.flowzip-tmp"));
                 replace_file(&file, &tmp, &filtered).is_ok()
             }
             None => false,
@@ -388,7 +388,7 @@ fn prepare_saved(dir: &Path, proxied: bool) {
     let Ok(out) = serde_json::to_string(&doc) else {
         return;
     };
-    let _ = replace_file(&db, &dir.join("session.json.mdm-tmp"), out.as_bytes());
+    let _ = replace_file(&db, &dir.join("session.json.flowzip-tmp"), out.as_bytes());
 }
 
 /// The torrent's file names checked for this system (`names`); padding files are never written.
@@ -580,7 +580,7 @@ pub struct Stats {
     pub file_done: Vec<u64>,
     pub peers_live: usize,
     pub peers_seen: usize,
-    /// Other peers with the whole torrent (seeds) as far as MDM knows (#2746): the larger of
+    /// Other peers with the whole torrent (seeds) as far as FlowZip knows (#2746): the larger of
     /// the seeds its trackers count (the middle of their recent counts, less this computer
     /// once finished) and the addresses seen with every piece since it started.
     pub other_seeds: u32,
@@ -656,7 +656,7 @@ pub struct Config {
     /// LSD, UDP trackers, UPnP and incoming connections around it, so with a proxy those are off
     /// and UDP trackers dropped (`trackers`).
     pub proxy: Option<String>,
-    /// A blocklist MDM converted (`blocklist::convert`, P2P lines): peers in it are refused.
+    /// A blocklist FlowZip converted (`blocklist::convert`, P2P lines): peers in it are refused.
     pub blocklist: Option<PathBuf>,
     /// Peers banned by hand (#2738, Peers tab → Ban): never connected to, whoever names them,
     /// and refused when they connect (with the blocklist's ranges, from the session's start;
@@ -665,7 +665,7 @@ pub struct Config {
     /// Tests: no trackers, local peers only, everything on loopback; no DHT unless
     /// `dht_bootstrap` names its nodes.
     pub offline: bool,
-    /// Test copies only (the app's off-screen copies, `MDM_LAB_PEERS`): peers on this computer
+    /// Test copies only (the app's off-screen copies, `FLOWZIP_LAB_PEERS`): peers on this computer
     /// that a magnet link's look-up asks too, as a `.torrent`'s add does (the local test swarm).
     /// Empty otherwise.
     pub lab_peers: Vec<SocketAddr>,
@@ -689,7 +689,7 @@ pub struct Config {
 
 /// Whether a web seed (a torrent's `url-list`, a magnet's `ws=`, #2155) may be fetched from:
 /// HTTP(S) on the internet, as a tracker a torrent names (`trackers::allowed`), so a torrent
-/// can't make MDM send requests into the network it sits in; with `local`, this computer's
+/// can't make FlowZip send requests into the network it sits in; with `local`, this computer's
 /// loopback too (tests). The session's HTTP client keeps the same rule for the addresses a
 /// name leads to and for redirects (`tracker_http`).
 fn web_seed_allowed(url: &url::Url, proxied: bool, local: bool) -> bool {
@@ -750,15 +750,15 @@ pub enum Bind {
 }
 
 impl Bind {
-    /// How a session binds to `route` (#35, #143): `Ok(None)` for [`mdm_engine::Route::Any`],
+    /// How a session binds to `route` (#35, #143): `Ok(None)` for [`flowzip_engine::Route::Any`],
     /// or `Err(adapter_label)` when the chosen adapter is gone or has no usable address.
-    pub fn for_route(route: &mdm_engine::Route) -> Result<Option<Bind>, String> {
+    pub fn for_route(route: &flowzip_engine::Route) -> Result<Option<Bind>, String> {
         match route {
-            mdm_engine::Route::Any => Ok(None),
-            mdm_engine::Route::Down { label } => Err(label.clone()),
-            // Windows: its address (strong host model, see mdm_engine::net); IPv4 when it has one.
+            flowzip_engine::Route::Any => Ok(None),
+            flowzip_engine::Route::Down { label } => Err(label.clone()),
+            // Windows: its address (strong host model, see flowzip_engine::net); IPv4 when it has one.
             #[cfg(windows)]
-            mdm_engine::Route::Bound(b) => {
+            flowzip_engine::Route::Bound(b) => {
                 b.v4.map(std::net::IpAddr::V4)
                     .or(b.v6.map(std::net::IpAddr::V6))
                     .map(|ip| Some(Bind::Address(ip)))
@@ -766,7 +766,7 @@ impl Bind {
             }
             // Linux and macOS: its device.
             #[cfg(not(windows))]
-            mdm_engine::Route::Bound(b) => Ok(Some(Bind::Device {
+            flowzip_engine::Route::Bound(b) => Ok(Some(Bind::Device {
                 name: b.name.clone(),
                 v4_only: b.v6.is_none(),
             })),
@@ -785,7 +785,7 @@ impl Config {
     /// Everything on, as BitTorrent clients usually are; no proxy, no blocklist.
     pub fn new(state_dir: PathBuf) -> Config {
         Config {
-            // Storage opens only the files MDM hands over; a session that has no grant to give
+            // Storage opens only the files FlowZip hands over; a session that has no grant to give
             // (the command line's throwaway one, the examples) turns this off itself.
             require_authorization: true,
             open_files: None,
@@ -825,7 +825,7 @@ pub struct Lookup {
 /// What a lookup has got so far (`Lookup::status`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LookupStatus {
-    /// The trackers asked (those MDM may contact, `trackers`).
+    /// The trackers asked (those FlowZip may contact, `trackers`).
     pub trackers: usize,
     /// Whether the DHT is asked (Torrent settings, no proxy).
     pub dht: bool,
@@ -1011,7 +1011,7 @@ fn bootstrap_nodes(cfg: &Config) -> Vec<String> {
 
 /// The file in the state folder that keeps the port picked when Torrent settings name none
 /// (#650): the next session listens on it again, so peers that learned it, and a router's or
-/// firewall's rule for it, still reach MDM.
+/// firewall's rule for it, still reach FlowZip.
 const PORT_FILE: &str = "listen-port";
 
 fn saved_port(state_dir: &Path) -> Option<u16> {
@@ -1023,7 +1023,7 @@ fn saved_port(state_dir: &Path) -> Option<u16> {
         .filter(|p| *p != 0)
 }
 
-/// Where the session listens, in MDM's log (#650): a listener on every address is one IPv6
+/// Where the session listens, in FlowZip's log (#650): a listener on every address is one IPv6
 /// socket that takes IPv4 too, which Windows' `netstat -p tcp` (IPv4 only) doesn't list.
 /// `saved_nodes`: the DHT started from the nodes the last session saved (`dht.json`). `utp`:
 /// asked to listen on uTP too (when its UDP port can't be had, librqbit's error is just before:
@@ -1118,10 +1118,10 @@ const PORT_TRIES: usize = 20;
 /// for TCP and UDP: the session before it, stopped, may still be letting its uTP socket go.
 const PORT_WAIT: Duration = Duration::from_secs(2);
 
-/// How many ports a session whose port MDM picked tries before it keeps TCP alone (#1589):
+/// How many ports a session whose port FlowZip picked tries before it keeps TCP alone (#1589):
 /// between the pick and librqbit's own binds (its TCP listener, then uTP's socket on the same
 /// number) another program can take the port for UDP. Until the last try librqbit is told to
-/// fail then (`require_utp`, MDM's rqbit fork) instead of going on without uTP, silently for the
+/// fail then (`require_utp`, the publisher's rqbit fork) instead of going on without uTP, silently for the
 /// session's whole run, and the session starts again on another port; the last try may keep
 /// TCP alone, as before.
 const UTP_TRIES: usize = 3;
@@ -1166,7 +1166,7 @@ fn free_for_both(l: &ListenerOptions, port: u16, from_udp: bool) -> Option<u16> 
 /// only on Windows, and a port another program has on IPv4 would probe free), and let go of at
 /// once: the port, when it was free. Without the address reuse `librqbit-dualstack-sockets` sets
 /// on every TCP socket, on Windows (#1589): there a bind with it takes a port another socket
-/// that set it too is listening on (another of MDM's sessions), so a probe with it saw such a
+/// that set it too is listening on (another of FlowZip's sessions), so a probe with it saw such a
 /// port as free, and two sessions could pick the same one. Elsewhere the reuse only lets a bind
 /// take a port whose last connections are still closing (as librqbit's own bind and Rust's
 /// `TcpListener` do), never one something listens on: kept, or the port of the session just
@@ -1325,9 +1325,9 @@ impl Torrents {
                 env!("CARGO_PKG_VERSION_MAJOR"),
                 env!("CARGO_PKG_VERSION_MINOR")
             )),
-            // Its HTTP clients (trackers, UPnP) with MDM's TLS setup: on a system without CA
+            // Its HTTP clients (trackers, UPnP) with FlowZip's TLS setup: on a system without CA
             // certificates librqbit's own can't be built and the session wouldn't start; with
-            // it, plain HTTP trackers work and HTTPS ones fail saying why (mdm_engine::tls).
+            // it, plain HTTP trackers work and HTTPS ones fail saying why (flowzip_engine::tls).
             // A tracker's redirects and the addresses its name leads to are held to the same
             // rule as the trackers a torrent names (`tracker_http`).
             configure_http_client: Some({
@@ -1343,7 +1343,7 @@ impl Torrents {
             // sent anything (HTTP trackers: `tracker_http`).
             udp_tracker_filter: udp_tracker_filter(cfg.offline || cfg.local_udp_trackers),
             // The peers others name (trackers, the DHT, other peers), only at addresses on the
-            // internet: one on this computer or the local network would let a torrent make MDM
+            // internet: one on this computer or the local network would let a torrent make FlowZip
             // connect into the network it sits in, as a tracker there would (`trackers`). The
             // local network's peers come from local peer discovery, which isn't asked. A test's
             // session has its peers on loopback.
@@ -1361,7 +1361,7 @@ impl Torrents {
             // computer running the tests changing networks doesn't reach it.
             disable_network_watch: cfg.offline,
             encryption: cfg.encryption,
-            // Web seeds (#2155): fetched with the client above (MDM's TLS, its proxy, the
+            // Web seeds (#2155): fetched with the client above (FlowZip's TLS, its proxy, the
             // trackers' rule for names and redirects) within the session's limits; only those
             // on the internet (`web_seed_allowed`).
             web_seed_filter: Some({
@@ -1418,7 +1418,7 @@ impl Torrents {
         // picked can be taken for UDP in the moment before librqbit binds it (another program,
         // or a parallel session's own pick in a test run full of them), and librqbit would then
         // keep TCP alone, without uTP, silently for the session's whole run. (It can't be held
-        // until then: librqbit binds its own UDP.) So a port MDM picked is asked with uTP
+        // until then: librqbit binds its own UDP.) So a port FlowZip picked is asked with uTP
         // required, and a start that fails on it (uTP's bind, or the port taken for TCP since)
         // tries another, UTP_TRIES ports in all; the last keeps TCP alone if it must, as before.
         // A port set in Torrent settings is kept as asked for (warned above): TCP alone while
@@ -1520,7 +1520,7 @@ impl Torrents {
         // A test copy's local swarm (`Config::lab_peers`, empty outside tests).
         named.extend(self.lab_peers.iter().copied());
         let add = match src {
-            // Only the trackers MDM may contact (#40, `trackers`).
+            // Only the trackers FlowZip may contact (#40, `trackers`).
             Source::Magnet(m) => {
                 let m = trackers::filter_magnet(m, self.proxied);
                 if let Some(l) = lookup {
@@ -2551,7 +2551,7 @@ async fn put_piece_map(map: &Path, bits: &[u8]) {
 }
 
 async fn put_piece_map_tries(map: &Path, bits: &[u8], tries: u32, apart: Duration) -> bool {
-    let tmp = map.with_extension("bitv.mdm-tmp");
+    let tmp = map.with_extension("bitv.flowzip-tmp");
     let mut last = None;
     for i in 0..tries {
         match replace_file(map, &tmp, bits) {
@@ -2843,7 +2843,7 @@ mod tests {
             Some(bound),
             "it listens on its address only"
         );
-        // Loopback trackers straight to the session: MDM's own `add` drops them (#40).
+        // Loopback trackers straight to the session: FlowZip's own `add` drops them (#40).
         let out = tmp.path().join("got");
         let added = leecher
             .session
@@ -2961,7 +2961,7 @@ mod tests {
 
     /// A UDP tracker whose address, or whose name once looked up (`localhost`), is on this
     /// computer is sent nothing, while the same session's HTTP tracker is asked (it is given to
-    /// the session straight, as an address: MDM's own `add` drops trackers on loopback, #40).
+    /// the session straight, as an address: FlowZip's own `add` drops trackers on loopback, #40).
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_udp_tracker_on_this_computer_is_sent_nothing() {
         let tmp = tempfile::tempdir().unwrap();
@@ -3326,7 +3326,7 @@ mod tests {
     async fn banned_peers_are_added_to_the_blocklist_the_session_reads() {
         let tmp = tempfile::tempdir().unwrap();
         let list = tmp.path().join("list.p2p");
-        std::fs::write(&list, "mdm:203.0.113.0-203.0.113.255").unwrap();
+        std::fs::write(&list, "flowzip:203.0.113.0-203.0.113.255").unwrap();
         let cfg = Config {
             blocklist: Some(list.clone()),
             ..offline(&tmp.path().join("state"))
@@ -3343,7 +3343,7 @@ mod tests {
         assert_eq!(file, cfg.state_dir.join(BANNED_FILE));
         assert_eq!(
             std::fs::read_to_string(&file).unwrap(),
-            "mdm:203.0.113.0-203.0.113.255\nbanned:198.51.100.7-198.51.100.7\n\
+            "flowzip:203.0.113.0-203.0.113.255\nbanned:198.51.100.7-198.51.100.7\n\
              banned:2001:db8::9-2001:db8::9\n"
         );
         // librqbit reads it: the session starts.
@@ -3521,7 +3521,7 @@ mod tests {
 
     /// The session restore at start opens every saved torrent before the app has said anything
     /// about it. With authorization required, that open is refused: a file the person put in a
-    /// stopped torrent's place while MDM was closed is not cut or filled.
+    /// stopped torrent's place while FlowZip was closed is not cut or filled.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn restore_at_start_never_touches_a_file_it_was_not_given() {
         let tmp = tempfile::tempdir().unwrap();
@@ -3540,7 +3540,7 @@ mod tests {
             .await
             .unwrap();
         first.stop().await;
-        // The person's own file takes the place of one of its files while MDM is closed.
+        // The person's own file takes the place of one of its files while FlowZip is closed.
         let theirs = b"my own notes, shorter than the torrent's file";
         std::fs::write(output.join("README.txt"), theirs).unwrap();
         let mut config = offline(&state);
@@ -3662,7 +3662,7 @@ mod tests {
         authorized_storage::forget(&session, &meta.info_hash);
     }
 
-    /// A finished torrent is not restored when MDM starts (the engine opens only what the app
+    /// A finished torrent is not restored when FlowZip starts (the engine opens only what the app
     /// has checked), so the app checks it and adds it again: it is back in the session, finished
     /// from its files as they are, none of them changed.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -3732,7 +3732,7 @@ mod tests {
         assert!(finished(&t), "finished from the files it was given");
         t.stop().await;
         authorized_storage::forget(&session, &hash);
-        // MDM starts again: nothing is checked yet, so the engine takes nothing back.
+        // FlowZip starts again: nothing is checked yet, so the engine takes nothing back.
         let mut config = offline(&state);
         config.require_authorization = true;
         let t = Torrents::start(config).await.unwrap();
@@ -3795,7 +3795,7 @@ mod tests {
         ];
         if cfg!(windows) {
             cases.extend([
-                ("Q:mdm-test.bin", "Q_mdm-test.bin"),
+                ("Q:flowzip-test.bin", "Q_flowzip-test.bin"),
                 ("x.bin:hidden", "x.bin_hidden"),
                 ("NUL.txt", "_NUL.txt"),
                 ("trailing. ", "trailing"),
@@ -4080,12 +4080,12 @@ mod tests {
         t.stop().await;
     }
 
-    /// The session's tracker client is MDM's (`tracker_http`): an HTTP tracker's redirect within
+    /// The session's tracker client is FlowZip's (`tracker_http`): an HTTP tracker's redirect within
     /// the same address is followed and says nothing of where it came from (no `Referer`). That
     /// the client refuses a redirect elsewhere, and names that lead to this computer, is tested
     /// in `tracker_http`.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn the_session_asks_trackers_through_mdm_s_client() {
+    async fn the_session_asks_trackers_through_flowzip_s_client() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let tmp = tempfile::tempdir().unwrap();
         let src = tmp.path().join("seed").join("set");
@@ -4139,7 +4139,7 @@ mod tests {
         })
         .await
         .unwrap();
-        // The tracker on loopback, given straight to librqbit (MDM's own adds drop it).
+        // The tracker on loopback, given straight to librqbit (FlowZip's own adds drop it).
         t.session
             .add_torrent(
                 AddTorrent::from_bytes(torrent),
@@ -4241,7 +4241,7 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
         }
-        // RUST_LOG=mdm_torrent=warn shows the warning (the PR's log excerpt).
+        // RUST_LOG=flowzip_torrent=warn shows the warning (the PR's log excerpt).
         let _ = tracing_subscriber::fmt()
             .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
             .with_test_writer()
@@ -4332,7 +4332,7 @@ mod tests {
         }
     }
 
-    /// #40: a kept torrent keeps only the trackers MDM may contact, in session.json and in its
+    /// #40: a kept torrent keeps only the trackers FlowZip may contact, in session.json and in its
     /// .torrent (whose info, so its hash, stays the same); with a proxy, UDP ones go too.
     /// #40: a fixed port is the one listened on; with a proxy nothing listens (incoming
     /// connections would go around it). Nothing else of the network is on (no DHT, UPnP, LSD).
@@ -4475,7 +4475,7 @@ mod tests {
     /// #1589: the port picked was free for TCP and UDP, and another program took it for UDP in
     /// the moment before librqbit bound it (here, held in that gap and kept, as the issue's
     /// script did). librqbit then listened on TCP alone, without uTP, for the whole session, and
-    /// MDM's check after the start (a UDP bind there failing) took the other program's socket
+    /// FlowZip's check after the start (a UDP bind there failing) took the other program's socket
     /// for uTP's. With uTP required, that start fails, and the session listens on another port,
     /// where uTP itself holds UDP.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -4511,7 +4511,7 @@ mod tests {
 
     /// #1589: the TCP probe once bound with the address reuse the socket library sets, as
     /// librqbit's own listeners do, and on Windows reuse, where both sockets set it, lets a bind
-    /// take a port another of MDM's sessions is listening on. A port a parallel session held
+    /// take a port another of FlowZip's sessions is listening on. A port a parallel session held
     /// probed as free, and two sessions could take the same number, the second's uTP left off
     /// for its whole run. The probe binds without the reuse now, and refuses it. (Linux refused
     /// it either way: there the test holds as well.)
@@ -4788,7 +4788,7 @@ mod tests {
             "listed by name, so c.txt shares b.bin's last piece"
         );
 
-        // The leecher, as the app runs it: only the files MDM hands over are opened.
+        // The leecher, as the app runs it: only the files FlowZip hands over are opened.
         let mut config = offline(&tmp.path().join("s2"));
         config.require_authorization = true;
         let session = config.state_dir.join("session");
@@ -6704,7 +6704,7 @@ mod tests {
     /// #39: many torrents added at once, each from a task of its own, are all in the session,
     /// each its own, and no add waits for another. librqbit gives each a torrent id of its own
     /// (rqbit #711): it used to give them the same one, and the later ones got the first's
-    /// handle, so MDM let only one add in at a time.
+    /// handle, so FlowZip let only one add in at a time.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn many_torrents_added_at_once_are_all_there() {
         let tmp = tempfile::tempdir().unwrap();
@@ -6992,7 +6992,7 @@ mod tests {
 
     /// #92: a magnet's file list comes through the DHT after nodes that are gone answered with
     /// an ICMP "port unreachable". On Windows that error makes the DHT socket's next receive
-    /// fail, and librqbit's DHT (9.0.1, in MDM 0.2.4) stopped for the rest of the session on it:
+    /// fail, and librqbit's DHT (9.0.1, in engine 0.2.4) stopped for the rest of the session on it:
     /// a magnet the trackers didn't serve then never resolved. The lookup counts what it got.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_magnet_resolves_through_the_dht_after_unreachable_nodes() {
@@ -7063,7 +7063,7 @@ mod tests {
     }
 
     /// A peer on this computer that the DHT names is left alone: like a tracker there
-    /// (`trackers`), it would let a torrent make MDM connect into the network it sits in. A
+    /// (`trackers`), it would let a torrent make FlowZip connect into the network it sits in. A
     /// test's session (`offline`) is given the same peer by the same node, and asks it.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_peer_on_this_computer_that_the_dht_names_is_not_asked() {
@@ -8048,7 +8048,7 @@ mod tests {
             config
         };
 
-        // Download only a.bin, then release (as MDM does on finish) and stop the idle session.
+        // Download only a.bin, then release (as FlowZip does on finish) and stop the idle session.
         let leecher = Torrents::start(guarded()).await.unwrap();
         authorized_storage::authorize_parted(
             &session,

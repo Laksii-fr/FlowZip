@@ -6,9 +6,9 @@
 use std::io::Read;
 use std::time::Duration;
 
-use mdm_engine::download::State;
-use mdm_engine::{Destination, Download, Error, Options, Outcome, Request, Snapshot};
-use mdm_labserver::{Config, Faults, LabServer, content};
+use flowzip_engine::download::State;
+use flowzip_engine::{Destination, Download, Error, Options, Outcome, Request, Snapshot};
+use flowzip_labserver::{Config, Faults, LabServer, content};
 
 async fn server(faults: &str) -> LabServer {
     LabServer::start(Config {
@@ -150,8 +150,8 @@ async fn a_resumed_gzip_coded_file_is_saved_uncompressed() {
     tokio::time::timeout(Duration::from_secs(20), s.settled())
         .await
         .unwrap();
-    let state = mdm_engine::state::state_path(&file);
-    let saved = mdm_engine::state::ResumeState::load(&state).unwrap();
+    let state = flowzip_engine::state::state_path(&file);
+    let saved = flowzip_engine::state::ResumeState::load(&state).unwrap();
     assert_eq!(saved.content_encoding.as_deref(), Some("gzip"));
     assert!(saved.size != 8 << 20, "the compressed bytes' size");
     let out = Download::resume(state, Default::default(), fast_opts())
@@ -210,7 +210,7 @@ async fn damaged_compressed_data_fails_the_download() {
     assert_eq!(names, ["Setup.exe.fzp.json", "Setup.exe.fzp.part"]);
 }
 
-/// A coding MDM doesn't know: saved as it came, and the log says so.
+/// A coding FlowZip doesn't know: saved as it came, and the log says so.
 #[tokio::test]
 async fn an_unknown_coding_is_saved_as_it_came_and_said() {
     let s = server("").await;
@@ -228,11 +228,11 @@ async fn a_deflate_coded_file_is_checked_against_the_users_checksum_once_uncompr
     let dir = tempfile::tempdir().unwrap();
     let want = dir.path().join("want");
     std::fs::write(&want, plain(47, 1 << 20)).unwrap();
-    let algo = mdm_engine::verify::Algo::Sha256;
-    let hash = mdm_engine::verify::Hash {
+    let algo = flowzip_engine::verify::Algo::Sha256;
+    let hash = flowzip_engine::verify::Hash {
         algo,
-        value: mdm_engine::verify::digest(&want, algo).unwrap(),
-        origin: mdm_engine::verify::Origin::User,
+        value: flowzip_engine::verify::digest(&want, algo).unwrap(),
+        origin: flowzip_engine::verify::Origin::User,
     };
     let opts = Options {
         checksum: Some(hash),

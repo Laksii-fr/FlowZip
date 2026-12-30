@@ -106,7 +106,7 @@ impl HostLimits {
     }
 }
 
-/// MDM's own connections open to each server (host and port) in this process, every download's
+/// FlowZip's own connections open to each server (host and port) in this process, every download's
 /// together (#2730). A server that allows each visitor only a few connections answers "busy"
 /// (503) to one more; while some of those it is busy with are ours, the refused connection
 /// waits for one of them to end instead of giving up. A connection counts from the server's

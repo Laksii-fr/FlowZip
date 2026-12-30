@@ -616,7 +616,7 @@ pub async fn tb_device_start() -> Response {
         .insert(device.clone(), 0);
     tb_ok(
         json!({"device_code": device, "interval": 0, "expires_at": "2099-01-01T00:00:00Z",
-        "verification_url": "https://torbox.app/oauth/device?app=MisterDownloadManager",
+        "verification_url": "https://torbox.app/oauth/device?app=FlowZip",
         "friendly_verification_url": "https://tor.box/link", "code": "123456"}),
     )
 }
@@ -749,7 +749,7 @@ pub async fn tb_requestdl(
         return tb_bad_token();
     }
     if q.get("redirect").map(String::as_str) != Some("false") {
-        // MDM always asks for the link itself: a redirect puts the key in the download's address.
+        // FlowZip always asks for the link itself: a redirect puts the key in the download's address.
         return tb_error(StatusCode::BAD_REQUEST, "INVALID_OPTION");
     }
     let file: usize = q.get("file_id").and_then(|i| i.parse().ok()).unwrap_or(0);

@@ -19,6 +19,9 @@ version 3 or later. It was taken from MDM's commit
   parts are fetched (`src/streams.rs`, `src/partserve.rs`). The ffmpeg
   they fetch is MDM's own build, named in a list that MDM signs and publishes.
 - `crates/labserver`: MDM's test server, as it was.
+- These six crates were called `mdm-engine`, `mdm-extract` and so on until December 2026, and are now
+  `flowzip-engine`, `flowzip-extract` and so on. The new names change nothing about
+  whose code it is: MDM's authors keep the copyright of theirs.
 - MDM's interface and everything else not listed here was removed. `crates/flowzip` and
   `crates/flowzip-app` are new.
 
@@ -83,7 +86,7 @@ FlowZip is not made or endorsed by MDM's authors: please report its problems
 | [React Bits](https://reactbits.dev) components in `web/app/bits/`: LightRays, BlurText, GradientText, ShinyText, LogoLoop, SpotlightCard, CountUp | David Haz | MIT + Commons Clause |
 | [Motion](https://motion.dev), for React Bits' animations | Motion Division | MIT |
 
-## Torrents (mdm-torrent)
+## Torrents (flowzip-torrent)
 
 Torrents run on [librqbit](https://github.com/ikatson/rqbit) by Igor Katson and its
 contributors (Apache-2.0), built from MDM's copy of it,

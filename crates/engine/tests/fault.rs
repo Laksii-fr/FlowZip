@@ -1,12 +1,12 @@
-//! #816: a failed request says what kind of failure it was (`mdm_engine::fault`), from real
+//! #816: a failed request says what kind of failure it was (`flowzip_engine::fault`), from real
 //! connections to servers on this computer: refused, an HTTP status, a secure connection that
 //! isn't one, no answer in time, an answer cut short, a name that isn't found (asked of a DNS
-//! server here, `support/fake_dns.rs`); and MDM's own requests go through the proxy Options sets.
+//! server here, `support/fake_dns.rs`); and FlowZip's own requests go through the proxy Options sets.
 
 use std::time::Duration;
 
-use mdm_engine::fault::{Fault, of_http};
-use mdm_engine::{Dns, DnsChoice, Options, Proxy, http_client};
+use flowzip_engine::fault::{Fault, of_http};
+use flowzip_engine::{Dns, DnsChoice, Options, Proxy, http_client};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -191,7 +191,7 @@ async fn a_dns_that_never_answers_is_no_such_host() {
     );
 }
 
-/// MDM's own requests take Options' proxy: through one that isn't there, the request fails
+/// FlowZip's own requests take Options' proxy: through one that isn't there, the request fails
 /// connecting to it, without looking up the server's name (which doesn't exist).
 #[tokio::test]
 async fn through_the_proxy_set_in_options() {
@@ -206,7 +206,7 @@ async fn through_the_proxy_set_in_options() {
         },
         ..opts()
     };
-    let got = fault_of("https://mdm-test.invalid/releases", &opts).await;
+    let got = fault_of("https://flowzip-test.invalid/releases", &opts).await;
     assert_eq!(got, Fault::Refused);
 }
 
@@ -241,7 +241,7 @@ async fn words_of(url: &str, opts: &Options) -> String {
             .await
     }
     .await;
-    mdm_engine::Error::from(res.expect_err("the request fails")).to_string()
+    flowzip_engine::Error::from(res.expect_err("the request fails")).to_string()
 }
 
 /// #2730: a failed download names the server it was asking and what happened, never a bare
@@ -324,17 +324,17 @@ async fn a_silent_server_fails_the_download_after_two_silences() {
         }
     });
     let dir = tempfile::tempdir().unwrap();
-    let req = mdm_engine::Request {
+    let req = flowzip_engine::Request {
         url: format!("http://127.0.0.1:{port}/file.bin").parse().unwrap(),
         headers: Default::default(),
-        dest: mdm_engine::Destination::Dir(dir.path().to_owned()),
+        dest: flowzip_engine::Destination::Dir(dir.path().to_owned()),
     };
     let opts = Options {
         read_timeout: Duration::from_millis(400),
         retry_delay: Duration::from_millis(10),
         ..opts()
     };
-    let dl = mdm_engine::Download::start(req, opts);
+    let dl = flowzip_engine::Download::start(req, opts);
     let got = tokio::time::timeout(Duration::from_secs(30), dl.wait())
         .await
         .expect("the download ends");

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use mdm_engine::{Destination, Download, FileHook, Options, Request};
+use flowzip_engine::{Destination, Download, FileHook, Options, Request};
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderValue};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -247,7 +247,7 @@ async fn a_bot_check_is_named() {
     };
     let challenge = attempt("/challenge/f.dat").wait().await.unwrap_err();
     assert!(
-        matches!(challenge, mdm_engine::Error::BotCheck),
+        matches!(challenge, flowzip_engine::Error::BotCheck),
         "{challenge:?}"
     );
     let asked = if cfg!(feature = "browser-connection") {
@@ -261,7 +261,10 @@ async fn a_bot_check_is_named() {
         "a bot check is asked once more at most"
     );
     let plain = attempt("/plain/f.dat").wait().await.unwrap_err();
-    assert!(matches!(plain, mdm_engine::Error::Status(_)), "{plain:?}");
+    assert!(
+        matches!(plain, flowzip_engine::Error::Status(_)),
+        "{plain:?}"
+    );
 }
 
 fn is_form_post(r: &Seen) -> bool {
@@ -357,7 +360,7 @@ async fn a_probe_keeps_the_final_get_for_a_form_download() {
         ..post_opts()
     };
     let url = s.url("/submit");
-    let (_, kept) = mdm_engine::probe_kept(url.clone(), form_headers(), &opts)
+    let (_, kept) = flowzip_engine::probe_kept(url.clone(), form_headers(), &opts)
         .await
         .unwrap();
     assert!(kept.is_some());
@@ -474,7 +477,7 @@ async fn the_probe_posts_the_form_too() {
         }
     })
     .await;
-    let info = mdm_engine::probe(s.url("/export"), form_headers(), &post_opts())
+    let info = flowzip_engine::probe(s.url("/export"), form_headers(), &post_opts())
         .await
         .expect("probe succeeds");
     assert_eq!(info.size, Some(1000));
@@ -621,7 +624,7 @@ async fn the_hook_sees_the_part_file_before_any_data() {
     let created = created.lock().unwrap().clone();
     assert_eq!(
         created,
-        vec![mdm_engine::naming::part_path(&out.path)],
+        vec![flowzip_engine::naming::part_path(&out.path)],
         "once, the part file"
     );
     assert!(std::fs::read(&out.path).unwrap() == all);

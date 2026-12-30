@@ -10,7 +10,7 @@
 //!
 //! A file that is itself compressed stays as it came when the answer only labels it with its
 //! own coding: a `.tar.gz` that a server's `AddEncoding x-gzip .gz` sends as `gzip`, or one sent
-//! as `application/gzip` (Chromium's exception for downloads; [`plan`]). A coding MDM doesn't
+//! as `application/gzip` (Chromium's exception for downloads; [`plan`]). A coding FlowZip doesn't
 //! know is left as it came, and the download's log says so.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use reqwest::header::{self, HeaderMap};
 
-/// A content coding MDM decodes.
+/// A content coding FlowZip decodes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Coding {
     /// `gzip` (and its old name `x-gzip`): RFC 1952, one member or several.
@@ -65,12 +65,12 @@ pub enum Plan {
     /// The file is itself compressed with the coding the answer names (a `.gz` sent as `gzip`):
     /// saved as it came, the coding's name with it.
     Compressed(Coding),
-    /// A coding MDM doesn't know (as the header says it): saved as it came.
+    /// A coding FlowZip doesn't know (as the header says it): saved as it came.
     Unknown(String),
 }
 
 /// The codings `Content-Encoding` lists, in the order they were applied; `identity` and empty
-/// entries left out. Err: the header as sent, when it names one MDM doesn't know.
+/// entries left out. Err: the header as sent, when it names one FlowZip doesn't know.
 pub fn codings(h: &HeaderMap) -> Result<Vec<Coding>, String> {
     let mut out = Vec::new();
     let mut sent = Vec::new();

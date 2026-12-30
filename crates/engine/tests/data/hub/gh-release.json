@@ -1,13 +1,13 @@
 {
- "url": "https://api.github.com/repos/anefzaoui/misterdownloadmanager/releases/439703546",
- "assets_url": "https://api.github.com/repos/anefzaoui/misterdownloadmanager/releases/439703546/assets",
- "upload_url": "https://uploads.github.com/repos/anefzaoui/misterdownloadmanager/releases/439703546/assets{?name,label}",
- "html_url": "https://github.com/anefzaoui/misterdownloadmanager/releases/tag/v0.5.2",
+ "url": "https://api.github.com/repos/someone/someapp/releases/439703546",
+ "assets_url": "https://api.github.com/repos/someone/someapp/releases/439703546/assets",
+ "upload_url": "https://uploads.github.com/repos/someone/someapp/releases/439703546/assets{?name,label}",
+ "html_url": "https://github.com/someone/someapp/releases/tag/v0.5.2",
  "id": 439703546,
  "node_id": "RE_kwDOVbNNls4aNVf6",
  "tag_name": "v0.5.2",
  "target_commitish": "main",
- "name": "Mister Download Manager v0.5.2",
+ "name": "Some App v0.5.2",
  "draft": false,
  "immutable": false,
  "prerelease": false,
@@ -16,7 +16,7 @@
  "published_at": "2026-11-09T22:07:32Z",
  "assets": [
   {
-   "url": "https://api.github.com/repos/anefzaoui/misterdownloadmanager/releases/assets/729154089",
+   "url": "https://api.github.com/repos/someone/someapp/releases/assets/729154089",
    "id": 729154089,
    "node_id": "RA_kwDOVbNNls4rdgIp",
    "name": "countries.txt",
@@ -28,10 +28,10 @@
    "download_count": 2087,
    "created_at": "2026-11-09T22:07:26Z",
    "updated_at": "2026-11-09T22:07:26Z",
-   "browser_download_url": "https://github.com/anefzaoui/misterdownloadmanager/releases/download/v0.5.2/countries.txt"
+   "browser_download_url": "https://github.com/someone/someapp/releases/download/v0.5.2/countries.txt"
   },
   {
-   "url": "https://api.github.com/repos/anefzaoui/misterdownloadmanager/releases/assets/792517005",
+   "url": "https://api.github.com/repos/someone/someapp/releases/assets/792517005",
    "id": 792517005,
    "node_id": "RA_kwDOVbNNls4vPNmN",
    "name": "ffmpeg-builds.txt",
@@ -43,10 +43,10 @@
    "download_count": 17,
    "created_at": "2026-11-25T17:45:37Z",
    "updated_at": "2026-11-25T17:45:37Z",
-   "browser_download_url": "https://github.com/anefzaoui/misterdownloadmanager/releases/download/v0.5.2/ffmpeg-builds.txt"
+   "browser_download_url": "https://github.com/someone/someapp/releases/download/v0.5.2/ffmpeg-builds.txt"
   },
   {
-   "url": "https://api.github.com/repos/anefzaoui/misterdownloadmanager/releases/assets/792517003",
+   "url": "https://api.github.com/repos/someone/someapp/releases/assets/792517003",
    "id": 792517003,
    "node_id": "RA_kwDOVbNNls4vPNmL",
    "name": "ffmpeg-builds.txt.sig",
@@ -58,10 +58,10 @@
    "download_count": 12,
    "created_at": "2026-11-25T17:45:37Z",
    "updated_at": "2026-11-25T17:45:37Z",
-   "browser_download_url": "https://github.com/anefzaoui/misterdownloadmanager/releases/download/v0.5.2/ffmpeg-builds.txt.sig"
+   "browser_download_url": "https://github.com/someone/someapp/releases/download/v0.5.2/ffmpeg-builds.txt.sig"
   },
   {
-   "url": "https://api.github.com/repos/anefzaoui/misterdownloadmanager/releases/assets/729154091",
+   "url": "https://api.github.com/repos/someone/someapp/releases/assets/729154091",
    "id": 729154091,
    "node_id": "RA_kwDOVbNNls4rdgIr",
    "name": "flags.png",
@@ -73,10 +73,10 @@
    "download_count": 815,
    "created_at": "2026-11-09T22:07:26Z",
    "updated_at": "2026-11-09T22:07:26Z",
-   "browser_download_url": "https://github.com/anefzaoui/misterdownloadmanager/releases/download/v0.5.2/flags.png"
+   "browser_download_url": "https://github.com/someone/someapp/releases/download/v0.5.2/flags.png"
   },
   {
-   "url": "https://api.github.com/repos/anefzaoui/misterdownloadmanager/releases/assets/729154276",
+   "url": "https://api.github.com/repos/someone/someapp/releases/assets/729154276",
    "id": 729154276,
    "node_id": "RA_kwDOVbNNls4rdgLk",
    "name": "SHA256SUMS.txt",
@@ -88,10 +88,10 @@
    "download_count": 20862,
    "created_at": "2026-11-09T22:07:30Z",
    "updated_at": "2026-11-09T22:07:30Z",
-   "browser_download_url": "https://github.com/anefzaoui/misterdownloadmanager/releases/download/v0.5.2/SHA256SUMS.txt"
+   "browser_download_url": "https://github.com/someone/someapp/releases/download/v0.5.2/SHA256SUMS.txt"
   }
  ],
- "tarball_url": "https://api.github.com/repos/anefzaoui/misterdownloadmanager/tarball/v0.5.2",
- "zipball_url": "https://api.github.com/repos/anefzaoui/misterdownloadmanager/zipball/v0.5.2",
+ "tarball_url": "https://api.github.com/repos/someone/someapp/tarball/v0.5.2",
+ "zipball_url": "https://api.github.com/repos/someone/someapp/zipball/v0.5.2",
  "mentions_count": 112
 }

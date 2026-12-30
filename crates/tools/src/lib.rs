@@ -2,23 +2,23 @@
 //! (`yt-dlp -U`): we fetch a release from its GitHub page, verify its `SHA2-256SUMS` against
 //! yt-dlp's OpenPGP signing key (pinned in `keys/yt-dlp.asc`), verify the program against that
 //! list, install it next to earlier versions (`tools/yt-dlp/<version>/`), switch to it
-//! atomically, never downgrade, and keep the previous version for rollback. MDM keeps its own
+//! atomically, never downgrade, and keep the previous version for rollback. FlowZip keeps its own
 //! copies up to date by itself (`autoupdate`, #1544). Windows 7's build takes the maintainer's
-//! yt-dlp for Windows 7 instead, as MDM's own signed list names it (`win7`).
+//! yt-dlp for Windows 7 instead, as the publisher's own signed list names it (`win7`).
 
 // The browser identities a video look-up may ask with, and the list that keeps them current (#2559).
 pub mod agents;
 /// The helpers on Android: bundled in the APK, run through its Python (android.rs).
 #[cfg(target_os = "android")]
 pub mod android;
-// Keeping MDM's own helpers up to date (#1544).
+// Keeping FlowZip's own helpers up to date (#1544).
 pub mod autoupdate;
 pub mod bgutil;
 pub mod chosen;
 pub mod cookiefile;
 pub mod cover;
 pub mod declared;
-// The Deno earlier versions of MDM installed for YouTube (#1448, #1470), until its Node.js is in
+// The Deno earlier versions installed for YouTube (#1448, #1470), until its Node.js is in
 // place (#1570).
 pub mod deno;
 pub mod ffmpeg;
@@ -29,7 +29,7 @@ pub mod github;
 pub mod jsruntime;
 pub mod manifest;
 pub mod mesa;
-// Node.js, the JavaScript runtime MDM installs when the computer has none (#1570).
+// Node.js, the JavaScript runtime FlowZip installs when the computer has none (#1570).
 pub mod node;
 mod openpgp;
 pub mod pages;
@@ -44,11 +44,11 @@ pub mod roots;
 pub mod servers;
 pub mod streams;
 // System helper discovery, on every system (#452): a copy found on the PATH (a package manager's,
-// Homebrew's, pip's or an installer's), used when MDM has none of its own.
+// Homebrew's, pip's or an installer's), used when FlowZip has none of its own.
 mod system;
 pub mod update;
 pub mod video;
-// yt-dlp and QuickJS for Windows 7's build, from MDM's signed list.
+// yt-dlp and QuickJS for Windows 7's build, from the publisher's signed list.
 pub mod win7;
 pub mod winupdate;
 pub mod workdir;
@@ -61,10 +61,10 @@ use sha2::{Digest, Sha256};
 
 /// yt-dlp's release signing key, from its repository (`public.key`).
 const YTDLP_KEY: &str = include_str!("../keys/yt-dlp.asc");
-/// Mister Download Manager's release signing key (Ed25519, fingerprint
+/// FlowZip's release signing key (Ed25519, fingerprint
 /// 5826D399249DE856EA087D802E293C28E8A69D74): release.yml signs each release's SHA256SUMS.txt
-/// with it (the MDM_RELEASE_KEY secret), and MDM updates itself only from a list it signed.
-const MDM_KEY: &str = include_str!("../keys/mdm-release.asc");
+/// with it (the FLOWZIP_RELEASE_KEY secret), and FlowZip updates itself only from a list it signed.
+const PUBLISHER_KEY: &str = include_str!("../keys/publisher-release.asc");
 /// Where releases come from: GitHub's API, else its pages (`github`, #1337).
 const RELEASES: &str = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest";
 /// yt-dlp's repository on GitHub.
@@ -89,33 +89,33 @@ pub enum Error {
     /// A program chosen as yt-dlp or ffmpeg (`chosen`) didn't answer as one.
     #[error("this program isn't {0}")]
     NotTheProgram(&'static str),
-    /// A program chosen as a helper is a release MDM can't drive (#236: gallery-dl before 1.20).
+    /// A program chosen as a helper is a release FlowZip can't drive (#236: gallery-dl before 1.20).
     #[error("{name} {version} is too old: it needs {oldest} or newer")]
     TooOld {
         name: &'static str,
         version: String,
         oldest: &'static str,
     },
-    /// MDM's engine could not download it from `host` (#816: which server, and why).
+    /// FlowZip's engine could not download it from `host` (#816: which server, and why).
     #[error("{host}: {error}")]
     Download {
         host: String,
-        error: mdm_engine::Error,
+        error: flowzip_engine::Error,
     },
     /// The chosen network adapter is down or can't reach the server (#35).
     #[error(transparent)]
-    Adapter(#[from] mdm_engine::NetError),
-    /// Another install of the same helper is under way (here or in another copy of MDM).
+    Adapter(#[from] flowzip_engine::NetError),
+    /// Another install of the same helper is under way (here or in another copy of FlowZip).
     #[error("{0} is being installed or updated already")]
     Busy(String),
-    /// MDM's list of the ffmpeg builds it checked let none in (`ffmpeg`).
-    #[error("MDM's list of checked ffmpeg builds: {0}")]
+    /// The publisher's list of the ffmpeg builds it checked let none in (`ffmpeg`).
+    #[error("the publisher's list of checked ffmpeg builds: {0}")]
     FfmpegList(ffmpeg::ListError),
     /// The same list let no build of Mesa's software renderer in (`mesa`, #476).
-    #[error("MDM's list of checked software renderers: {0}")]
+    #[error("the publisher's list of checked software renderers: {0}")]
     MesaList(ffmpeg::ListError),
     /// The same list let no yt-dlp for Windows 7 in (`win7`).
-    #[error("MDM's list of checked yt-dlp builds for Windows 7: {0}")]
+    #[error("the publisher's list of checked yt-dlp builds for Windows 7: {0}")]
     YtDlpList(ffmpeg::ListError),
     /// The helpers stay as the app ships them ([`freeze_helpers`]: the Google Play edition):
     /// none is downloaded.
@@ -141,14 +141,14 @@ pub fn helpers_frozen() -> bool {
 
 impl Error {
     /// The server a network failure was with, and its kind (#816); None for any other error.
-    pub fn network(&self) -> Option<(String, mdm_engine::fault::Fault)> {
+    pub fn network(&self) -> Option<(String, flowzip_engine::fault::Fault)> {
         match self {
             Error::Http(e) => {
                 let host = e.url()?.host_str()?.to_owned();
-                Some((host, mdm_engine::fault::of_http(e)))
+                Some((host, flowzip_engine::fault::of_http(e)))
             }
             Error::Download { host, error } => {
-                Some((host.clone(), mdm_engine::fault::of_engine(error)?))
+                Some((host.clone(), flowzip_engine::fault::of_engine(error)?))
             }
             // ffmpeg's list of checked builds, which couldn't be fetched: that server, and why.
             Error::FfmpegList(ffmpeg::ListError::Unavailable(e))
@@ -159,14 +159,14 @@ impl Error {
     }
 }
 
-/// A client for MDM's own requests to `url`'s server (a release list, its checksums): through
+/// A client for FlowZip's own requests to `url`'s server (a release list, its checksums): through
 /// `net`'s proxy (Options → Proxy / Socks), DNS and network adapter, as the engine's downloads
 /// go (#816: the release list went past the proxy the download itself took).
-pub(crate) fn client(net: &mdm_engine::Options, url: &str) -> Result<reqwest::Client, Error> {
+pub(crate) fn client(net: &flowzip_engine::Options, url: &str) -> Result<reqwest::Client, Error> {
     let parsed = url::Url::parse(url).map_err(|e| Error::BadRelease(e.to_string()))?;
     let host = parsed.host_str().unwrap_or_default().to_owned();
-    mdm_engine::http_client(net, &parsed).map_err(|e| match e {
-        mdm_engine::Error::Adapter(a) => Error::Adapter(a),
+    flowzip_engine::http_client(net, &parsed).map_err(|e| match e {
+        flowzip_engine::Error::Adapter(a) => Error::Adapter(a),
         error => Error::Download { host, error },
     })
 }
@@ -200,11 +200,11 @@ pub fn tools_dir() -> Option<PathBuf> {
 
 /// `<data dir>/tools`: where the helpers belong.
 pub fn own_tools_dir() -> Option<PathBuf> {
-    mdm_ipc::data_dir().map(|d| d.join("tools"))
+    flowzip_ipc::data_dir().map(|d| d.join("tools"))
 }
 
 /// The system the helpers' own builds are chosen for: Rust's name for it
-/// (`std::env::consts::OS`), or `windows7` for Windows 7's build of MDM (docs/windows-7.md),
+/// (`std::env::consts::OS`), or `windows7` for Windows 7's build of FlowZip (docs/windows-7.md),
 /// whose helpers must start on Windows 7, which most of their Windows builds no longer do.
 pub(crate) const OS: &str = if update::WINDOWS_7 {
     "windows7"
@@ -215,7 +215,7 @@ pub(crate) const OS: &str = if update::WINDOWS_7 {
 static TOOLS_ELSEWHERE: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
 
 /// The helpers go to `dir` from now on (`None`: back to [`own_tools_dir`]): the app's start
-/// check, when the data folder's `tools` can't be written (mdm_ipc::writable).
+/// check, when the data folder's `tools` can't be written (flowzip_ipc::writable).
 pub fn use_tools_dir(dir: Option<PathBuf>) {
     if let Ok(mut d) = TOOLS_ELSEWHERE.write() {
         *d = dir;
@@ -223,7 +223,7 @@ pub fn use_tools_dir(dir: Option<PathBuf>) {
 }
 
 /// yt-dlp's file name for this system and processor in its releases (in Windows 7's build, in the
-/// maintainer's Windows 7 builds, which MDM's signed list names: `win7`); None where there is
+/// maintainer's Windows 7 builds, which the publisher's signed list names: `win7`); None where there is
 /// none (the system's yt-dlp, or one chosen in Helpers, works there).
 pub fn ytdlp_asset() -> Option<&'static str> {
     ytdlp_asset_for(OS, std::env::consts::ARCH)
@@ -235,7 +235,7 @@ pub fn ytdlp_asset() -> Option<&'static str> {
 /// single program for that processor. On Windows 7 (`windows7`, [`OS`]), whose Windows builds of
 /// yt-dlp's own need Windows 8 or later since 2024.11.04 (Python 3.8, the last Python for
 /// Windows 7, was dropped: yt-dlp's Changelog.md), the maintainer's builds for Windows 7
-/// (anefzaoui/mdm-win7-helpers), installed only as MDM's signed list names them (`win7`).
+/// (anefzaoui/mdm-win7-helpers), installed only as the publisher's signed list names them (`win7`).
 fn ytdlp_asset_for(os: &str, arch: &str) -> Option<&'static str> {
     match (os, arch) {
         ("windows", "x86_64") => Some("yt-dlp_win.zip"),
@@ -259,17 +259,17 @@ pub fn signed_by_ytdlp(sums: &[u8], sig: &[u8]) -> bool {
     signed_by(YTDLP_KEY, sums, sig)
 }
 
-/// Whether `sums` (a release's SHA256SUMS.txt) carries a valid signature `sig` by Mister
-/// Download Manager's release key.
-pub fn signed_by_mdm(sums: &[u8], sig: &[u8]) -> bool {
-    if signed_by(MDM_KEY, sums, sig) {
+/// Whether `sums` (a release's SHA256SUMS.txt) carries a valid signature `sig` by the
+/// publisher's release key.
+pub fn signed_by_publisher(sums: &[u8], sig: &[u8]) -> bool {
+    if signed_by(PUBLISHER_KEY, sums, sig) {
         return true;
     }
     // Update now's end-to-end tests (feature `test-update`, never in a release): a fake
     // release on a lab server, signed with a test key of their own.
     #[cfg(feature = "test-update")]
     if let Some(key) =
-        std::env::var_os("MDM_TEST_UPDATE_KEY").and_then(|p| std::fs::read_to_string(p).ok())
+        std::env::var_os("FLOWZIP_TEST_UPDATE_KEY").and_then(|p| std::fs::read_to_string(p).ok())
     {
         return signed_by(&key, sums, sig);
     }
@@ -310,13 +310,13 @@ pub(crate) async fn signed_list(
     Ok(String::from_utf8_lossy(&sums).into_owned())
 }
 
-/// MDM's own name, sent when it fetches its helpers and its updates.
-pub const USER_AGENT: &str = concat!("MisterDownloadManager/", env!("CARGO_PKG_VERSION"));
+/// FlowZip's own name, sent when it fetches its helpers and its updates.
+pub const USER_AGENT: &str = concat!("FlowZip/", env!("CARGO_PKG_VERSION"));
 
-/// How MDM downloads its helpers and its updates: through its own engine (several connections,
-/// resumable), as MDM itself, through `proxy` (Options → Proxy / Socks).
-pub fn net(proxy: mdm_engine::Proxy) -> mdm_engine::Options {
-    mdm_engine::Options {
+/// How FlowZip downloads its helpers and its updates: through its own engine (several connections,
+/// resumable), as FlowZip itself, through `proxy` (Options → Proxy / Socks).
+pub fn net(proxy: flowzip_engine::Proxy) -> flowzip_engine::Options {
+    flowzip_engine::Options {
         user_agent: USER_AGENT.to_owned(),
         automatic_agent: false,
         proxy,
@@ -324,7 +324,7 @@ pub fn net(proxy: mdm_engine::Proxy) -> mdm_engine::Options {
     }
 }
 
-/// Download `url` into `path` with MDM's own engine (`net`: its connections, the user's proxy),
+/// Download `url` into `path` with FlowZip's own engine (`net`: its connections, the user's proxy),
 /// counting into `progress`, and accept it only when its SHA-256 is `expected` (the engine checks
 /// it, and so do we, on the finished file). An earlier attempt cut off is resumed from where it
 /// stopped. A file that doesn't match is removed.
@@ -332,7 +332,7 @@ pub(crate) async fn fetch_verified(
     url: &str,
     path: &Path,
     expected: [u8; 32],
-    net: &mdm_engine::Options,
+    net: &flowzip_engine::Options,
     progress: Option<&update::Progress>,
 ) -> Result<(), Error> {
     fetch_verified_sized(url, path, expected, None, net, progress).await
@@ -346,16 +346,16 @@ pub(crate) async fn fetch_verified_sized(
     path: &Path,
     expected: [u8; 32],
     size: Option<u64>,
-    net: &mdm_engine::Options,
+    net: &flowzip_engine::Options,
     progress: Option<&update::Progress>,
 ) -> Result<(), Error> {
-    use mdm_engine::verify::{Algo, Hash, Origin};
+    use flowzip_engine::verify::{Algo, Hash, Origin};
     if helpers_frozen() {
         return Err(Error::Frozen);
     }
     let url = url::Url::parse(url).map_err(|e| Error::BadRelease(e.to_string()))?;
     let host = url.host_str().unwrap_or_default().to_owned();
-    let opts = mdm_engine::Options {
+    let opts = flowzip_engine::Options {
         // The release's signed checksum list's: a file that doesn't match fails.
         checksum: Some(Hash {
             algo: Algo::Sha256,
@@ -365,7 +365,7 @@ pub(crate) async fn fetch_verified_sized(
         ..net.clone()
     };
     let wrong_size = std::sync::atomic::AtomicBool::new(false);
-    let got = mdm_engine::fetch_while(url, path, opts, |done, total| {
+    let got = flowzip_engine::fetch_while(url, path, opts, |done, total| {
         if let Some(p) = progress {
             use std::sync::atomic::Ordering::Relaxed;
             p.got.store(done, Relaxed);
@@ -378,10 +378,10 @@ pub(crate) async fn fetch_verified_sized(
         within
     })
     .await;
-    let state = mdm_engine::state::state_path(path);
+    let state = flowzip_engine::state::state_path(path);
     let forget = || {
         let _ = std::fs::remove_file(path);
-        let _ = std::fs::remove_file(mdm_engine::naming::part_path(path));
+        let _ = std::fs::remove_file(flowzip_engine::naming::part_path(path));
         let _ = std::fs::remove_file(&state);
     };
     if wrong_size.load(std::sync::atomic::Ordering::Relaxed) {
@@ -391,7 +391,7 @@ pub(crate) async fn fetch_verified_sized(
     }
     match got {
         Ok(_) if sha256_of(path)? == expected => Ok(()),
-        Ok(_) | Err(mdm_engine::Error::ChecksumMismatch(_)) => {
+        Ok(_) | Err(flowzip_engine::Error::ChecksumMismatch(_)) => {
             forget();
             Err(Error::BadChecksum)
         }
@@ -430,7 +430,7 @@ pub fn sum_for(sums: &str, name: &str) -> Option<[u8; 32]> {
     })
 }
 
-/// The yt-dlp to use: the person's own (`chosen`), else MDM's install in `dir`
+/// The yt-dlp to use: the person's own (`chosen`), else FlowZip's install in `dir`
 /// (`dir/yt-dlp/current.json`), if any and still there; else the system's.
 pub fn installed(dir: &Path) -> Option<Installed> {
     // Android: the yt-dlp the APK carries, when it carries one (the Google Play edition's,
@@ -470,13 +470,13 @@ pub fn refreshable(dir: &Path) -> bool {
 }
 
 /// Install the latest yt-dlp release into `dir` unless the installed one is as new, the program
-/// downloaded with MDM's engine (`net`), counted into `progress`. Returns what is installed
-/// afterwards. A system copy doesn't count as installed here: this is the way to get MDM's own
-/// instead (Helpers), and MDM's own then wins ([`installed`]). A version newer than the one in use
+/// downloaded with FlowZip's engine (`net`), counted into `progress`. Returns what is installed
+/// afterwards. A system copy doesn't count as installed here: this is the way to get FlowZip's own
+/// instead (Helpers), and FlowZip's own then wins ([`installed`]). A version newer than the one in use
 /// while a run uses it waits for that run to end (`autoupdate`).
 pub async fn install_latest(
     dir: &Path,
-    net: &mdm_engine::Options,
+    net: &flowzip_engine::Options,
     progress: Option<&update::Progress>,
 ) -> Result<Installed, Error> {
     // The person's own copy: theirs to update (#51).
@@ -492,11 +492,11 @@ pub async fn install_latest(
 /// the runs using yt-dlp end.
 pub(crate) async fn install_with(
     dir: &Path,
-    net: &mdm_engine::Options,
+    net: &flowzip_engine::Options,
     progress: Option<&update::Progress>,
     floor: Option<&str>,
 ) -> Result<autoupdate::Got, Error> {
-    // Windows 7's build: the maintainer's yt-dlp for Windows 7, as MDM's signed list names it.
+    // Windows 7's build: the maintainer's yt-dlp for Windows 7, as the publisher's signed list names it.
     if update::WINDOWS_7 {
         return win7::install_with(dir, net, progress, floor).await;
     }
@@ -525,7 +525,7 @@ pub(crate) struct Source<'a> {
 /// [`install_with`] from `source`.
 pub(crate) async fn install_from(
     dir: &Path,
-    net: &mdm_engine::Options,
+    net: &flowzip_engine::Options,
     progress: Option<&update::Progress>,
     floor: Option<&str>,
     source: &Source<'_>,
@@ -553,7 +553,7 @@ pub(crate) async fn install_from(
     if let Some(current) = own_ytdlp(dir)
         && !newer(&release.tag, &current.version)
         // The same release again only as the folder build, in place of the one-file one that
-        // earlier versions of MDM installed on Windows (#1053).
+        // earlier versions installed on Windows (#1053).
         && !(folder::BUILD && folder::one_file_build(&current.exe))
     {
         return Ok(none()); // never the same again, never older
@@ -737,16 +737,16 @@ mod tests {
     }
 
     #[test]
-    fn mdm_releases_are_checked_against_mdms_own_key() {
-        let sums = include_bytes!("../tests/fixtures/mdm-SHA256SUMS.txt");
-        let sig = include_bytes!("../tests/fixtures/mdm-SHA256SUMS.txt.sig");
-        assert!(signed_by_mdm(sums, sig));
+    fn flowzip_releases_are_checked_against_flowzips_own_key() {
+        let sums = include_bytes!("../tests/fixtures/publisher-SHA256SUMS.txt");
+        let sig = include_bytes!("../tests/fixtures/publisher-SHA256SUMS.txt.sig");
+        assert!(signed_by_publisher(sums, sig));
         let mut forged = sums.to_vec();
         forged[0] = if forged[0] == b'0' { b'1' } else { b'0' };
-        assert!(!signed_by_mdm(&forged, sig));
+        assert!(!signed_by_publisher(&forged, sig));
         // Each key signs for itself only.
         assert!(!signed_by_ytdlp(sums, sig));
-        assert!(!signed_by_mdm(SUMS, SIG));
+        assert!(!signed_by_publisher(SUMS, SIG));
     }
 
     #[test]
@@ -768,7 +768,7 @@ mod tests {
         assert!(sum_for(&sums, "yt-dlp.ex").is_none());
     }
 
-    /// Each system and processor MDM is published for takes yt-dlp's own build for it, and the
+    /// Each system and processor FlowZip is published for takes yt-dlp's own build for it, and the
     /// release's signed list has a checksum for each (a real release's list).
     #[test]
     fn ytdlp_has_a_build_for_each_processor() {
@@ -789,7 +789,7 @@ mod tests {
         assert_eq!(ytdlp_asset_for("linux", "riscv64"), None);
         assert_eq!(ytdlp_asset_for("freebsd", "x86_64"), None);
         // Windows 7's build: none of yt-dlp's own Windows builds starts there any more; the
-        // maintainer's builds for Windows 7 are named in MDM's signed list instead (`win7`).
+        // maintainer's builds for Windows 7 are named in the publisher's signed list instead (`win7`).
         assert_eq!(ytdlp_asset_for("windows7", "x86_64"), Some("yt-dlp.exe"));
         assert_eq!(ytdlp_asset_for("windows7", "x86"), Some("yt-dlp_x86.exe"));
         assert_eq!(ytdlp_asset_for("windows7", "aarch64"), None);

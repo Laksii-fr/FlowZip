@@ -10,10 +10,10 @@ use std::net::{IpAddr, Ipv4Addr, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use mdm_engine::net::Binding;
-use mdm_engine::{DnsChoice, Route};
-use mdm_labserver::{Config, LabServer};
-use mdm_tools::relay::Relay;
+use flowzip_engine::net::Binding;
+use flowzip_engine::{DnsChoice, Route};
+use flowzip_labserver::{Config, LabServer};
+use flowzip_tools::relay::Relay;
 
 const TWO: IpAddr = IpAddr::V4(Ipv4Addr::new(127, 0, 0, 2));
 
@@ -101,7 +101,7 @@ fn plain_and_tunnelled_requests_leave_from_the_adapter() {
     assert!(text.starts_with("HTTP/1.1 200"), "{text}");
     assert!(text.contains("Connection: close") || text.contains("connection: close"));
     let mut want = vec![0; 64 * 1024];
-    mdm_labserver::content::fill(1, 0, &mut want);
+    flowzip_labserver::content::fill(1, 0, &mut want);
     assert_eq!(body(&plain), &want[..], "plain bytes");
 
     // A tunnel (what HTTPS takes), then a request inside it.
@@ -126,7 +126,7 @@ fn plain_and_tunnelled_requests_leave_from_the_adapter() {
     let mut tunnelled = Vec::new();
     let _ = s.read_to_end(&mut tunnelled);
     let mut want = vec![0; 32 * 1024];
-    mdm_labserver::content::fill(2, 0, &mut want);
+    flowzip_labserver::content::fill(2, 0, &mut want);
     assert_eq!(body(&tunnelled), &want[..], "tunnelled bytes");
 
     let log = lab.log();
@@ -248,19 +248,19 @@ fn a_route_change_closes_what_is_open() {
     );
 }
 
-/// The real yt-dlp and ffmpeg, through `mdm_tools::proc` as the app starts them, against the lab
-/// server. Ignored: it needs `MDM_TEST_YTDLP` (yt-dlp's program) and `MDM_TEST_FFMPEG` (ffmpeg's).
+/// The real yt-dlp and ffmpeg, through `flowzip_tools::proc` as the app starts them, against the lab
+/// server. Ignored: it needs `FLOWZIP_TEST_YTDLP` (yt-dlp's program) and `FLOWZIP_TEST_FFMPEG` (ffmpeg's).
 ///
-///   MDM_TEST_YTDLP=…\yt-dlp.exe MDM_TEST_FFMPEG=…\ffmpeg.exe cargo test -p mdm-tools --test relay -- --ignored --nocapture
+///   FLOWZIP_TEST_YTDLP=…\yt-dlp.exe FLOWZIP_TEST_FFMPEG=…\ffmpeg.exe cargo test -p flowzip-tools --test relay -- --ignored --nocapture
 #[test]
 #[ignore]
 fn real_helpers_go_through_the_relay() {
     use std::process::Stdio;
     let (Ok(ytdlp), Ok(ffmpeg)) = (
-        std::env::var("MDM_TEST_YTDLP"),
-        std::env::var("MDM_TEST_FFMPEG"),
+        std::env::var("FLOWZIP_TEST_YTDLP"),
+        std::env::var("FLOWZIP_TEST_FFMPEG"),
     ) else {
-        panic!("set MDM_TEST_YTDLP and MDM_TEST_FFMPEG");
+        panic!("set FLOWZIP_TEST_YTDLP and FLOWZIP_TEST_FFMPEG");
     };
     let ffmpeg_dir = std::path::Path::new(&ffmpeg).parent().unwrap().to_owned();
     let (_rt, lab) = lab();
@@ -282,31 +282,32 @@ fn real_helpers_go_through_the_relay() {
         ours.extend(extra.iter().map(|s| s.to_string()));
         ours
     };
-    let finish = |what: &str, cmd: Result<std::process::Command, mdm_tools::proc::ProcError>| {
-        let mut cmd = match cmd {
-            Ok(c) => c,
-            Err(e) => return (false, format!("refused before starting: {e}")),
-        };
-        cmd.stdout(Stdio::null()).stderr(Stdio::piped());
-        let out = cmd.output().unwrap();
-        let err = String::from_utf8_lossy(&out.stderr).to_string();
-        if std::env::var_os("MDM_TEST_VERBOSE").is_some() {
-            println!(
-                "===== {what}
+    let finish =
+        |what: &str, cmd: Result<std::process::Command, flowzip_tools::proc::ProcError>| {
+            let mut cmd = match cmd {
+                Ok(c) => c,
+                Err(e) => return (false, format!("refused before starting: {e}")),
+            };
+            cmd.stdout(Stdio::null()).stderr(Stdio::piped());
+            let out = cmd.output().unwrap();
+            let err = String::from_utf8_lossy(&out.stderr).to_string();
+            if std::env::var_os("FLOWZIP_TEST_VERBOSE").is_some() {
+                println!(
+                    "===== {what}
 {err}"
-            );
-        }
-        for line in err.lines().filter(|l| {
-            l.contains("ffmpeg command line") || l.contains("Protocol") || l.contains("filter")
-        }) {
-            println!("{what}: {line}");
-        }
-        let tail = err.lines().rev().take(3).collect::<Vec<_>>().join(" | ");
-        (out.status.success(), tail)
-    };
+                );
+            }
+            for line in err.lines().filter(|l| {
+                l.contains("ffmpeg command line") || l.contains("Protocol") || l.contains("filter")
+            }) {
+                println!("{what}: {line}");
+            }
+            let tail = err.lines().rev().take(3).collect::<Vec<_>>().join(" | ");
+            (out.status.success(), tail)
+        };
     let run = |what: &str, url: &str, extra: &[&str]| {
         let cmd =
-            mdm_tools::proc::ytdlp(std::path::Path::new(&ytdlp), &[], &ours(what, extra), url);
+            flowzip_tools::proc::ytdlp(std::path::Path::new(&ytdlp), &[], &ours(what, extra), url);
         finish(what, cmd)
     };
     // A looked-up page whose one format is `url` over `protocol` (what the app hands yt-dlp).
@@ -317,7 +318,7 @@ fn real_helpers_go_through_the_relay() {
             "webpage_url": lab.url("/page"), "url": url, "ext": "mp4", "protocol": protocol,
         });
         std::fs::write(&info, json.to_string()).unwrap();
-        let cmd = mdm_tools::proc::ytdlp_info(
+        let cmd = flowzip_tools::proc::ytdlp_info(
             std::path::Path::new(&ytdlp),
             &[],
             &ours(what, &[]),
@@ -343,7 +344,7 @@ fn real_helpers_go_through_the_relay() {
 
     // 1. Through the adapter: a progressive file (yt-dlp's own requests), and an HLS stream
     //    fetched by ffmpeg (`--downloader m3u8:ffmpeg`).
-    mdm_tools::proc::set_route(bound());
+    flowzip_tools::proc::set_route(bound());
     let (ok, why) = run("progressive", &lab.url("/gen/2M/clip.mp4"), &[]);
     println!("progressive: ok={ok} {why}");
     let (ok2, why2) = run(
@@ -382,16 +383,16 @@ fn real_helpers_go_through_the_relay() {
     }
     assert!(other.accept().is_err(), "nothing connected to that server");
 
-    // 3. gallery-dl (when `MDM_TEST_GALLERYDL` names it): a picture by its direct address.
-    if let Ok(gdl) = std::env::var("MDM_TEST_GALLERYDL") {
+    // 3. gallery-dl (when `FLOWZIP_TEST_GALLERYDL` names it): a picture by its direct address.
+    if let Ok(gdl) = std::env::var("FLOWZIP_TEST_GALLERYDL") {
         lab.clear_log();
         let ours = vec!["-D".into(), dir.path().to_string_lossy().into_owned()];
-        let tool = mdm_tools::chosen::ask(
-            mdm_tools::chosen::Helper::GalleryDl,
+        let tool = flowzip_tools::chosen::ask(
+            flowzip_tools::chosen::Helper::GalleryDl,
             std::path::Path::new(&gdl),
         )
         .expect("gallery-dl answers its version");
-        let cmd = mdm_tools::proc::gallery_dl(&tool, &ours, &lab.url("/gen/64K/picture.jpg"));
+        let cmd = flowzip_tools::proc::gallery_dl(&tool, &ours, &lab.url("/gen/64K/picture.jpg"));
         let (ok, why) = finish("gallery-dl", cmd);
         println!("gallery-dl: ok={ok} {why}");
         let log = print_log("gallery-dl bound to 127.0.0.2");
@@ -409,7 +410,7 @@ fn real_helpers_go_through_the_relay() {
 
     // 4. The adapter down: refused before yt-dlp starts.
     lab.clear_log();
-    mdm_tools::proc::set_route(Route::Down {
+    flowzip_tools::proc::set_route(Route::Down {
         label: "Lab adapter".into(),
     });
     let (ok4, why4) = run("down", &lab.url("/gen/2M/clip2.mp4"), &[]);

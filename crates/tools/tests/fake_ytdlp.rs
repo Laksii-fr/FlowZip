@@ -5,14 +5,14 @@
 //!
 //! One program, three roles (no test harness, `harness = false`):
 //! - run as `fake-ytdlp[.exe]` (a copy of itself): it is yt-dlp;
-//! - run with `MDM_SUBS_RETRY_SECS` set (the retry's pause, shortened): it runs the checks;
+//! - run with `FLOWZIP_SUBS_RETRY_SECS` set (the retry's pause, shortened): it runs the checks;
 //! - run plainly (`cargo test`): it runs itself again with that variable, the way to set it
 //!   without touching its own environment.
 //!
 //! #769: with `page.json` beside it, the fake's page is that one (its formats' addresses on a lab
 //! server, `{LINK}` replaced by a name of its own each look-up); asked for its choice
-//! (`-O "MDMJ %()j"`) it answers as yt-dlp does after choosing; and asked to download a choice
-//! whose streams are already there (MDM's engine downloaded them), it merges them as yt-dlp
+//! (`-O "FZPJ %()j"`) it answers as yt-dlp does after choosing; and asked to download a choice
+//! whose streams are already there (FlowZip's engine downloaded them), it merges them as yt-dlp
 //! does ("has already been downloaded"), downloading only what isn't there.
 //!
 //! #686: with `page-signed-in.json` beside it too, a look-up with the browser's cookies gets that
@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{Duration, Instant};
 
-use mdm_tools::video::{State, SubReason, Subs, VideoJob};
+use flowzip_tools::video::{State, SubReason, Subs, VideoJob};
 
 fn main() -> ExitCode {
     let me = std::env::current_exe().expect("own path");
@@ -37,7 +37,7 @@ fn main() -> ExitCode {
     if name.as_deref() == Some("fake-ffprobe") {
         return fake_ffprobe();
     }
-    if std::env::var_os("MDM_SUBS_RETRY_SECS").is_some() {
+    if std::env::var_os("FLOWZIP_SUBS_RETRY_SECS").is_some() {
         private_cookie_checks(&me);
         proxy_checks(&me);
         held_output_checks(&me);
@@ -59,7 +59,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let status = Command::new(&me)
-        .env("MDM_SUBS_RETRY_SECS", "1")
+        .env("FLOWZIP_SUBS_RETRY_SECS", "1")
         .status()
         .expect("run the checks");
     if status.success() {
@@ -122,7 +122,7 @@ fn fake_ytdlp() -> ExitCode {
     if args.first().map(String::as_str) == Some("--linger") {
         return linger(Path::new(&args[1]), args.get(2).map(String::as_str));
     }
-    // `--version` as yt-dlp answers it, and nothing else: MDM asks a yt-dlp it didn't install
+    // `--version` as yt-dlp answers it, and nothing else: FlowZip asks a yt-dlp it didn't install
     // whether it has `--js-runtimes` (2025.11.12, #1448) before telling it of this computer's
     // JavaScript runtime. Not a run of its own (not in the logs below).
     if args == ["--version"] {
@@ -137,7 +137,7 @@ fn fake_ytdlp() -> ExitCode {
     };
     let has = |flag: &str| args.iter().any(|a| a == flag);
     // Every `--fixup` given (the last counts): told both to fix up and not to is a mistake of
-    // MDM's, and fails the run.
+    // FlowZip's, and fails the run.
     let fixups: Vec<&str> = args
         .iter()
         .enumerate()
@@ -186,7 +186,7 @@ fn fake_ytdlp() -> ExitCode {
         use std::io::Write;
         let kind = if has("-J") {
             "J"
-        } else if after("-O").is_some_and(|o| o.starts_with("MDMJ")) {
+        } else if after("-O").is_some_and(|o| o.starts_with("FZPJ")) {
             "O"
         } else {
             "D"
@@ -271,8 +271,8 @@ fn fake_ytdlp() -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
-    // #769: the choice (`-O "MDMJ %()j"`), as yt-dlp prints it after choosing the formats.
-    if after("-O").is_some_and(|o| o.starts_with("MDMJ")) {
+    // #769: the choice (`-O "FZPJ %()j"`), as yt-dlp prints it after choosing the formats.
+    if after("-O").is_some_and(|o| o.starts_with("FZPJ")) {
         let info =
             std::fs::read_to_string(after("--load-info-json").expect("a page")).expect("the page");
         let info: serde_json::Value = serde_json::from_str(&info).expect("json");
@@ -303,7 +303,7 @@ fn fake_ytdlp() -> ExitCode {
                 &format!("\"available_at\":{soon}"),
             )
             .replace("from=SOON", &format!("from={}", soon * 1000));
-        println!("MDMJ {chosen}");
+        println!("FZPJ {chosen}");
         return ExitCode::SUCCESS;
     }
     let template = after("-o").expect("-o");
@@ -338,11 +338,11 @@ fn fake_ytdlp() -> ExitCode {
     // so, then the stream ends (30 blocks in) and yt-dlp merges them into `<stem>.mp4` as its ffmpeg
     // does (`FAKEMP4 `, the picture's then the sound's), keeping them only with `-k`.
     // `live-late`: as ffmpeg opens its file late and writes its first block later still: after
-    // `MDMQ` it waits (30 s at most) for `open.txt` in the folder, creates the `.part` empty, then
+    // `FZPQ` it waits (30 s at most) for `open.txt` in the folder, creates the `.part` empty, then
     // waits (30 s at most) for `go.txt` before it writes as `live` does.
     if mode.starts_with("live") && !(mode == "live-renamed-fails" && tried > 0) {
         use std::io::Write;
-        println!("MDMQ 96 1280x720");
+        println!("FZPQ 96 1280x720");
         let part = format!(
             "{}.part",
             template.replace("%(ext)s", "mp4").replace("%%", "%")
@@ -379,7 +379,7 @@ fn fake_ytdlp() -> ExitCode {
                     drop((video, audio));
                     std::fs::rename(format!("{v}.part"), &v).unwrap();
                     std::fs::rename(format!("{a}.part"), &a).unwrap();
-                    println!("MDMQ 1+2 1280x720");
+                    println!("FZPQ 1+2 1280x720");
                     let output = template.replace("%(ext)s", "mp4").replace("%%", "%");
                     let mut merged = b"FAKEMP4 ".to_vec();
                     merged.extend(std::fs::read(&v).unwrap());
@@ -389,7 +389,7 @@ fn fake_ytdlp() -> ExitCode {
                         std::fs::remove_file(&v).unwrap();
                         std::fs::remove_file(&a).unwrap();
                     }
-                    println!("MDMF {output}");
+                    println!("FZPF {output}");
                     return ExitCode::SUCCESS;
                 }
                 std::thread::sleep(Duration::from_millis(100));
@@ -443,7 +443,7 @@ fn fake_ytdlp() -> ExitCode {
             );
             if ends && written >= 30 * chunk.len() {
                 drop(file);
-                println!("MDMP {written} {written} NA 650000 96");
+                println!("FZPP {written} {written} NA 650000 96");
                 let video = template.replace("%(ext)s", "mp4").replace("%%", "%");
                 std::fs::rename(&part, &video).unwrap();
                 // Copied under another name, then renamed: `recorded.bin` is there only whole
@@ -460,8 +460,8 @@ fn fake_ytdlp() -> ExitCode {
                     );
                     return ExitCode::FAILURE;
                 }
-                if args.iter().any(|a| a.starts_with("post_process:MDMM")) {
-                    println!("MDMM {video}");
+                if args.iter().any(|a| a.starts_with("post_process:FZPM")) {
+                    println!("FZPM {video}");
                 }
                 if fixup != "never" {
                     let mut fixed = b"FAKEMP4 ".to_vec();
@@ -483,7 +483,7 @@ fn fake_ytdlp() -> ExitCode {
                     if !has("-k") {
                         std::fs::remove_file(&video).unwrap();
                     }
-                    println!("MDMF {sound}");
+                    println!("FZPF {sound}");
                     return ExitCode::SUCCESS;
                 }
                 let go = || {
@@ -495,7 +495,7 @@ fn fake_ytdlp() -> ExitCode {
                 if mode == "live-ends-gate" {
                     go();
                 }
-                println!("MDMF {video}");
+                println!("FZPF {video}");
                 if mode == "live-ends-slow" {
                     go();
                 }
@@ -527,12 +527,12 @@ fn fake_ytdlp() -> ExitCode {
     // read on a slow machine.
     if mode == "merge" {
         use std::io::Write;
-        println!("MDMQ 137+140 1920x1080");
-        println!("MDMP 3000 3000 NA 1000 137");
-        println!("MDMP 1000 1000 NA 1000 140");
+        println!("FZPQ 137+140 1920x1080");
+        println!("FZPP 3000 3000 NA 1000 137");
+        println!("FZPP 1000 1000 NA 1000 140");
         let video = template.replace("%(ext)s", "mp4").replace("%%", "%");
-        if args.iter().any(|a| a.starts_with("post_process:MDMM")) {
-            println!("MDMM {video}");
+        if args.iter().any(|a| a.starts_with("post_process:FZPM")) {
+            println!("FZPM {video}");
         }
         let temp = video.replace(".mp4", ".temp.mp4");
         let mut file = std::fs::File::create(&temp).unwrap();
@@ -550,29 +550,29 @@ fn fake_ytdlp() -> ExitCode {
         drop(file);
         std::thread::sleep(Duration::from_millis(1200));
         std::fs::rename(&temp, &video).unwrap();
-        println!("MDMF {video}");
+        println!("FZPF {video}");
         return ExitCode::SUCCESS;
     }
     // A merge that fails (a stream ffmpeg can't read): the streams stay, whole, as yt-dlp leaves
     // them, and the merge's file half written.
     if mode == "merge-fails" {
-        println!("MDMQ 137+aud-English 1920x1080");
-        println!("MDMP 3000 3000 NA 1000 137");
-        println!("MDMP 1000 1000 NA 1000 aud-English");
+        println!("FZPQ 137+aud-English 1920x1080");
+        println!("FZPP 3000 3000 NA 1000 137");
+        println!("FZPP 1000 1000 NA 1000 aud-English");
         let video = template.replace("%(ext)s", "mp4").replace("%%", "%");
         std::fs::write(video.replace(".mp4", ".f137.mp4"), [0u8; 3000]).unwrap();
         // An HLS sound, named as yt-dlp names its rendition.
         std::fs::write(video.replace(".mp4", ".faud-English.mp4"), [0u8; 1000]).unwrap();
-        if args.iter().any(|a| a.starts_with("post_process:MDMM")) {
-            println!("MDMM {video}");
+        if args.iter().any(|a| a.starts_with("post_process:FZPM")) {
+            println!("FZPM {video}");
         }
         std::fs::write(video.replace(".mp4", ".temp.mp4"), [0u8; 1200]).unwrap();
         std::thread::sleep(Duration::from_millis(300));
         eprintln!("ERROR: Postprocessing: Conversion failed!");
         return ExitCode::FAILURE;
     }
-    println!("MDMP 1024 4096 NA 1000 18");
-    println!("MDMQ 18 640x360");
+    println!("FZPP 1024 4096 NA 1000 18");
+    println!("FZPQ 18 640x360");
     // #79: it falls over mid-way, leaving a helper running (Windows: the launcher's child).
     if mode == "crash" {
         let me = std::env::current_exe().unwrap();
@@ -599,7 +599,7 @@ fn fake_ytdlp() -> ExitCode {
     if mode == "odd-lines" {
         out_bytes(b"\xff\xfe [download] Destination: \xde\xfd.mp4\n");
         println!("not one of our lines");
-        println!("MDMP NA NA NA NA");
+        println!("FZPP NA NA NA NA");
     }
     // #79: silent for a while, as when ffmpeg merges a long video.
     if let Some(secs) = mode.strip_prefix("quiet:") {
@@ -623,7 +623,7 @@ fn fake_ytdlp() -> ExitCode {
     }
     // #569: the format asked for, for the checks.
     std::fs::write(dir.join("format.txt"), &format).unwrap();
-    // #769: a choice whose streams MDM's engine downloaded: merged as yt-dlp merges them.
+    // #769: a choice whose streams FlowZip's engine downloaded: merged as yt-dlp merges them.
     if let Some(info) = after("--load-info-json")
         .and_then(|f| std::fs::read_to_string(f).ok())
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
@@ -685,9 +685,9 @@ fn fake_ytdlp() -> ExitCode {
         }
         // #736: several streams are merged as yt-dlp's ffmpeg does, said first when asked
         // (`post_process:` print), into `<stem>.temp.mp4`, growing for a while, then renamed.
-        if streams.len() > 1 && args.iter().any(|a| a.starts_with("post_process:MDMM")) {
-            println!("MDMQ {} 1920x1080", chosen["format_id"].as_str().unwrap());
-            println!("MDMM {output}");
+        if streams.len() > 1 && args.iter().any(|a| a.starts_with("post_process:FZPM")) {
+            println!("FZPQ {} 1920x1080", chosen["format_id"].as_str().unwrap());
+            println!("FZPM {output}");
             let temp = output.replace(".mp4", ".temp.mp4");
             let step = merged.len().div_ceil(5);
             for k in 1..=5 {
@@ -700,7 +700,7 @@ fn fake_ytdlp() -> ExitCode {
         } else if let Err(failed) = python_write(&output, &merged) {
             return failed;
         }
-        println!("MDMF {output}");
+        println!("FZPF {output}");
         return ExitCode::SUCCESS;
     }
     if !has("--skip-download") {
@@ -718,7 +718,7 @@ fn fake_ytdlp() -> ExitCode {
         std::fs::write(&video, content).unwrap();
         if mode == "odd-lines" {
             // The path in a one-byte code page: every letter beyond ASCII one byte, not UTF-8.
-            let mut line = b"MDMF ".to_vec();
+            let mut line = b"FZPF ".to_vec();
             line.extend(
                 video
                     .chars()
@@ -727,14 +727,14 @@ fn fake_ytdlp() -> ExitCode {
             line.push(b'\n');
             out_bytes(&line);
         } else {
-            println!("MDMF {video}");
+            println!("FZPF {video}");
         }
     }
     ExitCode::SUCCESS
 }
 
 /// #1662: a part (`--download-sections "*<from>-<to>"`), downloaded as yt-dlp's ffmpeg downloads
-/// one: each chosen stream read from its address (MDM's server's, with the engine; the lab's
+/// one: each chosen stream read from its address (FlowZip's server's, with the engine; the lab's
 /// otherwise) from where the part starts, by its share of the stream (the page's `duration`),
 /// over one open-ended request as ffmpeg asks (`Range: bytes=<start>-`), until it has the part's
 /// share; joined into `<output>.part`, then the file, said. `part-gate` (mode): half-way through
@@ -775,7 +775,7 @@ fn fake_part(
     let chosen = choice(&info, format, &template.replace("%%", "%"));
     let duration = info["duration"].as_f64().unwrap_or(100.0);
     println!(
-        "MDMQ {} 1280x720",
+        "FZPQ {} 1280x720",
         chosen["format_id"].as_str().unwrap_or("NA")
     );
     let output = chosen["filename"].as_str().unwrap().to_owned();
@@ -843,23 +843,23 @@ fn fake_part(
     std::fs::write(dir.join("part-urls.txt"), urls.join("\n")).unwrap();
     drop(file);
     std::fs::rename(&part, &output).unwrap();
-    println!("MDMF {output}");
+    println!("FZPF {output}");
     ExitCode::SUCCESS
 }
 
-/// #1662: a part of a video, its streams read through MDM's server (`partserve`) at MDM's pace,
+/// #1662: a part of a video, its streams read through FlowZip's server (`partserve`) at FlowZip's pace,
 /// only from where the part starts, in requests of a few MB; without the engine yt-dlp's ffmpeg
 /// reads them itself. A quick cut asks yt-dlp for nothing more; an exact one for its keyframes
 /// at the cuts and the encoders the ffmpeg has. No subtitles, no chapters. Stopped, it starts
 /// again and ends whole; under a speed limit it takes as long as the limit makes it.
 fn part_checks(me: &Path) {
-    use mdm_labserver::{Config, LabServer, content};
-    use mdm_tools::part::Part;
+    use flowzip_labserver::{Config, LabServer, content};
+    use flowzip_tools::part::Part;
     let rt = tokio::runtime::Runtime::new().unwrap();
     let lab = rt.block_on(LabServer::start(Config::default())).unwrap();
-    let engine = |limit: Option<u64>| mdm_tools::streams::Engine {
+    let engine = |limit: Option<u64>| flowzip_tools::streams::Engine {
         handle: rt.handle().clone(),
-        opts: mdm_engine::Options {
+        opts: flowzip_engine::Options {
             max_connections: 4,
             retry_delay: Duration::from_millis(50),
             speed_limit: limit,
@@ -897,7 +897,7 @@ fn part_checks(me: &Path) {
     };
     let start = |tools: &Path,
                  out: &Path,
-                 engine: Option<mdm_tools::streams::Engine>,
+                 engine: Option<flowzip_tools::streams::Engine>,
                  part: Part,
                  ffmpeg: Option<&Path>| {
         // Started again in the same folder: the fake there already (a stopped one's program may
@@ -929,7 +929,7 @@ fn part_checks(me: &Path) {
             engine,
             None,
             Some(part),
-            mdm_tools::video::Container::Mp4,
+            flowzip_tools::video::Container::Mp4,
         )
         .expect("started")
     };
@@ -964,7 +964,7 @@ fn part_checks(me: &Path) {
     };
     let read = |dir: &Path, name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
 
-    // A quick cut through MDM's server, held half-way until its progress is seen (a fast
+    // A quick cut through FlowZip's server, held half-way until its progress is seen (a fast
     // machine reads the whole part between two looks).
     let (tools, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     std::fs::write(out.path().join("mode.txt"), "part-gate").unwrap();
@@ -977,7 +977,7 @@ fn part_checks(me: &Path) {
     assert!(matches!(p.state, State::Done(_)), "{:?}: {log:?}", p.state);
     assert!(
         p.helper.is_none(),
-        "MDM's connections, not yt-dlp's own: {:?}",
+        "FlowZip's connections, not yt-dlp's own: {:?}",
         p.helper
     );
     let saved = out.path().join("Talk.mp4");
@@ -1008,7 +1008,7 @@ fn part_checks(me: &Path) {
             && urls
                 .lines()
                 .all(|u| u.starts_with("http://127.0.0.1:") && !u.starts_with(lab_at.as_str())),
-        "read through MDM's server: {urls}"
+        "read through FlowZip's server: {urls}"
     );
     assert!(
         read(out.path(), "part-status.txt")
@@ -1025,7 +1025,7 @@ fn part_checks(me: &Path) {
     );
     assert!(
         log.iter()
-            .any(|l| l == "ffmpeg reads the part through MDM's connections"),
+            .any(|l| l == "ffmpeg reads the part through FlowZip's connections"),
         "{log:?}"
     );
     // Its progress: the bytes brought in, against the part's share of the streams (1.5 MB); some
@@ -1061,10 +1061,10 @@ fn part_checks(me: &Path) {
         lab.log()
             .iter()
             .any(|e| e.user_agent.as_deref() == Some("FakeTube/1")),
-        "yt-dlp's headers for the stream go with MDM's requests"
+        "yt-dlp's headers for the stream go with FlowZip's requests"
     );
 
-    // An exact cut: keyframes at the cuts, and the encoders the ffmpeg has (MDM's own build's).
+    // An exact cut: keyframes at the cuts, and the encoders the ffmpeg has (the publisher's own build's).
     let (tools, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let ffmpeg = tools
         .path()
@@ -1152,7 +1152,7 @@ fn part_checks(me: &Path) {
         "the limit held: {took:?}"
     );
 
-    // Without MDM's engine, yt-dlp's ffmpeg reads the streams itself: the same part.
+    // Without FlowZip's engine, yt-dlp's ffmpeg reads the streams itself: the same part.
     let (tools, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let job = start(tools.path(), out.path(), None, part, None);
     let (p, _) = wait(&job);
@@ -1299,7 +1299,7 @@ const MARK: &[u8] = b"FAKEMP4 ";
 /// How fast the fake recordings play: what ffprobe (the fake) says of their length.
 const BYTES_PER_SECOND: f64 = 100_000.0;
 
-/// MDM's ffprobe asked how long a file plays (its last argument, `file:<path>`), as JSON: its
+/// FlowZip's ffprobe asked how long a file plays (its last argument, `file:<path>`), as JSON: its
 /// bytes (after [`MARK`]) at [`BYTES_PER_SECOND`], the file's and each stream's (an MP4: a picture
 /// and a sound; a recording's part: one). `ffprobe-mode.txt` beside it: `short` (an MP4 plays
 /// half as long), `short-sound` (an MP4's sound does), `estimate` (said estimated from the
@@ -1345,14 +1345,14 @@ fn fake_ffprobe() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// MDM's ffmpeg making a live stream's recording an MP4 (`-i file:<.part> [-i file:<.part>…] …
+/// The publisher's ffmpeg making a live stream's recording an MP4 (`-i file:<.part> [-i file:<.part>…] …
 /// file:<out>`): the recordings copied one after the other after [`MARK`], taking a second. Its
 /// runs counted in `ffmpeg-runs.txt` beside the (first) recording; `ffmpeg-mode.txt` there:
 /// `fail` (half written, then an error), `tiny` (a few bytes, no error), `short` (four fifths, no
 /// error) or `linger` (its file there 2 s before it ends).
 fn fake_ffmpeg() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    // #1662: its encoders, as MDM's own Windows build (LGPL: no x264) lists them.
+    // #1662: its encoders, as FlowZip's own Windows build (LGPL: no x264) lists them.
     if args.iter().any(|a| a == "-encoders") {
         println!(
             "Encoders:\n V..... = Video\n A..... = Audio\n ------\n V....D libopenh264          OpenH264 H.264\n V.S..D mpeg4                MPEG-4 part 2\n V....D libvpx-vp9           libvpx VP9\n A....D aac                  AAC (Advanced Audio Coding)\n A....D libopus              libopus Opus"
@@ -1422,7 +1422,7 @@ fn fake_in(me: &Path, dir: &Path) -> PathBuf {
 /// Options' browser store is on: inspect arguments received by an actual child process for
 /// look-ups and downloads, both private (empty, own header, own jar) and ordinary requests.
 fn private_cookie_checks(me: &Path) {
-    use mdm_tools::proc::{BrowserCookies, FromBrowser, set_browser_cookies};
+    use flowzip_tools::proc::{BrowserCookies, FromBrowser, set_browser_cookies};
     set_browser_cookies(BrowserCookies::new("firefox", "normal-profile"));
     let private = FromBrowser {
         private: true,
@@ -1433,7 +1433,7 @@ fn private_cookie_checks(me: &Path) {
         ..private.clone()
     };
     let jar = FromBrowser {
-        jar: vec![mdm_ipc::BrowserCookie {
+        jar: vec![flowzip_ipc::BrowserCookie {
             name: "sid".into(),
             value: "private".into(),
             domain: "video.example".into(),
@@ -1448,7 +1448,7 @@ fn private_cookie_checks(me: &Path) {
         let exe = fake_in(me, tools.path());
         std::fs::write(tools.path().join("record-cookie-args"), "").unwrap();
         let url = "https://video.example/talk";
-        mdm_tools::resolve::look_up(&exe, url, &browser).unwrap();
+        flowzip_tools::resolve::look_up(&exe, url, &browser).unwrap();
         let job = VideoJob::start(
             &exe,
             url,
@@ -1515,7 +1515,7 @@ fn private_cookie_checks(me: &Path) {
     let tools = tempfile::tempdir().unwrap();
     let exe = fake_in(me, tools.path());
     std::fs::write(tools.path().join("record-cookie-args"), "").unwrap();
-    let error = mdm_tools::resolve::look_up(
+    let error = flowzip_tools::resolve::look_up(
         &exe,
         "https://www.youtube.com/watch?v=members0000",
         &private,
@@ -1531,7 +1531,7 @@ fn private_cookie_checks(me: &Path) {
     let exe = fake_in(me, tools.path());
     std::fs::write(tools.path().join("record-cookie-args"), "").unwrap();
     set_browser_cookies(BrowserCookies::new("chrome", "unreadable"));
-    let found = mdm_tools::proc::look_up(
+    let found = flowzip_tools::proc::look_up(
         &exe,
         &["-J".to_owned()],
         "https://video.example/store-unreadable",
@@ -1554,7 +1554,7 @@ fn proxy_checks(me: &Path) {
     let out = tempfile::tempdir().unwrap();
     let exe = fake_in(me, tools.path());
     std::fs::write(tools.path().join("record-cookie-args"), "").unwrap();
-    mdm_tools::proc::set_proxy(mdm_engine::Proxy::Pac {
+    flowzip_tools::proc::set_proxy(flowzip_engine::Proxy::Pac {
         script: std::sync::Arc::from(
             "function FindProxyForURL(u,h){return h=='video.example'?'PROXY 127.0.0.1:3128':'DIRECT';}",
         ),
@@ -1582,7 +1582,7 @@ fn proxy_checks(me: &Path) {
         assert!(Instant::now() < until, "still running: {progress:?}");
         std::thread::sleep(Duration::from_millis(20));
     };
-    mdm_tools::proc::set_proxy(mdm_engine::Proxy::None);
+    flowzip_tools::proc::set_proxy(flowzip_engine::Proxy::None);
     assert!(matches!(progress.state, State::Done(_)), "{progress:?}");
     let runs: Vec<Vec<String>> = std::fs::read_to_string(tools.path().join("cookie-args.jsonl"))
         .unwrap()
@@ -1624,7 +1624,7 @@ fn held_output_checks(me: &Path) {
     std::fs::write(tools.path().join("hold-output"), "").unwrap();
     let started = Instant::now();
     let looked =
-        mdm_tools::resolve::look_up(&exe, "https://video.example/talk", &Default::default());
+        flowzip_tools::resolve::look_up(&exe, "https://video.example/talk", &Default::default());
     let took = started.elapsed();
     assert!(looked.is_ok(), "look-up: {:?}", looked.err());
     assert!(
@@ -1653,7 +1653,7 @@ fn held_output_checks(me: &Path) {
 }
 
 /// Download with `subs` while the fake behaves as `mode`; the end state, its log and folder.
-fn download(me: &Path, mode: &str, subs: &Subs) -> (mdm_tools::video::Progress, Vec<String>) {
+fn download(me: &Path, mode: &str, subs: &Subs) -> (flowzip_tools::video::Progress, Vec<String>) {
     let (p, files, _out) = download_as(me, mode, subs, "b", "Talk");
     (p, files)
 }
@@ -1665,7 +1665,11 @@ fn download_as(
     subs: &Subs,
     selector: &str,
     stem: &str,
-) -> (mdm_tools::video::Progress, Vec<String>, tempfile::TempDir) {
+) -> (
+    flowzip_tools::video::Progress,
+    Vec<String>,
+    tempfile::TempDir,
+) {
     let tools = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
     std::fs::write(out.path().join("mode.txt"), mode).unwrap();
@@ -1716,7 +1720,7 @@ fn saved_checks(me: &Path) {
     let shown: Arc<Mutex<Vec<(PathBuf, Instant)>>> = Arc::default();
     let hook = {
         let shown = shown.clone();
-        mdm_engine::FileHook::new(move |p: &Path| {
+        flowzip_engine::FileHook::new(move |p: &Path| {
             std::thread::sleep(Duration::from_secs(2));
             shown.lock().unwrap().push((p.to_owned(), Instant::now()));
         })
@@ -1737,7 +1741,7 @@ fn saved_checks(me: &Path) {
         None,
         Some(hook),
         None,
-        mdm_tools::video::Container::Mp4,
+        flowzip_tools::video::Container::Mp4,
     )
     .expect("started");
     let end = Instant::now() + Duration::from_secs(120);
@@ -1769,7 +1773,7 @@ fn saved_checks(me: &Path) {
     println!("saved_checks: marked before done; the slowest look at the progress took {slowest:?}");
 }
 
-fn log_of(p: &mdm_tools::video::Progress) -> Vec<String> {
+fn log_of(p: &flowzip_tools::video::Progress) -> Vec<String> {
     p.events.iter().map(|(_, t)| t.clone()).collect()
 }
 
@@ -1851,7 +1855,7 @@ fn merge_checks(me: &Path) {
 /// single file moved into one (`--remux-video mkv`), on the choice's run and the download's alike;
 /// a sound alone keeps its own file (an MP4 merge as before, no remux), and so does an MP4 video.
 fn container_checks(me: &Path) {
-    use mdm_tools::video::Container;
+    use flowzip_tools::video::Container;
     let runs_of = |selector: &str, container: Container| -> Vec<Vec<String>> {
         let tools = tempfile::tempdir().unwrap();
         let out = tempfile::tempdir().unwrap();
@@ -1950,7 +1954,7 @@ fn container_checks(me: &Path) {
 /// format and skips the download, the first subtitle file is the download's, the others beside
 /// it; refused ones are asked again as beside a video; none saved fails it, said so.
 fn subs_only_checks(me: &Path) {
-    use mdm_tools::resolve::SUBS_ONLY;
+    use flowzip_tools::resolve::SUBS_ONLY;
     let subs = |langs: &[&str]| Subs {
         langs: langs.iter().map(|l| l.to_string()).collect(),
         automatic: true,
@@ -1996,7 +2000,7 @@ fn subs_only_checks(me: &Path) {
 fn job_checks(me: &Path) {
     let none = Subs::default();
 
-    // Silent for 30 s (ffmpeg merging a long video): no timeout of MDM's own ends it.
+    // Silent for 30 s (ffmpeg merging a long video): no timeout of FlowZip's own ends it.
     let (p, files, _o) = download_as(me, "quiet:30", &none, "b", "Talk");
     assert!(matches!(p.state, State::Done(_)), "quiet: {:?}", p.state);
     assert_eq!(files, ["Talk.mp4"]);
@@ -2090,7 +2094,7 @@ fn job_checks(me: &Path) {
 /// when that look-up had to leave the cookies out. A look-up that doesn't offer the choice made,
 /// a failed one, and every run after the first read the page afresh.
 fn preloaded_checks(me: &Path) {
-    use mdm_tools::video::{InfoSlot, Preloaded};
+    use flowzip_tools::video::{InfoSlot, Preloaded};
     let run = |mode: &str, preloaded: Option<Preloaded>| {
         let tools = tempfile::tempdir().unwrap();
         let out = tempfile::tempdir().unwrap();
@@ -2112,7 +2116,7 @@ fn preloaded_checks(me: &Path) {
             None,
             None,
             None,
-            mdm_tools::video::Container::Mp4,
+            flowzip_tools::video::Container::Mp4,
         )
         .expect("started");
         let end = Instant::now() + Duration::from_secs(120);
@@ -2176,7 +2180,7 @@ fn preloaded_checks(me: &Path) {
     // moved to the alternative the site lists, as a fresh look-up's would be, and yt-dlp
     // downloads from that list without reading the page again. The servers are the test's
     // (`check_servers_with`): none is ever asked.
-    mdm_tools::video::check_servers_with(
+    flowzip_tools::video::check_servers_with(
         |host| host.contains("sn-alive"),
         |link| link.contains("sn-alive"),
     );
@@ -2204,8 +2208,8 @@ fn preloaded_checks(me: &Path) {
 /// #69: a list is told from a video, listed whole as it comes (thousands, in order), a channel a
 /// page at a time, and a listing stops when asked, ending yt-dlp.
 fn list_checks(me: &Path) {
-    use mdm_tools::playlist::{Listing, PAGE};
-    use mdm_tools::resolve::{Looked, look_up};
+    use flowzip_tools::playlist::{Listing, PAGE};
+    use flowzip_tools::resolve::{Looked, look_up};
     let tools = tempfile::tempdir().unwrap();
     let exe = fake_in(me, tools.path());
     let none = Default::default();
@@ -2236,7 +2240,7 @@ fn list_checks(me: &Path) {
 
     // #352: cookies that leave yt-dlp nothing to offer: the same page without them.
     let page = "https://cookies.example/none";
-    let cookies = mdm_tools::proc::FromBrowser {
+    let cookies = flowzip_tools::proc::FromBrowser {
         cookies: Some("LOGIN_INFO=l; SAPISID=s".into()),
         ..Default::default()
     };
@@ -2245,14 +2249,14 @@ fn list_checks(me: &Path) {
         Looked::Video(_)
     ));
     let (args, _file) = cookies.args(page).unwrap();
-    let out =
-        mdm_tools::proc::look_up(&exe, &["-J".to_owned()], page, Duration::from_secs(30)).unwrap();
+    let out = flowzip_tools::proc::look_up(&exe, &["-J".to_owned()], page, Duration::from_secs(30))
+        .unwrap();
     assert!(!out.without_cookies, "no cookies, so nothing to retry");
     let first = ["-J".to_owned()]
         .into_iter()
         .chain(args)
         .collect::<Vec<_>>();
-    let out = mdm_tools::proc::look_up(&exe, &first, page, Duration::from_secs(30)).unwrap();
+    let out = flowzip_tools::proc::look_up(&exe, &first, page, Duration::from_secs(30)).unwrap();
     assert!(out.without_cookies, "the second look-up, without them");
 
     // Six thousand, whole: all of them, in order, the private ones marked.
@@ -2354,17 +2358,17 @@ fn checks(me: &Path) {
     assert_eq!(p.sub_problems.len(), 1);
 }
 
-/// #769: MDM's engine downloads what yt-dlp chose, from a lab server: each stream over several
+/// #769: FlowZip's engine downloads what yt-dlp chose, from a lab server: each stream over several
 /// connections, within yt-dlp's `http_chunk_size`, into the files yt-dlp then merges; a stopped
 /// one goes on from where it stopped; an address that expires is asked of yt-dlp again; a new
 /// speed limit applies at once; and a stream in pieces stays yt-dlp's to download, said so.
 fn engine_checks(me: &Path) {
-    use mdm_labserver::{Config, LabServer, content};
+    use flowzip_labserver::{Config, LabServer, content};
     let rt = tokio::runtime::Runtime::new().unwrap();
     let lab = rt.block_on(LabServer::start(Config::default())).unwrap();
-    let engine = |connections: u32| mdm_tools::streams::Engine {
+    let engine = |connections: u32| flowzip_tools::streams::Engine {
         handle: rt.handle().clone(),
-        opts: mdm_engine::Options {
+        opts: flowzip_engine::Options {
             max_connections: connections,
             retry_delay: Duration::from_millis(50),
             ..Default::default()
@@ -2485,7 +2489,7 @@ fn engine_checks(me: &Path) {
         std::fs::read_dir(out.path())
             .unwrap()
             .filter_map(Result::ok)
-            .all(|e| !e.file_name().to_string_lossy().contains(".mdm.")),
+            .all(|e| !e.file_name().to_string_lossy().contains(".flowzip.")),
         "no part file or state left"
     );
 
@@ -2595,7 +2599,7 @@ fn engine_checks(me: &Path) {
     job.stop();
     let (p, _) = wait(&job);
     assert_eq!(p.state, State::Stopped);
-    let state = mdm_engine::state::state_path(&out.path().join("Talk.f137.mp4"));
+    let state = flowzip_engine::state::state_path(&out.path().join("Talk.f137.mp4"));
     assert!(state.exists(), "the resume state is kept");
     let job = start(tools.path(), out.path(), 2);
     job.set_speed_limit(None);
@@ -2649,7 +2653,7 @@ fn engine_checks(me: &Path) {
     assert!(matches!(p.state, State::Done(_)), "{:?}: {log:?}", p.state);
     assert_eq!(
         p.helper,
-        Some(mdm_tools::streams::Helper::Protocol("rtmp".into()))
+        Some(flowzip_tools::streams::Helper::Protocol("rtmp".into()))
     );
     assert!(
         log.iter()
@@ -2662,20 +2666,20 @@ fn engine_checks(me: &Path) {
 }
 
 /// A live stream's recording, stopped and saved (`VideoJob::save`): yt-dlp (the fake, `live`
-/// modes) records `Talk.mp4.part` as MPEG-TS through MDM's engine's look-up path (the page says
-/// `is_live`), MDM's ffmpeg (the fake, as `fake-ffmpeg`) makes it an MP4. What it records shows
+/// modes) records `Talk.mp4.part` as MPEG-TS through FlowZip's engine's look-up path (the page says
+/// `is_live`), the publisher's ffmpeg (the fake, as `fake-ffmpeg`) makes it an MP4. What it records shows
 /// as it grows; saved, it is a video and nothing else is left; whatever fails, nothing recorded
 /// is lost, and yt-dlp never starts again once saving.
 fn recording_checks(me: &Path) {
-    use mdm_tools::video::LiveState;
+    use flowzip_tools::video::LiveState;
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let engine = || mdm_tools::streams::Engine {
+    let engine = || flowzip_tools::streams::Engine {
         handle: rt.handle().clone(),
-        opts: mdm_engine::Options::default(),
+        opts: flowzip_engine::Options::default(),
     };
     const LIVE: &str = r#"{"id": "live", "title": "Live", "is_live": true, "ext": "mp4",
         "formats": [{"format_id": "96", "ext": "mp4", "protocol": "m3u8"}]}"#;
-    // A folder for the fakes and one for the download, the fake recording as `mode`, MDM's
+    // A folder for the fakes and one for the download, the fake recording as `mode`, FlowZip's
     // ffmpeg as `ffmpeg_mode`, its ffprobe beside it.
     let folders = |mode: &str, ffmpeg_mode: &str| {
         let (tools, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -2730,7 +2734,7 @@ fn recording_checks(me: &Path) {
     // Recording, and enough of it that what a check tells apart doesn't hang on how much was in
     // when it saved (the watcher reads the size once a second while the fake writes a block of
     // 65,424 bytes every tenth: anything from one block to ten). The fake ffprobe's `short` modes
-    // say the MP4 (or its sound) plays half as long as the recording, and MDM takes an MP4 up to
+    // say the MP4 (or its sound) plays half as long as the recording, and FlowZip takes an MP4 up to
     // a second shorter as whole (`SLACK` in video.rs): up to 2 s recorded (three blocks), the
     // missing half is within that second and the MP4 counts as whole. 3 s of the fake's playback
     // (five blocks) is past it, as past the 64 KiB `tiny` checks (two blocks) and the two rounds
@@ -2791,7 +2795,7 @@ fn recording_checks(me: &Path) {
     until(&job, "recording", &recording);
     let first = job.progress().recorded;
     until(&job, "grows", &|j: &VideoJob| j.progress().recorded > first);
-    assert_eq!(job.helper(), Some(mdm_tools::streams::Helper::Live));
+    assert_eq!(job.helper(), Some(flowzip_tools::streams::Helper::Live));
     job.save();
     assert_eq!(job.live_state(), Some(LiveState::Saving));
     assert_eq!(job.progress().state, State::Running, "saving: not over yet");
@@ -2824,7 +2828,7 @@ fn recording_checks(me: &Path) {
         mp4.len()
     );
 
-    // `Talk.mp4` there already: the recording beside it, out of MDM's numbering.
+    // `Talk.mp4` there already: the recording beside it, out of FlowZip's numbering.
     let (_tools, out, exe, ffmpeg) = folders("live", "");
     std::fs::write(out.path().join("Talk.mp4"), b"another").unwrap();
     let job = start(&exe, out.path(), Some(&ffmpeg), true);
@@ -2997,7 +3001,7 @@ fn recording_checks(me: &Path) {
     assert_eq!(count(out.path().join("ffmpeg-runs.txt")), 1);
     assert_eq!((p.recorded, p.recording), (0, false));
 
-    // Without MDM's engine nothing says it's live: Save is a Stop, the recording stays.
+    // Without FlowZip's engine nothing says it's live: Save is a Stop, the recording stays.
     let (_tools, out, exe, ffmpeg) = folders("live", "");
     let job = start(&exe, out.path(), Some(&ffmpeg), false);
     until(&job, "recorded", &|_: &VideoJob| {
@@ -3058,12 +3062,12 @@ fn recording_checks(me: &Path) {
     assert_eq!(read("Talk (recording 1).ts"), earlier);
     assert_eq!(read("Talk (recording 2).ts"), second);
     assert_eq!(count(out.path().join("tries.txt")), 2);
-    // Another download of the same name, numbered by MDM (`Talk (2)`), in the same folder:
+    // Another download of the same name, numbered by FlowZip (`Talk (2)`), in the same folder:
     // none of these are its files, nor this download's own.
     std::fs::write(out.path().join("Talk (2).mp4"), b"another").unwrap();
-    let theirs = mdm_tools::video::own_files(out.path(), "Talk (2)", true);
+    let theirs = flowzip_tools::video::own_files(out.path(), "Talk (2)", true);
     assert_eq!(theirs, [out.path().join("Talk (2).mp4")]);
-    let ours = mdm_tools::video::own_files(out.path(), "Talk", true);
+    let ours = flowzip_tools::video::own_files(out.path(), "Talk", true);
     assert!(
         ours.iter()
             .all(|f| !f.to_string_lossy().contains("(recording")),
@@ -3090,7 +3094,7 @@ fn recording_checks(me: &Path) {
             == "The MP4 doesn't hold all of the recording (it plays shorter, or one of its streams starts later or ends sooner), so the recording is kept beside it too: Talk (recording 1).ts"),
         "{log:?}"
     );
-    assert!(!mdm_tools::video::own_files(out.path(), "Talk", true).contains(&kept));
+    assert!(!flowzip_tools::video::own_files(out.path(), "Talk", true).contains(&kept));
 
     // The MP4 plays to the end but its sound doesn't: not all of it.
     // No ffprobe (or one that can't tell, or only estimated): whole when the MP4 is nine tenths
@@ -3153,7 +3157,7 @@ fn recording_checks(me: &Path) {
         out.path().join("Talk.f1.mp4.part"),
         out.path().join("Talk.f2.m4a.part"),
     );
-    let mut own = mdm_tools::video::own_files(out.path(), "Talk", false);
+    let mut own = flowzip_tools::video::own_files(out.path(), "Talk", false);
     own.sort();
     assert_eq!(own, [video.clone(), audio.clone()], "yt-dlp's own files");
     job.save();
@@ -3298,7 +3302,7 @@ fn recording_checks(me: &Path) {
     }
 
     // The live stream ends by itself while recorded: yt-dlp renames its recording and changes
-    // nothing in it (`--fixup never`), and MDM's ffmpeg makes the MP4 of it, as Stop and save
+    // nothing in it (`--fixup never`), and the publisher's ffmpeg makes the MP4 of it, as Stop and save
     // does, the recording gone once the MP4 holds all of it. The size shown (the larger of what
     // came and what is recorded) never falls back to nothing on the way from the recording to
     // the end.
@@ -3338,7 +3342,7 @@ fn recording_checks(me: &Path) {
     assert_eq!(
         mp4[8..],
         recorded,
-        "made by MDM's ffmpeg of all of the recording"
+        "made by the publisher's ffmpeg of all of the recording"
     );
     assert!(
         !out.path().join("fixed-by-ytdlp.txt").exists(),
@@ -3349,7 +3353,7 @@ fn recording_checks(me: &Path) {
     assert_eq!(
         count(out.path().join("ffmpeg-runs.txt")),
         1,
-        "MDM's ffmpeg made the MP4"
+        "the publisher's ffmpeg made the MP4"
     );
     assert_eq!(count(out.path().join("tries.txt")), 1);
     println!("recording_checks: a live stream that ended by itself, {polls} looks, no dip");
@@ -3507,22 +3511,22 @@ fn recording_checks(me: &Path) {
 }
 
 /// A live stream that ends by itself while yt-dlp records it: yt-dlp is told to change nothing
-/// in its recording (`--fixup never`, `-k`, nothing put into the file), and MDM makes the MP4 of
+/// in its recording (`--fixup never`, `-k`, nothing put into the file), and FlowZip makes the MP4 of
 /// it with Stop and save's check; nothing of the recording is lost however that goes. A run that
-/// isn't a live stream's is as before (`--fixup force` after MDM's engine), and a file of ours
+/// isn't a live stream's is as before (`--fixup force` after FlowZip's engine), and a file of ours
 /// left as MPEG-TS under an MP4's name is made an MP4 with that check before any run, never
 /// fixed up in its place by yt-dlp (the fake does it as yt-dlp would, and says so).
 fn live_ends_checks(me: &Path) {
-    use mdm_tools::video::LiveState;
+    use flowzip_tools::video::LiveState;
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let engine = || mdm_tools::streams::Engine {
+    let engine = || flowzip_tools::streams::Engine {
         handle: rt.handle().clone(),
-        opts: mdm_engine::Options::default(),
+        opts: flowzip_engine::Options::default(),
     };
     const LIVE: &str = r#"{"id": "live", "title": "Live", "is_live": true, "ext": "mp4",
         "formats": [{"format_id": "96", "ext": "mp4", "protocol": "m3u8"}]}"#;
     // The same page once the stream is over: a video, its one format's file in place already
-    // (MDM's engine takes it as whole), as yt-dlp lists one.
+    // (FlowZip's engine takes it as whole), as yt-dlp lists one.
     const VOD: &str = r#"{"id": "live", "title": "Live", "ext": "mp4",
         "formats": [{"format_id": "96", "ext": "mp4", "protocol": "https",
         "url": "https://video.example/live.mp4"}]}"#;
@@ -3623,7 +3627,7 @@ fn live_ends_checks(me: &Path) {
         embed: true,
     };
 
-    // The MP4 holds all of it: the MP4 alone, made by MDM's ffmpeg of every byte recorded. yt-dlp
+    // The MP4 holds all of it: the MP4 alone, made by the publisher's ffmpeg of every byte recorded. yt-dlp
     // was told to fix nothing up and keep what it starts from, nothing put into the file: the
     // subtitles asked into it are saved beside it, and the log says so.
     let (tools, out, exe, ffmpeg) = folders(LIVE, "live-ends", "", "");
@@ -3674,12 +3678,12 @@ fn live_ends_checks(me: &Path) {
     );
 
     // The person's own yt-dlp config read: what it could put into the file is turned off too,
-    // and MDM's `--fixup never` comes after the config's own.
-    mdm_tools::proc::set_user_config(true);
+    // and FlowZip's `--fixup never` comes after the config's own.
+    flowzip_tools::proc::set_user_config(true);
     let (tools, out, exe, ffmpeg) = folders(LIVE, "live-ends", "", "");
     let job = start(&exe, out.path(), Some(&ffmpeg), &Subs::default(), true);
     let p = ended(&job);
-    mdm_tools::proc::set_user_config(false);
+    flowzip_tools::proc::set_user_config(false);
     assert_eq!(
         p.state,
         State::Done(out.path().join("Talk.mp4")),
@@ -3721,7 +3725,7 @@ fn live_ends_checks(me: &Path) {
         "{log:?}"
     );
 
-    // MDM's ffmpeg fails: the recording as the MPEG-TS it is, the download's `Talk.ts`.
+    // The publisher's ffmpeg fails: the recording as the MPEG-TS it is, the download's `Talk.ts`.
     let (tools, out, exe, ffmpeg) = folders(LIVE, "live-ends", "fail", "");
     let job = start(&exe, out.path(), Some(&ffmpeg), &Subs::default(), true);
     let p = ended(&job);
@@ -3738,7 +3742,7 @@ fn live_ends_checks(me: &Path) {
         "{log:?}"
     );
 
-    // No ffmpeg of MDM's: named for what it holds, as before (#569).
+    // No ffmpeg of FlowZip's: named for what it holds, as before (#569).
     let (tools, out, exe, _ffmpeg) = folders(LIVE, "live-ends", "", "");
     let job = start(&exe, out.path(), None, &Subs::default(), true);
     let p = ended(&job);
@@ -3758,7 +3762,7 @@ fn live_ends_checks(me: &Path) {
         Some("never")
     );
 
-    // A Stop, a Save while MDM makes the MP4: nothing; the job says it is being saved until it is
+    // A Stop, a Save while FlowZip makes the MP4: nothing; the job says it is being saved until it is
     // done, and nothing starts again.
     let (tools, out, exe, ffmpeg) = folders(LIVE, "live-ends", "linger", "");
     let job = start(&exe, out.path(), Some(&ffmpeg), &Subs::default(), true);
@@ -3800,7 +3804,7 @@ fn live_ends_checks(me: &Path) {
     assert_eq!(job.progress().state, p.state, "done stays done");
 
     // A live run fails once yt-dlp renamed its recording; the next run finds a video (the
-    // stream is over), for MDM's engine and `--fixup force` as any video: the recording was made
+    // stream is over), for FlowZip's engine and `--fixup force` as any video: the recording was made
     // an MP4 with the check before it, never fixed up by yt-dlp in its place.
     let (tools, out, exe, ffmpeg) = folders(LIVE, "live-renamed-fails", "", "");
     std::fs::write(tools.path().join("page-later.json"), VOD).unwrap();
@@ -3829,7 +3833,7 @@ fn live_ends_checks(me: &Path) {
     assert!(!has(&runs[1], "-k"), "{:?}", runs[1]);
     assert!(has(&runs[1], "--embed-chapters"), "{:?}", runs[1]);
 
-    // A later start finds MPEG-TS under the MP4's name, which MDM's engine would take as whole:
+    // A later start finds MPEG-TS under the MP4's name, which FlowZip's engine would take as whole:
     // made an MP4 with the check before that, all of it in it.
     let (_tools, out, exe, ffmpeg) = folders(VOD, "", "", "");
     let earlier = ts(200_000);
@@ -3848,7 +3852,7 @@ fn live_ends_checks(me: &Path) {
     assert_eq!(names(out.path()), ["Talk.mp4"]);
     assert!(!out.path().join("fixed-by-ytdlp.txt").exists());
     assert_eq!(count(out.path().join("ffmpeg-runs.txt")), 1);
-    // Without MDM's ffmpeg (an ffmpeg yt-dlp finds would change it unchecked): kept aside as it
+    // Without the publisher's ffmpeg (an ffmpeg yt-dlp finds would change it unchecked): kept aside as it
     // is, byte for byte, and the download starts over; never fixed up by yt-dlp.
     let (_tools, out, exe, _ffmpeg) = folders(VOD, "", "", "");
     std::fs::write(out.path().join("Talk.mp4"), &earlier).unwrap();
@@ -4019,7 +4023,7 @@ fn live_ends_checks(me: &Path) {
         );
         std::thread::sleep(Duration::from_millis(5));
     }
-    // yt-dlp said it finished it: shown as being saved (MDM's own stops spare it).
+    // yt-dlp said it finished it: shown as being saved (FlowZip's own stops spare it).
     let end = Instant::now() + Duration::from_secs(60);
     while job.live_state() != Some(LiveState::Saving) {
         assert!(
@@ -4182,19 +4186,19 @@ fn live_ends_checks(me: &Path) {
 }
 
 /// #1102: an X post with a long text, as the report's: its video saved in a deep folder (here,
-/// under the build's own folder) under a name shortened so that every file MDM's engine and
+/// under the build's own folder) under a name shortened so that every file FlowZip's engine and
 /// yt-dlp make for it stays within Windows' 259 (and names within 255 everywhere), both when the
 /// engine downloads its streams (an HLS sound in pieces) and when yt-dlp does (its `.part` and
 /// `.ytdl`). A name not shortened is refused at once, and a path yt-dlp couldn't make is named
 /// as too long, not as a missing folder.
 fn long_name_checks(me: &Path) {
-    use mdm_labserver::{Config, LabServer};
+    use flowzip_labserver::{Config, LabServer};
     const TITLE: &str = "Kira on X: \"This is f*cking insane. Nvidia CEO Jensen Huang on what he expects from an engineer he pays $500,000 a year: \"If that $500,000 engineer did not consume at least $250,000 worth of tokens\" He'd be deeply alarmed";
     let rt = tokio::runtime::Runtime::new().unwrap();
     let lab = rt.block_on(LabServer::start(Config::default())).unwrap();
-    let engine = mdm_tools::streams::Engine {
+    let engine = flowzip_tools::streams::Engine {
         handle: rt.handle().clone(),
-        opts: mdm_engine::Options {
+        opts: flowzip_engine::Options {
             max_connections: 2,
             retry_delay: Duration::from_millis(50),
             ..Default::default()
@@ -4225,7 +4229,7 @@ fn long_name_checks(me: &Path) {
         .max(1);
     let folder = base.path().join("d".repeat(pad));
     std::fs::create_dir_all(&folder).unwrap();
-    let name = format!("{}.mp4", mdm_engine::naming::sanitize(TITLE));
+    let name = format!("{}.mp4", flowzip_engine::naming::sanitize(TITLE));
     let units = |p: &Path| {
         let s = p.to_string_lossy();
         if cfg!(windows) {
@@ -4258,11 +4262,11 @@ fn long_name_checks(me: &Path) {
             page(protocol, "audio-128000-Audio"),
         )
         .unwrap();
-        let dest = mdm_engine::naming::stem_destination(&dir, &name, |_| false);
+        let dest = flowzip_engine::naming::stem_destination(&dir, &name, |_| false);
         let stem = dest.file_stem().unwrap().to_string_lossy().into_owned();
         assert!(stem.len() < 221, "shortened: {stem}");
         assert!(
-            mdm_engine::naming::sanitize(TITLE).starts_with(&stem),
+            flowzip_engine::naming::sanitize(TITLE).starts_with(&stem),
             "{stem}"
         );
         let exe = fake_in(me, tools.path());
@@ -4311,7 +4315,7 @@ fn long_name_checks(me: &Path) {
 
     // The title's name, not shortened: refused before yt-dlp is asked anything.
     let dir = tempfile::tempdir_in(&folder).unwrap();
-    let whole = mdm_engine::naming::sanitize(TITLE);
+    let whole = flowzip_engine::naming::sanitize(TITLE);
     let refused = VideoJob::start(
         Path::new("not-run"),
         "https://x.example/kira/status/1",
@@ -4326,7 +4330,7 @@ fn long_name_checks(me: &Path) {
         None,
     );
     assert!(
-        matches!(refused, Err(mdm_tools::proc::ProcError::PathTooLong(_))),
+        matches!(refused, Err(flowzip_tools::proc::ProcError::PathTooLong(_))),
         "refused at once"
     );
 
@@ -4342,7 +4346,7 @@ fn long_name_checks(me: &Path) {
             page("rtmp", &"long-id-".repeat(10)),
         )
         .unwrap();
-        let dest = mdm_engine::naming::stem_destination(out.path(), &name, |_| false);
+        let dest = flowzip_engine::naming::stem_destination(out.path(), &name, |_| false);
         let stem = dest.file_stem().unwrap().to_string_lossy().into_owned();
         let exe = fake_in(me, tools.path());
         let job = VideoJob::start(
@@ -4372,7 +4376,7 @@ fn long_name_checks(me: &Path) {
             panic!("{:?}", p.state);
         };
         assert!(error.contains("[Errno 2]"), "{error}");
-        let path = mdm_tools::video::too_long(error).expect("named as too long");
+        let path = flowzip_tools::video::too_long(error).expect("named as too long");
         assert!(units(&path) > 259, "{}", path.display());
         assert!(path.starts_with(out.path()), "{}", path.display());
     }
@@ -4382,7 +4386,7 @@ fn long_name_checks(me: &Path) {
 /// The sound every page of the engine's checks has (format 140, the lab's `/gen/1M/a.m4a`).
 fn expected_audio() -> Vec<u8> {
     let mut a = vec![0; 1 << 20];
-    mdm_labserver::content::fill(2, 0, &mut a);
+    flowzip_labserver::content::fill(2, 0, &mut a);
     a
 }
 
@@ -4393,8 +4397,8 @@ fn expected_audio() -> Vec<u8> {
 fn pieces_checks(
     me: &Path,
     rt: &tokio::runtime::Runtime,
-    lab: &mdm_labserver::LabServer,
-    engine: &dyn Fn(u32) -> mdm_tools::streams::Engine,
+    lab: &flowzip_labserver::LabServer,
+    engine: &dyn Fn(u32) -> flowzip_tools::streams::Engine,
     audio: &[u8],
 ) {
     let get = |path: &str| -> Vec<u8> {
@@ -4466,7 +4470,7 @@ fn pieces_checks(
             .unwrap()
             .filter_map(Result::ok)
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| n.contains(".mdm"))
+            .filter(|n| n.contains(".flowzip"))
             .collect();
         assert!(left.is_empty(), "left behind: {left:?}");
         (saved, log, most)
@@ -4539,7 +4543,7 @@ fn pieces_checks(
     let want: Vec<u8> = (1..=4u64)
         .flat_map(|i| {
             let mut b = vec![0; 256 * 1024];
-            mdm_labserver::content::fill(20 + i, 0, &mut b);
+            flowzip_labserver::content::fill(20 + i, 0, &mut b);
             b
         })
         .chain(audio.iter().copied())
@@ -4568,10 +4572,10 @@ fn pieces_checks(
 /// video's isn't.
 fn signed_in_checks(
     me: &Path,
-    lab: &mdm_labserver::LabServer,
-    engine: &dyn Fn(u32) -> mdm_tools::streams::Engine,
+    lab: &flowzip_labserver::LabServer,
+    engine: &dyn Fn(u32) -> flowzip_tools::streams::Engine,
 ) {
-    use mdm_tools::resolve::{Looked, look_up};
+    use flowzip_tools::resolve::{Looked, look_up};
     let page = |video: &str, availability: &str| {
         format!(
             r#"{{"id": "jNQXAC9IVRw", "title": "Talk", "ext": "mp4", "availability": "{availability}",
@@ -4581,7 +4585,7 @@ fn signed_in_checks(
             lab.url(video)
         )
     };
-    let browser = mdm_tools::proc::FromBrowser {
+    let browser = flowzip_tools::proc::FromBrowser {
         cookies: Some("SAPISID=made-up; LOGIN_INFO=made-up".into()),
         ..Default::default()
     };
@@ -4636,7 +4640,7 @@ fn signed_in_checks(
         (p, runs, saved)
     };
     let mut want = vec![0u8; 1 << 20];
-    mdm_labserver::content::fill(5, 0, &mut want);
+    flowzip_labserver::content::fill(5, 0, &mut want);
 
     // A public YouTube video: refused with the cookies, downloaded without them, as a private
     // window gets it; every run after the refusal goes without them.
@@ -4708,7 +4712,7 @@ fn signed_in_checks(
     let bot = "https://www.youtube.com/watch?v=botcheck000";
     let (args, _file) = browser.args(bot).unwrap();
     let ours: Vec<String> = ["-J".to_owned()].into_iter().chain(args).collect();
-    let out = mdm_tools::proc::look_up(&exe, &ours, bot, Duration::from_secs(30)).unwrap();
+    let out = flowzip_tools::proc::look_up(&exe, &ours, bot, Duration::from_secs(30)).unwrap();
     assert!(out.without_cookies, "the second look-up, without them");
     assert!(matches!(
         look_up(&exe, bot, &browser).unwrap(),
@@ -4724,28 +4728,28 @@ fn signed_in_checks(
     println!("fake_ytdlp: #686 checks ok");
 }
 
-/// #686, live, only with `MDM_LIVE_YTDLP=<yt-dlp>` (and `MDM_LIVE_PAGE=<a public YouTube video>`,
+/// #686, live, only with `FLOWZIP_LIVE_YTDLP=<yt-dlp>` (and `FLOWZIP_LIVE_PAGE=<a public YouTube video>`,
 /// a short one: its 360p format 18 is downloaded, then deleted):
 ///
-///   MDM_LIVE_YTDLP=…\yt-dlp.exe MDM_LIVE_PAGE=https://www.youtube.com/watch?v=jNQXAC9IVRw cargo test -p mdm-tools --test fake_ytdlp
+///   FLOWZIP_LIVE_YTDLP=…\yt-dlp.exe FLOWZIP_LIVE_PAGE=https://www.youtube.com/watch?v=jNQXAC9IVRw cargo test -p flowzip-tools --test fake_ytdlp
 ///
-/// The real yt-dlp looks the video up without cookies, as MDM does (no account, signed in
+/// The real yt-dlp looks the video up without cookies, as FlowZip does (no account, signed in
 /// nowhere). The fake then stands in for it with that answer: as is for a look-up without the
 /// browser's cookies, and with every stream's address expired for one with them, which
 /// googlevideo.com really refuses with 403, as it refuses a signed-in viewer's. The made-up
-/// cookies go to the fake only. MDM's engine downloads the video from YouTube's servers once the
+/// cookies go to the fake only. FlowZip's engine downloads the video from YouTube's servers once the
 /// download has gone without the cookies.
 fn live_checks(me: &Path) {
-    let Some(real) = std::env::var_os("MDM_LIVE_YTDLP").map(PathBuf::from) else {
+    let Some(real) = std::env::var_os("FLOWZIP_LIVE_YTDLP").map(PathBuf::from) else {
         return;
     };
-    let page = std::env::var("MDM_LIVE_PAGE")
+    let page = std::env::var("FLOWZIP_LIVE_PAGE")
         .unwrap_or("https://www.youtube.com/watch?v=jNQXAC9IVRw".into());
     let t = Instant::now();
     let (looked, out) =
-        mdm_tools::resolve::look_up_kept(&real, &page, &Default::default()).expect("looked up");
+        flowzip_tools::resolve::look_up_kept(&real, &page, &Default::default()).expect("looked up");
     assert!(!out.without_cookies);
-    let mdm_tools::resolve::Looked::Video(v) = looked else {
+    let flowzip_tools::resolve::Looked::Video(v) = looked else {
         panic!("a list")
     };
     println!(
@@ -4792,7 +4796,7 @@ fn live_checks(me: &Path) {
     let exe = fake_in(me, tools.path());
     let out = tempfile::tempdir().unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let browser = mdm_tools::proc::FromBrowser {
+    let browser = flowzip_tools::proc::FromBrowser {
         cookies: Some("SAPISID=made-up; LOGIN_INFO=made-up".into()),
         ..Default::default()
     };
@@ -4807,7 +4811,7 @@ fn live_checks(me: &Path) {
         None,
         &browser,
         &Subs::default(),
-        Some(mdm_tools::streams::Engine {
+        Some(flowzip_tools::streams::Engine {
             handle: rt.handle().clone(),
             opts: Default::default(),
         }),

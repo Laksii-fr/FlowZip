@@ -1,4 +1,4 @@
-//! WeTransfer links (#2706) against the lab's fake WeTransfer (`mdm_labserver::wetransfer`): its
+//! WeTransfer links (#2706) against the lab's fake WeTransfer (`flowzip_labserver::wetransfer`): its
 //! host names resolve to the lab server, which answers as WeTransfer does (short links to a
 //! transfer's page, a page that downloads only with its scripts, the API that gives the file's
 //! signed address, a file host that refuses it once it expired), over plain http on the lab's
@@ -6,8 +6,8 @@
 
 use std::time::{Duration, Instant};
 
-use mdm_engine::{Destination, Download, Error, Options, Refusal, Request};
-use mdm_labserver::{Config, Faults, LabServer, LogEntry, content, wetransfer};
+use flowzip_engine::{Destination, Download, Error, Options, Refusal, Request};
+use flowzip_labserver::{Config, Faults, LabServer, LogEntry, content, wetransfer};
 use url::Url;
 
 #[path = "support/resume.rs"]
@@ -155,7 +155,7 @@ async fn a_transfer_that_is_gone_says_so() {
 }
 
 /// A link whose security hash isn't the transfer's: WeTransfer refuses it (403, "No download
-/// access", for the file and for what became of the transfer), and MDM says to open it in the
+/// access", for the file and for what became of the transfer), and FlowZip says to open it in the
 /// browser, without retrying.
 #[tokio::test]
 async fn a_wrong_security_hash_needs_the_browser() {
@@ -207,7 +207,7 @@ async fn the_workers_own_address_needs_the_browser() {
     )
     .parse()
     .unwrap();
-    let err = mdm_engine::probe(url, Default::default(), &opts())
+    let err = flowzip_engine::probe(url, Default::default(), &opts())
         .await
         .unwrap_err();
     assert!(
@@ -223,7 +223,7 @@ async fn a_look_up_names_the_file() {
     let s = server("").await;
     let id = wetransfer::transfer("2M", 600_000);
     let url: Url = wetransfer::button(s.addr().port(), &id).parse().unwrap();
-    let info = mdm_engine::probe(url, Default::default(), &opts())
+    let info = flowzip_engine::probe(url, Default::default(), &opts())
         .await
         .unwrap();
     assert_eq!(info.file_name, wetransfer::FILE_NAME);
@@ -278,7 +278,7 @@ async fn a_download_resumed_after_its_address_expired_goes_on() {
         .map(|e| e.unwrap().path())
         .find(|p| p.to_string_lossy().ends_with(".fzp.json"))
         .expect("a resume state");
-    let saved = mdm_engine::state::ResumeState::load(&state).unwrap();
+    let saved = flowzip_engine::state::ResumeState::load(&state).unwrap();
     let kept = saved.downloaded();
     assert!(kept > 0 && kept < size as u64, "partly downloaded: {kept}");
     assert!(

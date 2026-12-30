@@ -199,7 +199,7 @@ fn only_marks(s: &str) -> bool {
 /// list doesn't give is left out with the text that joins it to its neighbour (`{channel} -
 /// {title}` without a channel: the title alone), and with the brackets around it (`{title}
 /// [{id}]`). A `{word}` that isn't a field stays as typed. Never empty: the title then. The result
-/// is not yet a file name: it goes through the usual cleaning ([`mdm_engine::naming::sanitize`]).
+/// is not yet a file name: it goes through the usual cleaning ([`flowzip_engine::naming::sanitize`]).
 pub fn fill(template: &str, entry: &Entry, width: usize) -> String {
     let mut pieces = Vec::new();
     let mut rest = template;
@@ -603,8 +603,8 @@ mod tests {
         );
         // A list 16 times as long costs about as much as 16 short lists (a square: 16 times as
         // much), on any machine; the long one under the cap, read to its end.
-        mdm_labserver::growth::assert_linear(
-            (MAX_ENTRIES - 1) / mdm_labserver::growth::SCALE,
+        flowzip_labserver::growth::assert_linear(
+            (MAX_ENTRIES - 1) / flowzip_labserver::growth::SCALE,
             |n| (lines(n, false), Mutex::new(Shared::default())),
             |(text, shared)| read_text(text, &shared),
         );

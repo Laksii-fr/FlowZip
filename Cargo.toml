@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*"]
 # What `cargo build` and `cargo test` mean without a `-p`. The engine's own tests are run with
-# `-p mdm-engine --no-default-features` (its browser-like connection needs CMake).
+# `-p flowzip-engine --no-default-features` (its browser-like connection needs CMake).
 default-members = ["crates/flowzip", "crates/flowzip-app", "crates/extract"]
 
 [workspace.package]
@@ -15,15 +15,15 @@ authors = ["Ahmed Nefzaoui"]
 publish = false
 
 [workspace.dependencies]
-mdm-ipc = { path = "crates/ipc" }
-mdm-tools = { path = "crates/tools" }
+flowzip-ipc = { path = "crates/ipc" }
+flowzip-tools = { path = "crates/tools" }
 dirs = "7.0.0"
 schemars = "1.2.3"
 # Without its browser-like connection unless asked (the app asks: its `browser-connection`).
-mdm-engine = { path = "crates/engine", default-features = false }
-mdm-extract = { path = "crates/extract" }
-mdm-labserver = { path = "crates/labserver" }
-mdm-torrent = { path = "crates/torrent" }
+flowzip-engine = { path = "crates/engine", default-features = false }
+flowzip-extract = { path = "crates/extract" }
+flowzip-labserver = { path = "crates/labserver" }
+flowzip-torrent = { path = "crates/torrent" }
 
 # storytold craft-libs (D-003), pinned by commit.
 craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "3eb5b528b08211844bc5c95c5a4fd169894d52ff" }
@@ -82,13 +82,13 @@ sysinfo = { version = "0.40.0", default-features = false, features = ["disk"] }
 proptest = "1.12.0"
 # HTTP/1.1 only: each engine worker must be one real TCP connection (notes/ENGINE.md §4).
 # The browser-like connection (#668, crates/engine/src/browserlike.rs): a download whose site's
-# bot check refused MDM's own connection is asked once more the way a browser connects (its TLS
+# bot check refused FlowZip's own connection is asked once more the way a browser connects (its TLS
 # handshake, HTTP/2 settings and header order), on BoringSSL. Builds BoringSSL from source:
 # CMake, a C/C++ compiler, libclang and, on Windows, NASM.
 wreq = { version = "=0.16.5", default-features = false, features = ["webpki-roots", "tokio-rt", "socks", "stream", "gzip", "brotli", "zstd", "deflate"] }
 # emulation-compression: the profile's own Accept-Encoding, in Chrome's place and words (#1494).
 wreq-util = { version = "=0.2.1", default-features = false, features = ["emulation", "emulation-compression"] }
-# Its trusted certificates: Mozilla's (as wreq's own default) and the system's, which MDM's own
+# Its trusted certificates: Mozilla's (as wreq's own default) and the system's, which FlowZip's own
 # connection trusts too (an antivirus's or a company's HTTPS inspection adds its own there).
 rustls-native-certs = "0.8.5"
 webpki-root-certs = "1.0.11"
@@ -135,9 +135,9 @@ tokio-util = "0.7.20"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 percent-encoding = "2.3.2"
 url = { version = "2.5.8", features = ["serde"] }
-# Finding the other MDMs on the local network (#2200, crates/remote discovery.rs): DNS-SD over
+# Finding the other FlowZips on the local network (#2200, crates/remote discovery.rs): DNS-SD over
 # multicast DNS, pure Rust, its own thread; without its async and log features.
-# Pairing two MDMs over the code one shows (#2141, crates/remote pake.rs): SPAKE2 (RustCrypto),
+# Pairing two FlowZips over the code one shows (#2141, crates/remote pake.rs): SPAKE2 (RustCrypto),
 # so the code never crosses the network and a relay between the two can't be paired.
 tracing = "0.1.44"
 
@@ -180,7 +180,7 @@ opt-level = 3
 opt-level = 3
 
 # Dependencies' debug info: file:line only, so backtraces still name them, in debug symbols a
-# fraction of the size (every test program links them all). MDM's own crates keep full debug
+# fraction of the size (every test program links them all). FlowZip's own crates keep full debug
 # info, for stepping through them in a debugger.
 [profile.dev.package."*"]
 debug = "line-tables-only"
@@ -188,31 +188,31 @@ debug = "line-tables-only"
 [patch.crates-io]
 # librqbit 9.1.0 with per-torrent rate limits that change while a torrent runs (#39), and a
 # magnet lookup's progress counted (#92), and every socket bound to one address (`bind_ip`,
-# #143), and every HTTP client of a session built through MDM's TLS setup (`configure_http_client`:
+# #143), and every HTTP client of a session built through FlowZip's TLS setup (`configure_http_client`:
 # a system without CA certificates), and a DHT that stops asking a bootstrap node that never
 # answers once another one has, and loads its saved IPv6 nodes (#650), and a piece whose hash
 # check a pause cuts short queued again instead of lost (#706), and the peers that others name
-# asked of MDM before they are used (`peer_filter`), and a torrent made from a folder listing its
+# asked of FlowZip before they are used (`peer_filter`), and a torrent made from a folder listing its
 # files by name, until upstream has them (ikatson/rqbit); and upstream's own fixes not released
-# yet, from its main branch and its open pull requests (branch mdm/upstream-picks: a HAVE for
+# yet, from its main branch and its open pull requests (branch upstream-picks: a HAVE for
 # every finished piece, HTTP trackers' `interval`, the piece map saved on pause, UTF-8 names,
 # torrent ids handed out one at a time and more; their authors in ATTRIBUTION.md); and, on
-# top (branch mdm/net-resume-2), peers called again at once when the network comes back
+# top (branch net-resume-2), peers called again at once when the network comes back
 # (`Session::network_changed`, its watcher) and a pause's piece map on disk before it returns;
-# and (branch mdm/release-files) a paused torrent's files closed and a finished one's held
+# and (branch release-files) a paused torrent's files closed and a finished one's held
 # read-only on Windows (`TorrentStorage::close_files`, `on_file_completed`, ikatson/rqbit#369).
-# And (branch mdm/names-sanitize) each name of a torrent made a plain name for this system as it
+# And (branch names-sanitize) each name of a torrent made a plain name for this system as it
 # is read, instead of a torrent refused for a `/` or `\` inside one name (#2077). And (branch
-# mdm/drop-unselected-inflight) a piece in flight that no chosen file needs any more dropped when
-# the choice changes, its late chunks let go unwritten (#2247); and (branch mdm/utp-required)
+# drop-unselected-inflight) a piece in flight that no chosen file needs any more dropped when
+# the choice changes, its late chunks let go unwritten (#2247); and (branch utp-required)
 # `ListenerOptions::require_utp`: a start whose uTP can't bind fails instead of going on over
-# TCP alone, so MDM picks another port (#1589). Both together: branch mdm/utp-required-and-drop.
-# And, on top (branch mdm/file-priorities), each file's priority (`AddTorrentOptions::file_priorities`,
+# TCP alone, so FlowZip picks another port (#1589). Both together: branch utp-required-and-drop.
+# And, on top (branch file-priorities), each file's priority (`AddTorrentOptions::file_priorities`,
 # `ManagedTorrent::set_file_priorities`): a higher one's pieces asked for first (#2738).
-# And, on top (branch mdm/encryption-webseeds), protocol encryption (MSE/PE,
+# And, on top (branch encryption-webseeds), protocol encryption (MSE/PE,
 # `SessionOptions::encryption`, #2654), web seeds (BEP 19, `SessionOptions::web_seed_filter`,
 # #2155) and the trackers' seeder counts and the seeders seen (`ManagedTorrent::tracker_swarm`).
-# And, on top (branch mdm/mse-spec-prime), MSE's Diffie-Hellman with the specification's own
+# And, on top (branch mse-spec-prime), MSE's Diffie-Hellman with the specification's own
 # 768-bit prime instead of RFC 2409's, which libtorrent-based clients (qBittorrent, Deluge) never
 # answered (#3131).
 # Every crate of that repository from the same commit.

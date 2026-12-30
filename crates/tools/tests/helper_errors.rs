@@ -2,8 +2,8 @@
 //! (`Error::network`), and every request of it, the release list's first, goes through the proxy
 //! Options sets (here one that isn't there: nothing leaves this computer).
 
-use mdm_engine::Proxy;
-use mdm_engine::fault::Fault;
+use flowzip_engine::Proxy;
+use flowzip_engine::fault::Fault;
 use std::net::{TcpListener, TcpStream};
 
 /// What keeps the missing proxy's port refusing until the test ends.
@@ -21,13 +21,13 @@ type Held = (TcpListener, TcpStream, TcpStream);
 /// of a connection made here: in use, so nothing can bind it or pick it as a source port, and
 /// connected elsewhere, so a connection to it matches no socket at all and every system refuses
 /// it (a reset).
-fn through_a_missing_proxy() -> (Held, mdm_engine::Options) {
+fn through_a_missing_proxy() -> (Held, flowzip_engine::Options) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let near = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     let (far, _) = listener.accept().unwrap();
     let port = near.local_addr().unwrap().port();
     let held = (listener, near, far);
-    let net = mdm_tools::net(Proxy::Manual {
+    let net = flowzip_tools::net(Proxy::Manual {
         url: format!("http://127.0.0.1:{port}"),
         login: None,
         http: true,
@@ -36,13 +36,13 @@ fn through_a_missing_proxy() -> (Held, mdm_engine::Options) {
     (held, net)
 }
 
-/// Windows 7's build takes its yt-dlp from MDM's signed list instead: below.
+/// Windows 7's build takes its yt-dlp from the publisher's signed list instead: below.
 #[cfg(not(target_vendor = "win7"))]
 #[tokio::test]
 async fn ytdlp_names_the_server_and_the_failure() {
     let dir = tempfile::tempdir().unwrap();
     let (_held, net) = through_a_missing_proxy();
-    let e = mdm_tools::install_latest(dir.path(), &net, None)
+    let e = flowzip_tools::install_latest(dir.path(), &net, None)
         .await
         .expect_err("no proxy there");
     assert_eq!(
@@ -58,24 +58,24 @@ async fn ytdlp_names_the_server_and_the_failure() {
 async fn gallery_dl_names_the_server_and_the_failure() {
     let dir = tempfile::tempdir().unwrap();
     let (_held, net) = through_a_missing_proxy();
-    let e = mdm_tools::gallery::install_latest(dir.path(), &net, None)
+    let e = flowzip_tools::gallery::install_latest(dir.path(), &net, None)
         .await
         .expect_err("no proxy there");
     assert_eq!(e.network().map(|n| n.1), Some(Fault::Refused), "{e}");
 }
 
-/// ffmpeg is installed by MDM on Windows, on every processor (MDM's own build, #2316; elsewhere
-/// the system's is used, or one chosen in Helpers). Its first request is for MDM's list of
+/// ffmpeg is installed by FlowZip on Windows, on every processor (the publisher's own build, #2316; elsewhere
+/// the system's is used, or one chosen in Helpers). Its first request is for the publisher's list of
 /// checked builds, on github.com.
 #[cfg(windows)]
 #[tokio::test]
 async fn ffmpeg_names_the_server_and_the_failure() {
     let dir = tempfile::tempdir().unwrap();
     let (_held, net) = through_a_missing_proxy();
-    let e = mdm_tools::ffmpeg::install_latest(dir.path(), &net, None)
+    let e = flowzip_tools::ffmpeg::install_latest(dir.path(), &net, None)
         .await
         .expect_err("no proxy there");
-    assert!(matches!(e, mdm_tools::Error::FfmpegList(_)), "{e}");
+    assert!(matches!(e, flowzip_tools::Error::FfmpegList(_)), "{e}");
     assert_eq!(
         e.network(),
         Some(("github.com".to_owned(), Fault::Refused)),
@@ -84,21 +84,21 @@ async fn ffmpeg_names_the_server_and_the_failure() {
 }
 
 /// Windows 7's build: its yt-dlp (none of yt-dlp's own Windows builds starts there since
-/// 2024.11.04) comes from the maintainer's Windows 7 builds as MDM's signed list names them, so
+/// 2024.11.04) comes from the maintainer's Windows 7 builds as the publisher's signed list names them, so
 /// its first request is for that list, on github.com, as ffmpeg's is.
 #[cfg(target_vendor = "win7")]
 #[tokio::test]
 async fn ytdlp_on_windows_7_names_the_server_and_the_failure() {
     let dir = tempfile::tempdir().unwrap();
     let (_held, net) = through_a_missing_proxy();
-    let e = mdm_tools::install_latest(dir.path(), &net, None)
+    let e = flowzip_tools::install_latest(dir.path(), &net, None)
         .await
         .expect_err("no proxy there");
-    assert!(matches!(e, mdm_tools::Error::YtDlpList(_)), "{e}");
+    assert!(matches!(e, flowzip_tools::Error::YtDlpList(_)), "{e}");
     assert_eq!(
         e.network(),
         Some(("github.com".to_owned(), Fault::Refused)),
         "{e}"
     );
-    assert!(mdm_tools::ytdlp_asset().is_some());
+    assert!(flowzip_tools::ytdlp_asset().is_some());
 }

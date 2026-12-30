@@ -6,11 +6,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use futures::future::BoxFuture;
-use mdm_engine::{
+use flowzip_engine::{
     Destination, Download, Error, Options, Refusal, Request, ServiceFault, Unlocked, Unlocker,
 };
-use mdm_labserver::{Config, LabServer, content};
+use flowzip_labserver::{Config, LabServer, content};
+use futures::future::BoxFuture;
 use reqwest::header::{COOKIE, HeaderMap, HeaderValue};
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -194,7 +194,7 @@ async fn an_expired_direct_link_is_unlocked_again_and_the_download_completes() {
         );
         if matches!(
             s.state,
-            mdm_engine::download::State::Done | mdm_engine::download::State::Failed
+            flowzip_engine::download::State::Done | flowzip_engine::download::State::Failed
         ) {
             break;
         }
@@ -272,7 +272,7 @@ async fn the_look_names_and_sizes_the_file_through_the_service() {
             chunks: None,
         },
     );
-    let info = mdm_engine::probe(
+    let info = flowzip_engine::probe(
         "http://hoster.test/file/xyz/name.bin".parse().unwrap(),
         HeaderMap::new(),
         &options(u),
@@ -326,7 +326,7 @@ async fn a_download_begun_directly_continues_through_the_service_once_set_to() {
         hosts,
         ..options(u.clone())
     };
-    let state = mdm_engine::state::state_path(&file);
+    let state = flowzip_engine::state::state_path(&file);
     let out = Download::resume(state, HeaderMap::new(), opts)
         .unwrap()
         .wait()
@@ -348,7 +348,7 @@ fn asked_len(range: &str) -> Option<u64> {
 
 /// The spans the lab's file requests that got the file (200 or 206) asked for (None: no
 /// bounded range).
-fn served_spans(log: &[mdm_labserver::LogEntry]) -> Vec<Option<u64>> {
+fn served_spans(log: &[flowzip_labserver::LogEntry]) -> Vec<Option<u64>> {
     log.iter()
         .filter(|e| e.path.starts_with("/gen/") && matches!(e.status, 200 | 206))
         .map(|e| e.range.as_deref().and_then(asked_len))
@@ -391,7 +391,7 @@ async fn a_link_served_only_in_pieces_is_asked_in_pieces() {
     assert!(
         spans
             .iter()
-            .all(|n| n.is_some_and(|n| n <= mdm_engine::download::PIECE_CAP)),
+            .all(|n| n.is_some_and(|n| n <= flowzip_engine::download::PIECE_CAP)),
         "a request past the piece size: {spans:?}"
     );
     let most = log
@@ -441,7 +441,7 @@ async fn a_download_in_pieces_resumes_in_pieces() {
         );
         let snap = dl.snapshot();
         assert!(
-            snap.state != mdm_engine::download::State::Failed,
+            snap.state != flowzip_engine::download::State::Failed,
             "the download failed: {:?}",
             snap.events.iter().map(|e| &e.text).collect::<Vec<_>>()
         );
@@ -451,7 +451,7 @@ async fn a_download_in_pieces_resumes_in_pieces() {
     }
     dl.cancel();
     let _ = dl.wait().await;
-    let state = mdm_engine::state::state_path(&dest);
+    let state = flowzip_engine::state::state_path(&dest);
     assert!(state.exists(), "the resume state is kept");
     tokio::time::timeout(Duration::from_secs(20), lab.settled())
         .await
@@ -478,7 +478,7 @@ async fn a_download_in_pieces_resumes_in_pieces() {
         !spans.is_empty()
             && spans
                 .iter()
-                .all(|n| n.is_some_and(|n| n <= mdm_engine::download::PIECE_CAP)),
+                .all(|n| n.is_some_and(|n| n <= flowzip_engine::download::PIECE_CAP)),
         "{spans:?}"
     );
 }

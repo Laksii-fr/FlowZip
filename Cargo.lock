@@ -1976,11 +1976,11 @@ dependencies = [
  "clap",
  "crc32fast",
  "flate2",
+ "flowzip-engine",
+ "flowzip-extract",
  "glob",
  "hatchzip-core",
  "indicatif",
- "mdm-engine",
- "mdm-extract",
  "rar-reader",
  "reqwest",
  "sevenz-rust2 0.28.0",
@@ -2002,15 +2002,15 @@ dependencies = [
  "drag",
  "feed-rs",
  "flowzip",
+ "flowzip-engine",
+ "flowzip-extract",
+ "flowzip-ipc",
+ "flowzip-labserver",
+ "flowzip-tools",
+ "flowzip-torrent",
  "gtk",
  "keepawake",
  "libloading 0.9.1",
- "mdm-engine",
- "mdm-extract",
- "mdm-ipc",
- "mdm-labserver",
- "mdm-tools",
- "mdm-torrent",
  "qrcode",
  "reqwest",
  "serde",
@@ -2031,6 +2031,180 @@ dependencies = [
  "windows-registry",
  "windows-sys 0.101.0",
  "xattr",
+]
+
+[[package]]
+name = "flowzip-engine"
+version = "0.13.1"
+dependencies = [
+ "base64 0.23.1",
+ "brotli 9.1.3",
+ "brotli-decompressor 6.4.1",
+ "bytes",
+ "cap",
+ "cookie_store",
+ "core-foundation 0.10.1",
+ "core-foundation-sys",
+ "craft-atomic",
+ "crc32fast",
+ "flate2",
+ "flowzip-labserver",
+ "futures",
+ "hex",
+ "hickory-resolver",
+ "http",
+ "httpdate",
+ "hyper-util",
+ "md-5",
+ "network-interface",
+ "percent-encoding",
+ "proptest",
+ "rcgen",
+ "reqwest",
+ "rquickjs",
+ "rustix",
+ "rustls",
+ "rustls-native-certs",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "socket2",
+ "suppaftp",
+ "sysinfo",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-socks",
+ "tokio-util",
+ "tower-layer",
+ "tower-service",
+ "unicode-segmentation",
+ "url",
+ "webpki-root-certs",
+ "webpki-roots",
+ "windows-registry",
+ "windows-sys 0.101.0",
+ "wreq",
+ "wreq-util",
+ "zstd",
+]
+
+[[package]]
+name = "flowzip-extract"
+version = "0.13.1"
+dependencies = [
+ "crc32fast",
+ "flate2",
+ "flowzip-engine",
+ "lzma-rust2 0.26.0",
+ "tar",
+ "tempfile",
+ "tracing",
+ "zip",
+]
+
+[[package]]
+name = "flowzip-ipc"
+version = "0.13.1"
+dependencies = [
+ "craft-atomic",
+ "dirs 7.0.0",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "flowzip-labserver"
+version = "0.13.1"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "axum",
+ "base64 0.23.1",
+ "bytes",
+ "clap",
+ "crc32fast",
+ "flate2",
+ "futures",
+ "hex",
+ "http-range-header",
+ "httpdate",
+ "hyper-util",
+ "percent-encoding",
+ "rcgen",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "sha2",
+ "tempfile",
+ "time",
+ "tokio",
+ "tokio-rustls",
+ "url",
+]
+
+[[package]]
+name = "flowzip-tools"
+version = "0.13.1"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.23.1",
+ "bytes",
+ "craft-atomic",
+ "flate2",
+ "flowzip-engine",
+ "flowzip-ipc",
+ "flowzip-labserver",
+ "futures",
+ "hex",
+ "lzma-rs",
+ "percent-encoding",
+ "reqwest",
+ "rustix",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "sevenz-rust2 0.27.0",
+ "sha2",
+ "socket2",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+ "win32job",
+ "zip",
+]
+
+[[package]]
+name = "flowzip-torrent"
+version = "0.13.1"
+dependencies = [
+ "anyhow",
+ "flate2",
+ "flowzip-engine",
+ "librqbit",
+ "librqbit-dualstack-sockets",
+ "reqwest",
+ "serde_json",
+ "socket2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
 ]
 
 [[package]]
@@ -3982,180 +4156,6 @@ checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
 dependencies = [
  "cfg-if",
  "digest",
-]
-
-[[package]]
-name = "mdm-engine"
-version = "0.13.1"
-dependencies = [
- "base64 0.23.1",
- "brotli 9.1.3",
- "brotli-decompressor 6.4.1",
- "bytes",
- "cap",
- "cookie_store",
- "core-foundation 0.10.1",
- "core-foundation-sys",
- "craft-atomic",
- "crc32fast",
- "flate2",
- "futures",
- "hex",
- "hickory-resolver",
- "http",
- "httpdate",
- "hyper-util",
- "md-5",
- "mdm-labserver",
- "network-interface",
- "percent-encoding",
- "proptest",
- "rcgen",
- "reqwest",
- "rquickjs",
- "rustix",
- "rustls",
- "rustls-native-certs",
- "rustls-platform-verifier",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "socket2",
- "suppaftp",
- "sysinfo",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-rustls",
- "tokio-socks",
- "tokio-util",
- "tower-layer",
- "tower-service",
- "unicode-segmentation",
- "url",
- "webpki-root-certs",
- "webpki-roots",
- "windows-registry",
- "windows-sys 0.101.0",
- "wreq",
- "wreq-util",
- "zstd",
-]
-
-[[package]]
-name = "mdm-extract"
-version = "0.13.1"
-dependencies = [
- "crc32fast",
- "flate2",
- "lzma-rust2 0.26.0",
- "mdm-engine",
- "tar",
- "tempfile",
- "tracing",
- "zip",
-]
-
-[[package]]
-name = "mdm-ipc"
-version = "0.13.1"
-dependencies = [
- "craft-atomic",
- "dirs 7.0.0",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "tempfile",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "mdm-labserver"
-version = "0.13.1"
-dependencies = [
- "anyhow",
- "aws-lc-rs",
- "axum",
- "base64 0.23.1",
- "bytes",
- "clap",
- "crc32fast",
- "flate2",
- "futures",
- "hex",
- "http-range-header",
- "httpdate",
- "hyper-util",
- "percent-encoding",
- "rcgen",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "serde_urlencoded",
- "sha2",
- "tempfile",
- "time",
- "tokio",
- "tokio-rustls",
- "url",
-]
-
-[[package]]
-name = "mdm-tools"
-version = "0.13.1"
-dependencies = [
- "aws-lc-rs",
- "base64 0.23.1",
- "bytes",
- "craft-atomic",
- "flate2",
- "futures",
- "hex",
- "lzma-rs",
- "mdm-engine",
- "mdm-ipc",
- "mdm-labserver",
- "percent-encoding",
- "reqwest",
- "rustix",
- "rustls-native-certs",
- "serde",
- "serde_json",
- "sevenz-rust2 0.27.0",
- "sha2",
- "socket2",
- "tar",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "url",
- "win32job",
- "zip",
-]
-
-[[package]]
-name = "mdm-torrent"
-version = "0.13.1"
-dependencies = [
- "anyhow",
- "flate2",
- "librqbit",
- "librqbit-dualstack-sockets",
- "mdm-engine",
- "reqwest",
- "serde_json",
- "socket2",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "url",
 ]
 
 [[package]]

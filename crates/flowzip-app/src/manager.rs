@@ -1,5 +1,5 @@
 //! The downloads: started, paused, kept between runs and shown to the window. Each is the
-//! engine's own (`mdm_engine::Download`) or a ZIP extracted as it arrives
+//! engine's own (`flowzip_engine::Download`) or a ZIP extracted as it arrives
 //! (`flowzip::Extraction`).
 
 use std::collections::{HashMap, HashSet};
@@ -12,12 +12,12 @@ use flowzip::Extraction;
 use flowzip::care;
 use flowzip::pack;
 use flowzip::unpack::{self, End, How, Unpacking, can_unpack, is_archive};
-use mdm_engine::download::{FileHook, Snapshot, State, download_retry_wait};
-use mdm_engine::limiter::Limiter;
-use mdm_engine::remotezip::{self, Problem};
-use mdm_engine::{Destination, Download, Error, Options, Request, disk, naming, state};
-use mdm_tools::video::VideoJob;
-use mdm_torrent::Source;
+use flowzip_engine::download::{FileHook, Snapshot, State, download_retry_wait};
+use flowzip_engine::limiter::Limiter;
+use flowzip_engine::remotezip::{self, Problem};
+use flowzip_engine::{Destination, Download, Error, Options, Request, disk, naming, state};
+use flowzip_tools::video::VideoJob;
+use flowzip_torrent::Source;
 use reqwest::header::{COOKIE, HeaderMap, HeaderValue, REFERER};
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -382,7 +382,7 @@ fn transferring(t: &Transfer, url: &Url) -> Snapshot {
 
 /// A video shown as a download is.
 fn watching(v: &VideoJob, url: &Url) -> Snapshot {
-    use mdm_tools::video::State as Video;
+    use flowzip_tools::video::State as Video;
     let now = v.progress();
     let (state, error, file) = match now.state {
         Video::Running if now.downloaded == 0 => (State::Probing, None, None),
@@ -517,7 +517,7 @@ struct Inner {
     /// the browser's to keep, so a download goes on without them after a restart.
     offers: HashMap<u64, Ask>,
     /// What was looked at and may be ordered, by its name ([`Look::torrent`]).
-    torrents: HashMap<String, mdm_torrent::Meta>,
+    torrents: HashMap<String, flowzip_torrent::Meta>,
     asks: HashMap<u64, Ask>,
     /// The passwords of archives being extracted. Never written down either.
     passwords: HashMap<u64, String>,
@@ -857,7 +857,7 @@ impl Manager {
                 let picked: Option<HashSet<String>> =
                     item.picked.clone().map(|p| p.into_iter().collect());
                 if item.own && item.path.is_dir() {
-                    let _ = mdm_extract::clear_staging(&item.path);
+                    let _ = flowzip_extract::clear_staging(&item.path);
                 }
                 let url = item.url.clone();
                 Extraction::start(url, headers, &item.path, opts, false, move |e| {
@@ -1103,7 +1103,8 @@ impl Manager {
 
     /// What the .torrent file at `path` holds.
     pub async fn look_at_file(&self, path: &Path) -> anyhow::Result<Look> {
-        let bytes = mdm_torrent::read_file(path).with_context(|| format!("{}", path.display()))?;
+        let bytes =
+            flowzip_torrent::read_file(path).with_context(|| format!("{}", path.display()))?;
         self.look_at_torrent(&Source::File(bytes)).await
     }
 
@@ -1129,7 +1130,7 @@ impl Manager {
         let file = torrents::name_of(Path::new(path.file_name().unwrap_or_default()));
         Ok(Look {
             category: self.settings().category(&file, &url).to_owned(),
-            name: mdm_extract::base_name(path),
+            name: flowzip_extract::base_name(path),
             url,
             size: Some(size),
             zip: false,
@@ -1183,7 +1184,7 @@ impl Manager {
     async fn look_at_torrent(&self, source: &Source) -> anyhow::Result<Look> {
         let settings = self.settings();
         let meta = self.swarm.look(source, &settings).await?;
-        let link = mdm_torrent::magnet_link(&meta.torrent).context("the torrent is damaged")?;
+        let link = flowzip_torrent::magnet_link(&meta.torrent).context("the torrent is damaged")?;
         let url: Url = link.parse()?;
         let files: Vec<_> = meta.files.iter().filter(|f| !f.padding).collect();
         let largest = files
@@ -1234,7 +1235,7 @@ impl Manager {
         let mut opts = self.options(&settings, &url);
         let headers = as_the_browser(ask, &mut opts);
         let again = self.lock().items.iter().any(|i| i.url == url);
-        let info = mdm_engine::probe(url.clone(), headers.clone(), &opts)
+        let info = flowzip_engine::probe(url.clone(), headers.clone(), &opts)
             .await
             .map_err(|e| anyhow::anyhow!(said(&e)))?;
         if is_stream(&info.file_name) {
@@ -1249,7 +1250,8 @@ impl Manager {
             return match video {
                 Err(e) if e.to_string() != videos::NO_TOOLS || !is_video_site(&url) => {
                     // No video there, but maybe links to what can be downloaded.
-                    let page = mdm_engine::download::page_links(url.clone(), headers, &opts).await;
+                    let page =
+                        flowzip_engine::download::page_links(url.clone(), headers, &opts).await;
                     let links: Vec<_> = page.map(|p| p.1).unwrap_or_default();
                     let files: Vec<_> = links.iter().filter_map(file_link).collect();
                     match files.is_empty() {
@@ -1264,7 +1266,7 @@ impl Manager {
             };
         }
         if info.file_name.to_lowercase().ends_with(".torrent") {
-            let client = mdm_engine::download::http_client(&opts, &url)?;
+            let client = flowzip_engine::download::http_client(&opts, &url)?;
             let answer = client
                 .get(url)
                 .headers(headers)
@@ -1273,7 +1275,7 @@ impl Manager {
                 .error_for_status()?;
             if answer
                 .content_length()
-                .is_some_and(|n| n > mdm_torrent::MAX_TORRENT_FILE)
+                .is_some_and(|n| n > flowzip_torrent::MAX_TORRENT_FILE)
             {
                 bail!("That .torrent file is too large to be one.");
             }
@@ -1281,7 +1283,7 @@ impl Manager {
             let mut bytes = Vec::new();
             while let Some(part) = answer.chunk().await? {
                 bytes.extend_from_slice(&part);
-                if bytes.len() as u64 > mdm_torrent::MAX_TORRENT_FILE {
+                if bytes.len() as u64 > flowzip_torrent::MAX_TORRENT_FILE {
                     bail!("That .torrent file is too large to be one.");
                 }
             }
@@ -1754,7 +1756,7 @@ impl Manager {
     /// Get out of the damaged ZIP at `path` what can still be had. Returns its number in the list.
     pub fn rescue(&self, path: &Path) -> anyhow::Result<u64> {
         let url = Url::from_file_path(path).map_err(|()| anyhow::anyhow!("It can't be opened"))?;
-        let name = format!("{} (rescued)", mdm_extract::base_name(path));
+        let name = format!("{} (rescued)", flowzip_extract::base_name(path));
         self.add(Order {
             url,
             name,
@@ -1954,7 +1956,7 @@ impl Manager {
             None => None,
         };
         let connections = snap.iter().flat_map(|s| &s.connections).map(|c| {
-            use mdm_engine::download::ConnStatus as Is;
+            use flowzip_engine::download::ConnStatus as Is;
             let how = match &c.status {
                 Is::Connecting => "Connecting".to_owned(),
                 Is::Receiving => "Receiving".to_owned(),
@@ -2051,7 +2053,7 @@ impl Manager {
         self.swarm.keep(&meta)?;
         self.swarm
             .keep_mine(&meta, if from.is_dir() { from } else { beside })?;
-        let url: Url = mdm_torrent::magnet_link(&meta.torrent)
+        let url: Url = flowzip_torrent::magnet_link(&meta.torrent)
             .context("no link")?
             .parse()?;
         let mut inner = self.lock();
@@ -2237,7 +2239,7 @@ impl Manager {
     pub async fn size_of(&self, url: &str) -> Option<u64> {
         let url = Url::parse(url).ok()?;
         let opts = self.options(&self.settings(), &url);
-        let client = mdm_engine::download::http_client(&opts, &url).ok()?;
+        let client = flowzip_engine::download::http_client(&opts, &url).ok()?;
         let asked = client.head(url).timeout(Duration::from_secs(15));
         let answer = asked.send().await.ok()?.error_for_status().ok()?;
         let size = answer.headers().get(reqwest::header::CONTENT_LENGTH)?;
@@ -2426,7 +2428,7 @@ impl Manager {
         {
             std::thread::sleep(Duration::from_millis(20));
         }
-        mdm_tools::proc::end_all();
+        flowzip_tools::proc::end_all();
         // What was shared is to be shared on.
         let stop = async { tokio::time::timeout(Duration::from_secs(3), self.swarm.stop()).await };
         // On a thread of its own: this one may be the runtime's.
@@ -2760,7 +2762,7 @@ impl Inner {
                     && item.size.is_some_and(|size| item.downloaded >= size),
                 connections: torrent.as_ref().map(|t| t.peers).unwrap_or_else(|| {
                     job.map_or(0, |j| {
-                        use mdm_engine::download::ConnStatus::Receiving;
+                        use flowzip_engine::download::ConnStatus::Receiving;
                         let open = j.snap.connections.iter();
                         open.filter(|c| matches!(c.status, Receiving)).count()
                     })

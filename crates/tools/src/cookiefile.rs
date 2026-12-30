@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use mdm_ipc::BrowserCookie;
+use flowzip_ipc::BrowserCookie;
 
 /// Most bytes read from a cookie file: a browser's whole export stays far below it.
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
@@ -206,7 +206,7 @@ fn site_key(host: &str) -> String {
     if bare.parse::<std::net::IpAddr>().is_ok() {
         return bare.to_owned();
     }
-    mdm_engine::download::registrable_domain(host).to_owned()
+    flowzip_engine::download::registrable_domain(host).to_owned()
 }
 
 /// The cookies of the file at `path` for `url`'s site, read now; empty when it can't be read or

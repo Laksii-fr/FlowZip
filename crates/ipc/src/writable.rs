@@ -1,4 +1,4 @@
-//! Somewhere MDM can write (#2544): when the folder MDM wants (its helpers' folder, its data
+//! Somewhere FlowZip can write (#2544): when the folder FlowZip wants (its helpers' folder, its data
 //! folder, a download's folder) can't be written, the first of a short list of places that are
 //! usually writable is used instead, proved by a real write, remembered, and forgotten again
 //! when the folder it belongs in can be written once more. The caller tells the user where things
@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// The name of the folder of MDM's own in the places that aren't MDM's (Downloads, the system's
+/// The name of the folder of FlowZip's own in the places that aren't FlowZip's (Downloads, the system's
 /// temporary folder).
-const OWN: &str = "misterdownloadmanager";
+const OWN: &str = "flowzip";
 
 /// Proves `dir` can be written: made when it isn't there, a small file written and removed.
 /// Why not, in the system's words, when it can't.
@@ -25,8 +25,8 @@ pub fn probe(dir: &Path) -> Result<(), String> {
 /// [`probe`] with the system's error, and which step failed ("can't be made", "takes no file").
 pub fn try_write(dir: &Path) -> Result<(), (&'static str, std::io::Error)> {
     std::fs::create_dir_all(dir).map_err(|e| ("can't be made", e))?;
-    let file = dir.join(format!(".mdm-write-check-{}", std::process::id()));
-    std::fs::write(&file, b"MDM").map_err(|e| ("takes no file", e))?;
+    let file = dir.join(format!(".flowzip-write-check-{}", std::process::id()));
+    std::fs::write(&file, b"FlowZip").map_err(|e| ("takes no file", e))?;
     let _ = std::fs::remove_file(&file);
     Ok(())
 }
@@ -60,7 +60,7 @@ pub fn find_writable(
     Err(tried)
 }
 
-/// Something of MDM's kept elsewhere than where it belongs, remembered (the app's settings) so
+/// Something of FlowZip's kept elsewhere than where it belongs, remembered (the app's settings) so
 /// that it stays where it went: `what` (`helpers`...), the folder it belongs in, and the one used.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Moved {
@@ -159,13 +159,13 @@ pub fn settle(
     }
 }
 
-/// The places for a folder of MDM's own (`sub`: `tools`...) when its data folder's can't be
+/// The places for a folder of FlowZip's own (`sub`: `tools`...) when its data folder's can't be
 /// written: the per-user places of the system (Windows: Local, then Roaming application data;
 /// Linux: XDG data home; macOS: Application Support), then the system's temporary folder. A data
-/// folder chosen with `MDM_DATA_DIR` (a test copy, a second setup) keeps out of the per-user
+/// folder chosen with `FLOWZIP_DATA_DIR` (a test copy, a second setup) keeps out of the per-user
 /// ones, which are the installed copy's: the temporary folder only.
 pub fn app_places(sub: &str) -> Vec<PathBuf> {
-    let mut places: Vec<PathBuf> = if std::env::var_os("MDM_DATA_DIR").is_some() {
+    let mut places: Vec<PathBuf> = if std::env::var_os("FLOWZIP_DATA_DIR").is_some() {
         Vec::new()
     } else {
         [dirs::data_local_dir(), dirs::data_dir()]
@@ -179,15 +179,15 @@ pub fn app_places(sub: &str) -> Vec<PathBuf> {
     places
 }
 
-/// The places for a download whose folder can't be written: Downloads\Mister Download Manager,
-/// then Documents. `MDM_TEST_DOWNLOAD_PLACES` (folders separated as in PATH) replaces them in
+/// The places for a download whose folder can't be written: Downloads\FlowZip,
+/// then Documents. `FLOWZIP_TEST_DOWNLOAD_PLACES` (folders separated as in PATH) replaces them in
 /// test runs, which never write into the user's own folders.
 pub fn download_places() -> Vec<PathBuf> {
-    if let Some(list) = std::env::var_os("MDM_TEST_DOWNLOAD_PLACES") {
+    if let Some(list) = std::env::var_os("FLOWZIP_TEST_DOWNLOAD_PLACES") {
         return std::env::split_paths(&list).collect();
     }
     [
-        dirs::download_dir().map(|d| d.join("Mister Download Manager")),
+        dirs::download_dir().map(|d| d.join("FlowZip")),
         dirs::document_dir(),
     ]
     .into_iter()

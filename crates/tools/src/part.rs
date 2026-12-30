@@ -6,7 +6,7 @@
 //! needs, whatever the container. A quick cut copies the streams from the keyframe at or before
 //! From (it may start a little early, never late); an exact one (`--force-keyframes-at-cuts`) has
 //! ffmpeg encode the part again, with the encoders [`exact_args`] picks for the file it makes.
-//! Where MDM's engine runs, what that ffmpeg reads comes through MDM's connections
+//! Where FlowZip's engine runs, what that ffmpeg reads comes through FlowZip's connections
 //! ([`crate::partserve`]).
 
 use std::collections::HashMap;
@@ -320,8 +320,8 @@ fn audio_ext(ext: &str) -> bool {
 /// The exact cut's encoders and their settings for ffmpeg's output (yt-dlp's
 /// `--downloader-args "ffmpeg_o:…"`), for the file `made` with an ffmpeg that has `encoders`.
 /// Without them ffmpeg takes its own defaults, poor in an LGPL build (MPEG-4 Part 2 at 200 kbit/s
-/// for an MP4, as MDM's own Windows build has no x264). The picture: x264 when there is one
-/// (CRF 18, fast), else OpenH264 (MDM's build) at twice the source's bitrate, else ffmpeg's MPEG-4
+/// for an MP4, as FlowZip's own Windows build has no x264). The picture: x264 when there is one
+/// (CRF 18, fast), else OpenH264 (FlowZip's build) at twice the source's bitrate, else ffmpeg's MPEG-4
 /// at its best quality; VP9 for a WebM; 4:2:0, as players expect. The sound: AAC in an MP4,
 /// Opus in a WebM or Ogg, MP3 in an MP3, as good as the source's (192 kbit/s at least).
 pub fn exact_args(made: &Made, encoders: &[String]) -> Vec<String> {

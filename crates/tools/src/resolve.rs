@@ -225,7 +225,7 @@ pub(crate) fn unnamed_tracks(codes: impl IntoIterator<Item = String>) -> Vec<Tra
 
 /// The size of `duration` seconds at `tbr` kbit/s (kbit/s × 125 = bytes/s), as yt-dlp's
 /// `filesize_from_tbr` reckons it: the same operations in the same order, so a stream's variants
-/// come out the same whether yt-dlp listed them or MDM read the stream itself
+/// come out the same whether yt-dlp listed them or FlowZip read the stream itself
 /// (`crate::manifest`).
 pub(crate) fn estimate(duration: f64, tbr: f64) -> u64 {
     (duration * tbr * 125.0) as u64
@@ -292,8 +292,8 @@ pub fn named_after_address(title: &str, page: &str) -> bool {
 /// yt-dlp's `-J` answer with the real type of a file a server's program sends (#695): yt-dlp
 /// takes a plain file's extension from its address (`stream.php?file=x.mp4` → `php`), lists it
 /// so ("PHP") and then refuses to save it ("The extracted extension (php) is unusual and will
-/// be skipped for safety reasons"). Such a format's extension is the one MDM names the file with
-/// (`mdm_engine::naming`): its address's `file=` value's, else the server's type, which yt-dlp
+/// be skipped for safety reasons"). Such a format's extension is the one FlowZip names the file with
+/// (`flowzip_engine::naming`): its address's `file=` value's, else the server's type, which yt-dlp
 /// gives a plain file as its format id (`video/mp4` → `mp4`). The answer is given as it came
 /// when nothing in it is such a format, or it isn't JSON.
 pub fn typed_scripts(json: Vec<u8>) -> Vec<u8> {
@@ -317,7 +317,7 @@ pub fn typed_scripts(json: Vec<u8>) -> Vec<u8> {
 /// [`typed_scripts`] for one format (or the chosen one's fields at the top): true when its
 /// extension, a program's or a page's, became its file's type's.
 fn retype(f: &mut serde_json::Value) -> bool {
-    use mdm_engine::naming;
+    use flowzip_engine::naming;
     let Some(ext) = f.get("ext").and_then(serde_json::Value::as_str) else {
         return false;
     };
@@ -735,7 +735,7 @@ fn is_forbidden_lookup(message: &str) -> bool {
 fn sec_fetch_args(url: &str, referer: Option<&str>) -> Option<Vec<String>> {
     let target = url::Url::parse(url).ok()?;
     let ref_url = referer.and_then(|r| url::Url::parse(r).ok());
-    let site = mdm_engine::download::sec_fetch_site(ref_url.as_ref(), &target);
+    let site = flowzip_engine::download::sec_fetch_site(ref_url.as_ref(), &target);
     Some(vec![
         "--add-header".to_owned(),
         format!("Sec-Fetch-Site:{site}"),
@@ -940,7 +940,7 @@ pub const MP3: &str = "mp3:";
 pub const MP3_RATES: [u32; 4] = [320, 256, 192, 128];
 
 /// yt-dlp's `--audio-quality` for an MP3 choice's `<kbps>` (`MP3`): `0` (the best variable
-/// bitrate) or a bitrate MDM offers, written exactly (`192`, not `+192` or `0192`); none for
+/// bitrate) or a bitrate FlowZip offers, written exactly (`192`, not `+192` or `0192`); none for
 /// anything else.
 pub fn mp3_quality(selector: &str) -> Option<String> {
     let kbps = selector.strip_prefix(MP3)?;
@@ -1220,7 +1220,7 @@ struct Line<'a> {
 /// A video line's words (#755, #1465): its height and the file it makes, then the picture's
 /// codec, the frame rate and the range: `2160p MP4 · VP9 · 60 fps · HDR`. The file type alone
 /// doesn't say the codec (every merged video is an MP4, whatever its picture), so both are said;
-/// the codec only when yt-dlp names one MDM knows ([`codec_name`]).
+/// the codec only when yt-dlp names one FlowZip knows ([`codec_name`]).
 fn video_label(
     height: u32,
     ext: &str,
@@ -2380,16 +2380,17 @@ mod tests {
         assert!(silent_choices(&parse(muxed.as_bytes()).unwrap(), true).is_empty());
     }
 
-    /// Live (#352): `MDM_LIVE_YTDLP=<yt-dlp> MDM_LIVE_PAGE=<video page> cargo test -p mdm-tools
+    /// Live (#352): `FLOWZIP_LIVE_YTDLP=<yt-dlp> FLOWZIP_LIVE_PAGE=<video page> cargo test -p flowzip-tools
     /// live_look_up -- --ignored --nocapture`. A look-up given cookies; with a yt-dlp that fails
     /// the way a signed-in session does (a wrapper forcing `web_embedded,tv_samsung,web` when it
     /// sees `--cookies`), the second look-up, without them, lists the page's videos.
     #[test]
     #[ignore]
     fn live_look_up_with_cookies() {
-        let exe =
-            std::path::PathBuf::from(std::env::var("MDM_LIVE_YTDLP").expect("MDM_LIVE_YTDLP"));
-        let page = std::env::var("MDM_LIVE_PAGE").expect("MDM_LIVE_PAGE");
+        let exe = std::path::PathBuf::from(
+            std::env::var("FLOWZIP_LIVE_YTDLP").expect("FLOWZIP_LIVE_YTDLP"),
+        );
+        let page = std::env::var("FLOWZIP_LIVE_PAGE").expect("FLOWZIP_LIVE_PAGE");
         let browser = proc::FromBrowser {
             cookies: Some("YSC=test".into()),
             ..Default::default()
@@ -2413,17 +2414,18 @@ mod tests {
         assert!(!heights.is_empty(), "no video in {:?}", v.title);
     }
 
-    /// Live (#2559): `MDM_LIVE_YTDLP=<yt-dlp> MDM_LIVE_PAGE=<TikTok video page> cargo test -p
-    /// mdm-tools live_tries_another_identity -- --ignored --nocapture`. A first identity the
+    /// Live (#2559): `FLOWZIP_LIVE_YTDLP=<yt-dlp> FLOWZIP_LIVE_PAGE=<TikTok video page> cargo test -p
+    /// flowzip-tools live_tries_another_identity -- --ignored --nocapture`. A first identity the
     /// site refuses (here the phone's, which TikTok answers with "status code 0") is followed by
     /// the list's, through yt-dlp itself, and the one that worked is what a look-up learns; the
     /// video's formats then carry it, for the engine's download.
     #[test]
     #[ignore]
     fn live_tries_another_identity() {
-        let exe =
-            std::path::PathBuf::from(std::env::var("MDM_LIVE_YTDLP").expect("MDM_LIVE_YTDLP"));
-        let page = std::env::var("MDM_LIVE_PAGE").expect("MDM_LIVE_PAGE");
+        let exe = std::path::PathBuf::from(
+            std::env::var("FLOWZIP_LIVE_YTDLP").expect("FLOWZIP_LIVE_YTDLP"),
+        );
+        let page = std::env::var("FLOWZIP_LIVE_PAGE").expect("FLOWZIP_LIVE_PAGE");
         let refused = "Mozilla/5.0 (Linux; Android 14; K; wv) AppleWebKit/537.36 \
                        (KHTML, like Gecko) Version/4.0 Chrome/150.0.0.0 Mobile Safari/537.36";
         let browser = proc::FromBrowser {
@@ -2459,7 +2461,7 @@ mod tests {
         assert!(matches!(looked, Looked::Video(_)), "a list, not the video");
         assert_eq!(asked.len(), 2, "the refused one, then the list's first");
         assert_eq!(learned, crate::agents::Learned::Remember(list[0].clone()));
-        // Each format's headers, which MDM's engine sends for the stream (`streams`).
+        // Each format's headers, which FlowZip's engine sends for the stream (`streams`).
         let answer: serde_json::Value = serde_json::from_slice(&out.json).unwrap();
         let sent: Vec<String> = answer["formats"]
             .as_array()
@@ -2474,17 +2476,18 @@ mod tests {
         );
     }
 
-    /// Live (#2557): `MDM_LIVE_YTDLP=<yt-dlp> MDM_LIVE_PAGE=<TikTok video page> cargo test -p
-    /// mdm-tools live_look_up_from_a_phones_browser -- --ignored --nocapture`. The Download
-    /// video window's look-up for a page open in MDM's phone browser, with the context it hands
+    /// Live (#2557): `FLOWZIP_LIVE_YTDLP=<yt-dlp> FLOWZIP_LIVE_PAGE=<TikTok video page> cargo test -p
+    /// flowzip-tools live_look_up_from_a_phones_browser -- --ignored --nocapture`. The Download
+    /// video window's look-up for a page open in FlowZip's phone browser, with the context it hands
     /// over: the page as the Referer and Android's WebView's User-Agent. TikTok answered yt-dlp
     /// asking as the phone with "Video not available, status code 0".
     #[test]
     #[ignore]
     fn live_look_up_from_a_phones_browser() {
-        let exe =
-            std::path::PathBuf::from(std::env::var("MDM_LIVE_YTDLP").expect("MDM_LIVE_YTDLP"));
-        let page = std::env::var("MDM_LIVE_PAGE").expect("MDM_LIVE_PAGE");
+        let exe = std::path::PathBuf::from(
+            std::env::var("FLOWZIP_LIVE_YTDLP").expect("FLOWZIP_LIVE_YTDLP"),
+        );
+        let page = std::env::var("FLOWZIP_LIVE_PAGE").expect("FLOWZIP_LIVE_PAGE");
         let browser = proc::FromBrowser {
             referer: Some(page.clone()),
             user_agent: Some(

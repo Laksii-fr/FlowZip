@@ -7,11 +7,11 @@ use std::time::Duration;
 use anyhow::{Context as _, bail};
 use clap::{Parser, Subcommand};
 use flowzip::Extraction;
+use flowzip_engine::disk::human;
+use flowzip_engine::download::State;
+use flowzip_engine::remotezip::{self, Entry, Fetch};
+use flowzip_engine::{Error, Options};
 use indicatif::{ProgressBar, ProgressStyle};
-use mdm_engine::disk::human;
-use mdm_engine::download::State;
-use mdm_engine::remotezip::{self, Entry, Fetch};
-use mdm_engine::{Error, Options};
 
 /// Extract a ZIP while it downloads. The archive itself is never saved.
 #[derive(Parser)]
@@ -105,7 +105,7 @@ async fn get(
     };
     let select = move |e: &Entry| only.is_empty() || only.iter().any(|p| p.matches(&e.name));
     if output.is_dir() {
-        mdm_extract::clear_staging(&output).with_context(|| format!("{}", output.display()))?;
+        flowzip_extract::clear_staging(&output).with_context(|| format!("{}", output.display()))?;
     }
     let run = Extraction::start(url, Default::default(), &output, opts, force, select)
         .with_context(|| format!("{}", output.display()))?;

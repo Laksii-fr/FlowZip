@@ -8,9 +8,9 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use mdm_engine::download::State;
-use mdm_engine::{Destination, Download, Error, Options, Outcome, Request};
-use mdm_labserver::{Config, Faults, LabServer, content};
+use flowzip_engine::download::State;
+use flowzip_engine::{Destination, Download, Error, Options, Outcome, Request};
+use flowzip_labserver::{Config, Faults, LabServer, content};
 
 const PATIENCE: Duration = Duration::from_secs(60);
 
@@ -71,7 +71,7 @@ fn holds(path: &Path, seed: u64, len: u64) {
 
 /// The server's log once every answer it began has ended: an answer is logged as its connection
 /// closes, which may come after the download ended on its side.
-async fn settled_log(s: &LabServer) -> Vec<mdm_labserver::LogEntry> {
+async fn settled_log(s: &LabServer) -> Vec<flowzip_labserver::LogEntry> {
     tokio::time::timeout(PATIENCE, s.settled())
         .await
         .expect("the server's answers end");
@@ -277,7 +277,7 @@ async fn a_retry_after_a_cut_starts_over_and_comes_whole() {
     assert!(!dest.exists());
     // The server's time limit is gone: the retry gets the whole file.
     s.set_faults(Faults::parse("no_length=close").unwrap());
-    let state = mdm_engine::state::state_path(&dest);
+    let state = flowzip_engine::state::state_path(&dest);
     assert!(
         !state.exists(),
         "an answer without a length leaves no resume state"

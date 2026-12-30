@@ -1,5 +1,5 @@
 // The extension in a real Chromium, with the real app:
-//   cargo build -p flowzip-app -p mdm-labserver && python3 extension/build.py && node extension/test.mjs <browser>
+//   cargo build -p flowzip-app -p flowzip-labserver && python3 extension/build.py && node extension/test.mjs <browser>
 import { execFileSync, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";

@@ -32,7 +32,7 @@ pub struct SiteRule {
     /// set in Options, or the automatic one).
     pub user_agent: String,
     /// Ask these sites the way a browser connects from the first request (#668), instead of
-    /// only after one refused MDM's own connection.
+    /// only after one refused FlowZip's own connection.
     pub browser_like: bool,
     /// Request headers added to every request to these sites (name, value), in this order. One
     /// the download already has (a Referer, a Cookie) is replaced.
@@ -236,7 +236,7 @@ pub fn for_url(rules: &[SiteRule], exceptions: &[(String, u32)], url: &Url) -> A
     out
 }
 
-/// Headers MDM sets itself for each request, which a rule or a download may not: they say how
+/// Headers FlowZip sets itself for each request, which a rule or a download may not: they say how
 /// the request is made (its range, its connection), not what is asked.
 pub const RESERVED_HEADERS: [&str; 12] = [
     "host",
@@ -262,7 +262,7 @@ pub enum HeaderError {
     BadName(usize),
     /// Line `n`'s value has a control character.
     BadValue(usize),
-    /// Line `n` names a header MDM sets itself ([`RESERVED_HEADERS`]).
+    /// Line `n` names a header FlowZip sets itself ([`RESERVED_HEADERS`]).
     Reserved(usize, String),
 }
 

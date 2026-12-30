@@ -5,12 +5,12 @@
 //! - `libpython.so`, Python 3.12, with its standard library and libraries in `libpython.zip.so`
 //!   (from youtubedl-android, GPL-3.0);
 //! - `libqjs.so`, QuickJS, the JavaScript runtime YouTube's pages need (#852; youtubedl-android's);
-//! - `libffmpeg.so` and `libffprobe.so`, MDM's own ffmpeg (tools/ffmpeg/build.sh, #2349), with
+//! - `libffmpeg.so` and `libffprobe.so`, the publisher's own ffmpeg (tools/ffmpeg/build.sh, #2349), with
 //!   its libraries (`libavcodec.so`...) beside them, installed by the system as they are.
 //!
 //! Python's zip is unpacked once per APK into `<data>/helpers` (libraries are loaded from there;
 //! only running a program from there is refused). yt-dlp itself is a Python zipapp, data rather than a
-//! program: MDM installs and updates it as on Linux, checked against yt-dlp's signature, and runs
+//! program: FlowZip installs and updates it as on Linux, checked against yt-dlp's signature, and runs
 //! it with the bundled Python ([`command`]). `<data>/helpers/bin` holds `ffmpeg`, `ffprobe` and
 //! `qjs`: links to the APK's programs under the names yt-dlp looks for.
 
@@ -163,7 +163,7 @@ pub fn init(lib: &Path, data: &Path, cache: &Path) {
 const PYTHON_ZIP: &str = "libpython.zip.so";
 
 /// The stamp of what is unpacked: the zip's size and date, so an updated APK unpacks again. (An
-/// APK from before MDM's own ffmpeg also unpacked `libffmpeg.zip.so`: its stamp named both, so
+/// APK from before the publisher's own ffmpeg also unpacked `libffmpeg.zip.so`: its stamp named both, so
 /// such an install unpacks again, without that one, and its old folder goes.)
 fn stamp(lib: &Path) -> String {
     let m = std::fs::metadata(lib.join(PYTHON_ZIP)).ok();

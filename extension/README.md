@@ -58,7 +58,7 @@ unsigned extensions**, each time Safari is started.
     python3 extension/build.py           # every browser's, into extension/dist
     python3 extension/build.py safari    # Safari's too; needs a Mac
 
-    cargo build -p flowzip-app -p mdm-labserver
+    cargo build -p flowzip-app -p flowzip-labserver
     node extension/test.mjs <path of Edge or Chromium>
 
 `crates/flowzip-app/src/browser.rs` is the app's side. [STORES.md](store/STORES.md) says how to put it

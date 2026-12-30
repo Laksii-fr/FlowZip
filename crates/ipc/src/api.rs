@@ -1,7 +1,7 @@
 //! The automation API's answers, shared by the app (which writes them) and the programs that
 //! read them (the command line, the MCP server), so both sides keep one shape.
 //! `docs/automation-api.schema.json` is made from these types and [`crate::Command`]
-//! (`MDM_WRITE_SCHEMA=1 cargo test -p mdm-ipc schema`); a test fails while it is out of date.
+//! (`FLOWZIP_WRITE_SCHEMA=1 cargo test -p flowzip-ipc schema`); a test fails while it is out of date.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -248,7 +248,7 @@ pub struct RecentAnswer {
     /// The icons the popup lacked, by key: `data:` addresses of PNG pictures (an SVG one for a
     /// Linux desktop's scalable icon theme), the system's own for each type.
     pub icons: std::collections::BTreeMap<String, String>,
-    /// MDM can open this system's share sheet for a file (Windows, macOS: Linux has none).
+    /// FlowZip can open this system's share sheet for a file (Windows, macOS: Linux has none).
     pub share: bool,
 }
 
@@ -420,7 +420,7 @@ pub struct PairAnswer {
     pub qr: String,
 }
 
-/// Send to device (#2141, `{"send_to": …}`): the paired MDMs and those found on the network.
+/// Send to device (#2141, `{"send_to": …}`): the paired FlowZips and those found on the network.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 pub struct DevicesAnswer {
     pub paired: Vec<DeviceInfo>,
@@ -434,7 +434,7 @@ pub struct DevicesAnswer {
     pub sending: usize,
 }
 
-/// One MDM of [`DevicesAnswer`].
+/// One FlowZip of [`DevicesAnswer`].
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 pub struct DeviceInfo {
     /// Its id here (paired) or its install's id (found).
@@ -479,14 +479,14 @@ pub struct VideoLookupAnswer {
     /// by its address, as the Download video window names it ([`crate::Command::video_title`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// `ready`: the qualities to choose from, labelled in MDM's language; `video_pick` takes a
+    /// `ready`: the qualities to choose from, labelled in FlowZip's language; `video_pick` takes a
     /// place in this list.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<VideoChoice>,
     /// `failed`: [`lookup::NO_YTDLP`], [`lookup::NO_CHOICES`] or [`lookup::ERROR`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// `failed` with [`lookup::ERROR`]: why, in MDM's words and language.
+    /// `failed` with [`lookup::ERROR`]: why, in FlowZip's words and language.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
     /// `ready` (and `failed` with [`lookup::NO_CHOICES`]): what the look-up lacked and how to
@@ -516,7 +516,7 @@ pub struct VideoSubtitle {
     pub automatic: bool,
 }
 
-/// A word in the browser's quality menu on what the look-up lacked (#852), in MDM's language.
+/// A word in the browser's quality menu on what the look-up lacked (#852), in FlowZip's language.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct VideoNotice {
@@ -524,7 +524,7 @@ pub struct VideoNotice {
     pub text: String,
     /// The link's words ("How to install one").
     pub link: String,
-    /// The help page it opens, on MDM's website.
+    /// The help page it opens, on FlowZip's website.
     pub url: String,
 }
 
@@ -532,7 +532,7 @@ pub struct VideoNotice {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct VideoChoice {
-    /// What the menu shows ("720p mp4"), in MDM's language.
+    /// What the menu shows ("720p mp4"), in FlowZip's language.
     pub label: String,
     /// The file's type (`mp4`, `mp3`).
     pub ext: String,
@@ -571,7 +571,7 @@ pub struct VideoChoice {
     /// an app older than the field.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub compatible: bool,
-    /// The language of its sound, in MDM's words (#1961: "Deutsch · German", "English,
+    /// The language of its sound, in FlowZip's words (#1961: "Deutsch · German", "English,
     /// original"), when the video's sound comes in several; none for one language, and from an
     /// app older than the field.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -591,7 +591,7 @@ pub mod lookup {
     pub const READY: &str = "ready";
     /// Not found: `reason`, with `message` for an error.
     pub const FAILED: &str = "failed";
-    /// The page is a list of videos (a playlist, a channel): chosen in MDM's window.
+    /// The page is a list of videos (a playlist, a channel): chosen in FlowZip's window.
     pub const LIST: &str = "list";
     /// Two look-ups are running already.
     pub const BUSY: &str = "busy";
@@ -599,16 +599,16 @@ pub mod lookup {
     pub const OFF: &str = "off";
     /// No such token (never given, or forgotten after 10 minutes).
     pub const GONE: &str = "gone";
-    /// The Download video window does it instead (MDM not running, an older MDM, a Google Drive
-    /// file, MDM without a window, a choice that doesn't fit its look-up).
+    /// The Download video window does it instead (FlowZip not running, an older FlowZip, a Google Drive
+    /// file, FlowZip without a window, a choice that doesn't fit its look-up).
     pub const USE_WINDOW: &str = "use-window";
     /// The choice is downloading.
     pub const STARTED: &str = "started";
     /// The choice was added to the queue (Options: "only add to the queue").
     pub const QUEUED: &str = "queued";
-    /// MDM took the choice, and it isn't a new download: it is in the list already in that
+    /// FlowZip took the choice, and it isn't a new download: it is in the list already in that
     /// quality (Options' "If a duplicate download link is added": that one was opened or
-    /// resumed, or MDM asks what to do in its own window). From the browser's host: MDM didn't
+    /// resumed, or FlowZip asks what to do in its own window). From the browser's host: FlowZip didn't
     /// say in time what became of it (`timeout`); the command is in its queue and will run.
     /// Either way the Download video window mustn't do it a second time; the extension takes it
     /// for `started`.
@@ -683,7 +683,7 @@ pub fn schema() -> serde_json::Value {
     serde_json::json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "https://misterdownloadmanager.com/automation-api.schema.json",
-        "title": "Mister Download Manager automation API",
+        "title": "FlowZip automation API",
         "description": "One JSON line to the port in ipc.json (on 127.0.0.1), one line back. \
             A request is `Request`. A command (an address to add, start_queue) is answered \
             `ok`; a question is answered with the JSON object for it (`ListAnswer`, \
@@ -707,7 +707,7 @@ mod tests {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../docs/automation-api.schema.json");
         let made = serde_json::to_string_pretty(&schema()).unwrap() + "\n";
-        if std::env::var_os("MDM_WRITE_SCHEMA").is_some() {
+        if std::env::var_os("FLOWZIP_WRITE_SCHEMA").is_some() {
             std::fs::write(&path, &made).unwrap();
         }
         let file = std::fs::read_to_string(&path)
@@ -715,7 +715,7 @@ mod tests {
             .replace("\r\n", "\n");
         assert!(
             file == made,
-            "docs/automation-api.schema.json is out of date: MDM_WRITE_SCHEMA=1 cargo test -p mdm-ipc schema"
+            "docs/automation-api.schema.json is out of date: FLOWZIP_WRITE_SCHEMA=1 cargo test -p flowzip-ipc schema"
         );
     }
 

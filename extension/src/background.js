@@ -155,7 +155,7 @@ ext.runtime.onMessage.addListener((m, from, answer) => {
   return true;
 });
 
-// ---- Videos: those the pages load, seen as the browser loads them (as MDM finds them)
+// ---- Videos: those the pages load, seen as the browser loads them (as FlowZip finds them)
 
 // A player asks for its video as a file, or as a stream: a playlist (HLS, DASH) of many small pieces.
 const STREAM = /\.(m3u8|mpd)(\?|#|$)/i;
