@@ -34,9 +34,13 @@ const SECTIONS = [
     { key: "start_now", name: "Start downloads as I add them", hint: "Off: each one waits until you press Resume." },
     { key: "continue_on_open", name: "Continue unfinished downloads when FlowZip opens" },
     { key: "retries", is: "number", min: 0, max: 50, name: "Try failed downloads again", hint: "How many times, when the connection drops or the server is busy. 0: never by itself." },
+    { key: "copied", name: "Offer to download links I copy", hint: "Copy a link to a file, or a magnet link, and a small window offers to download it. FlowZip looks at what you copy for that, and keeps none of it.", also: "clipboard" },
     { key: "confirm_remove", name: "Ask before removing a download", hint: "Off: it leaves the list at once, and finished files stay where they are." },
     { key: "server_time", name: "Date files as the server does", hint: "Off: a file's date is when you downloaded it." },
     { key: "ignore_mtime", name: "Resume even if the server's file date changed", hint: "For servers that report a new date each time. Only use it if resuming keeps starting over." },
+  ]],
+  ["Feeds", [
+    { is: "feeds", name: "Feeds", hint: "FlowZip looks at each one every half hour and downloads what is new. For shows, podcasts and releases that have an RSS or Atom feed.", also: "rss atom subscribe automatic" },
   ]],
   ["Browsers", [
     { is: "browsers", name: "The browser extension", hint: "Sends your browser's downloads, torrents and page links here, and shows how they are getting on." },
@@ -47,6 +51,7 @@ const SECTIONS = [
     { key: "connections", is: "number", min: 1, max: 32, name: "Connections for each download", hint: "More can be faster. Some servers allow only a few." },
     { is: "sites", name: "Sites with their own number", hint: "For servers that refuse many connections, or take more." },
     { key: "limit", is: "number", min: 0, max: 100000000, unit: "KB/s", name: "Speed limit", hint: "For all downloads together. 0: no limit. Changes at once." },
+    { is: "quiet", name: "Another limit at certain hours", hint: "To leave the line to others while you work, or to go faster at night.", also: "schedule time" },
     { key: "proxy", is: "select", options: [["none", "No proxy"], ["system", "The system's proxy"], ["manual", "My own proxy"]], name: "Proxy" },
     { key: "proxy_url", is: "text", when: (s) => s.proxy === "manual", place: "socks5://127.0.0.1:1080", name: "Proxy address", hint: "http:// or socks5://, with its port. Logins aren't supported yet." },
     { key: "dns", is: "select", options: [["system", "The system's DNS"], ["cloudflare", "Cloudflare"], ["google", "Google"], ["quad9", "Quad9"], ["adguard", "AdGuard"], ["nextdns", "NextDNS"]], name: "DNS", hint: "Who looks up servers' addresses. The others are asked over an encrypted connection." },
@@ -56,6 +61,11 @@ const SECTIONS = [
     { key: "share_ratio", is: "select", numeric: true, options: [["0", "Stop when finished"], ["1", "As much as I downloaded"], ["2", "Twice as much"], ["-1", "Until I stop it"]], name: "Share finished torrents", hint: "Torrents work because people who have the files pass them on. While one downloads, its finished pieces are always shared." },
     { key: "upload_limit", is: "number", min: 0, max: 100000000, unit: "KB/s", name: "Upload limit", hint: "For all torrents together. 0: no limit. Changes at once." },
     { key: "torrent_listen", name: "Let others connect to me", hint: "Asks your router to open a port. Off: torrents still work, often slower." },
+    { key: "torrent_port", is: "number", min: 0, max: 65535, name: "Port for others to connect to", hint: "0: one that is free." },
+    { key: "encryption", is: "select", options: [["prefer", "When the other side can"], ["always", "Always"], ["off", "Never"]], name: "Encrypt connections", hint: "Keeps some providers from slowing torrents down. Always: fewer people to connect to." },
+    { is: "blocklist", name: "Blocklist", hint: "A file of addresses to have nothing to do with, in the P2P or eMule format, also gzipped." },
+    { is: "banned", when: (s) => s.banned.length > 0, name: "Banned peers", hint: "You ban one on a torrent's page, under Peers." },
+    { is: "make_torrent", name: "Make a torrent", hint: "Of files of your own, for others to download from you.", also: "create share seed" },
     { is: "fact", name: "Others can see you", hint: "Everyone sharing a torrent can see your IP address. A SOCKS5 proxy under Network hides it; with any other kind of proxy, torrents won't start." },
   ]],
   ["App", [
@@ -89,6 +99,15 @@ export const icon = (name, from = "icons") => {
 /** A file's icon: `name` as `fileSign` in `words.js` has it. */
 export const fileIcon = (name) => { const svg = icon(name, "files"); svg.setAttribute("class", "file-icon"); return svg; };
 
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** Fields for `hours` as `src/settings.rs` has them; `then` is told what they are changed to. */
+export function hoursFields(hours, then) {
+  const now = structuredClone(hours);
+  const at = (key, name) => make("input", { type: "time", required: true, "aria-label": name, value: `${String(Math.floor(now[key] / 60)).padStart(2, "0")}:${String(now[key] % 60).padStart(2, "0")}`, onchange: (e) => { const [h, m] = e.target.value.split(":").map(Number); if (Number.isFinite(h)) { now[key] = h * 60 + m; then(structuredClone(now)); } } });
+  return [make("span", { className: "times" }, at("from", "From"), "to", at("to", "To")),
+    make("span", { className: "days", role: "group", "aria-label": "Days" }, ...DAYS.map((d, n) => make("button", { type: "button", textContent: d, "aria-pressed": now.days[n], onclick: (e) => { now.days[n] = !now.days[n]; e.target.setAttribute("aria-pressed", now.days[n]); then(structuredClone(now)); } })))];
+}
+
 /** Where downloads of a category go: `folder_of` in `src/settings.rs`. */
 export function folderOf(settings, id) {
   const c = settings.by_category && settings.categories.find((c) => c.id === id);
@@ -97,7 +116,7 @@ export function folderOf(settings, id) {
 }
 
 /** The page in `root`, its sections listed in `nav`, searched with `search`. `get` gives the settings as they are. */
-export function settingsPage({ root, nav, search, get, call, short, extend, news }) {
+export function settingsPage({ root, nav, search, get, call, short, extend, news, feeds, makeTorrent }) {
   // `proxy_wanted`: a proxy of one's own is chosen, its address still to be typed.
   let section = 0, editing = null, asking = false, proxy_wanted = false;
 
@@ -171,6 +190,10 @@ export function settingsPage({ root, nav, search, get, call, short, extend, news
         if (by) { e.preventDefault(); choose(ACCENTS[(at + by + ACCENTS.length) % ACCENTS.length][0]); }
       } }, ...ACCENTS.map(([id, name], n) => make("button", { type: "button", role: "radio", title: name, tabIndex: n === at ? 0 : -1, "aria-label": name, "aria-checked": n === at, "data-accent": id, onclick: () => choose(id) }, icon("check"))));
     },
+    blocklist: (r, s) => make("span", { className: "pair" }, s.blocklist ? make("button", { className: "button", type: "button", textContent: "Remove", onclick: async () => { await save((s) => (s.blocklist = null)); draw(); } }) : null,
+      make("button", { className: "button", type: "button", title: s.blocklist ?? "", textContent: s.blocklist ? s.blocklist.split(/[\\/]/).pop() : "Choose a file", onclick: async () => { const to = await call("choose_blocklist"); if (to && (await save((s) => (s.blocklist = to)))) draw(); } })),
+    banned: (r, s) => make("button", { className: "button", type: "button", title: s.banned.join(", "), textContent: `Allow ${s.banned.length === 1 ? s.banned[0] : `all ${s.banned.length}`} again`, onclick: async () => { await save((s) => (s.banned = [])); draw(); } }),
+    make_torrent: () => make("span", { className: "pair" }, ...[["Of a file", false], ["Of a folder", true]].map(([textContent, folders]) => make("button", { className: "button", type: "button", textContent, onclick: async () => { const from = (await call("choose_sources", { folders }))?.[0]; if (from) makeTorrent(from); } }))),
     default_apps: () => make("button", { className: "button", textContent: "Choose in Windows", onclick: () => call("default_apps") }),
     reset: () => asking
       ? make("span", { className: "pair" },
@@ -185,9 +208,18 @@ export function settingsPage({ root, nav, search, get, call, short, extend, news
     if (r.is === "categories") return make("div", { className: "row tall" }, text, categories(s));
     if (r.is === "browsers") return make("div", { className: "row tall" }, text, browsers());
     if (r.is === "updates") return news.row();
+    if (r.is === "feeds") return make("div", { className: "row tall" }, text, feeds());
+    if (r.is === "quiet") return make("div", { className: "row tall" }, text, quietHours(s));
     if (r.is === "sites") return make("div", { className: "row tall" }, text, sites(s));
     if (r.is) return make("div", { className: "row" }, text, CONTROLS[r.is](r, s));
     return make("label", { className: "row" }, text, make("input", { type: "checkbox", className: "toggle-box", checked: s[r.key], onchange: keep(r.key, (el) => el.checked) }));
+  }
+
+  /** The hours at which there is another speed limit. */
+  function quietHours(s) {
+    const on = make("label", { className: "check" }, make("input", { type: "checkbox", checked: s.quiet.on, onchange: async (e) => { await save((s) => (s.quiet.on = e.target.checked)); draw(); } }), "On");
+    return make("div", { className: "own" }, on, s.quiet.on ? make("div", { className: "hours" }, ...hoursFields(s.quiet.hours, (hours) => save((s) => (s.quiet.hours = hours))),
+      make("label", { className: "with-unit" }, "at most ", number(s.quiet.limit, 0, 100000000, "Speed limit at these hours", async (e) => { const v = whole(e.target); if (v !== undefined) await save((s) => (s.quiet.limit = v)); }), make("span", { className: "mono", textContent: "KB/s" }))) : null);
   }
 
   // ---- Categories

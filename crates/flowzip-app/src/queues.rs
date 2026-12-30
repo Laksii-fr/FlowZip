@@ -7,6 +7,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::Hours;
+
 /// How long the user has to stop the computer from being turned off.
 pub const NOTICE: Duration = Duration::from_secs(60);
 /// The most of a queue's downloads that run at once, however it is set.
@@ -24,6 +26,9 @@ pub struct Queue {
     /// Done once, when it has come to its end.
     #[serde(default)]
     pub then: Then,
+    /// It starts at the first of these hours by itself, and stops at the last.
+    #[serde(default)]
+    pub hours: Option<Hours>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

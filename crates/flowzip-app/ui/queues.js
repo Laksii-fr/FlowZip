@@ -1,5 +1,5 @@
 // Queues, and what is done once downloads are: the same choices in the main window and the small ones.
-import { icon, make } from "./settings.js";
+import { hoursFields, icon, make } from "./settings.js";
 import { openDialog } from "./window.js";
 import { count } from "./words.js";
 
@@ -70,6 +70,8 @@ export function queuesPage({ $, call, get, shown, choose }) {
       make("span", { className: "pair" },
         make("button", { type: "button", className: q.running ? "button" : "button blue", onclick: () => call("queue_run", { id: q.id, on: !q.running }) }, icon(q.running ? "pause" : "play"), q.running ? "Stop queue" : "Start queue"),
         make("button", { type: "button", className: "square", title: "Delete the queue. Its downloads stay in the list.", "aria-label": "Delete the queue", onclick: () => { call("queue_remove", { id: q.id }); choose(null); } }, icon("trash-2"))),
+      make("div", { className: "hours" }, make("label", { className: "check" }, make("input", { type: "checkbox", checked: !!q.hours, onchange: (e) => set({ hours: e.target.checked ? { from: 60, to: 420, days: Array(7).fill(true) } : null }) }), "Start and stop by itself"),
+        ...(q.hours ? hoursFields(q.hours, (hours) => set({ hours })) : [])),
     ];
   }
 
@@ -86,6 +88,6 @@ export function queuesPage({ $, call, get, shown, choose }) {
     }));
     $("queue-strip").hidden = !chosen;
     // Not while its name is being typed.
-    if (chosen && !$("queue-strip").contains(document.activeElement?.closest("input[type=text]"))) $("queue-strip").replaceChildren(...strip(chosen));
+    if (chosen && !$("queue-strip").contains(document.activeElement?.closest("input[type=text], input[type=time]"))) $("queue-strip").replaceChildren(...strip(chosen));
   };
 }

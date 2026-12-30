@@ -246,6 +246,39 @@
   </form>
 </dialog>
 
+<dialog id="one" class="sheet wide" aria-labelledby="one-title">
+  <form method="dialog">
+    <header><h2 id="one-title"></h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
+    <ul class="tabs" id="one-tabs" aria-label="Details"></ul>
+    <div class="scroll" id="one-page"></div>
+    <footer><p id="one-said" role="status"></p></footer>
+  </form>
+</dialog>
+
+<dialog id="many" class="sheet wide" aria-labelledby="many-title">
+  <form id="many-form">
+    <header><h2 id="many-title"></h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
+    <div class="scroll">
+      <div class="inside-head">
+        <label class="check"><input type="checkbox" id="many-all"><span id="many-picked"></span></label>
+        <input id="many-search" type="search" placeholder="Find" aria-label="Find" autocomplete="off" spellcheck="false">
+      </div>
+      <ul id="many-list" class="files"></ul>
+      <p class="note" id="many-note" hidden></p>
+      <div class="where-to halves">
+        <label class="field" id="many-quality-field">Quality
+          <span class="select"><select id="many-quality"><option value="1080">Up to 1080p</option><option value="2160">Up to 4K</option><option value="720">Up to 720p</option><option value="480">Up to 480p</option><option value="0">Sound only</option></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+        </label>
+        <label class="field">Queue
+          <span class="select"><select id="many-queue"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+        </label>
+      </div>
+      <p class="error" id="many-error" role="alert" hidden></p>
+    </div>
+    <footer><p></p><button class="button blue" id="many-start"></button></footer>
+  </form>
+</dialog>
+
 <dialog id="watched" class="sheet" aria-labelledby="watched-title">
   <form method="dialog">
     <header><h2 id="watched-title">Continue watching</h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>

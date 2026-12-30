@@ -34,7 +34,15 @@ pub struct Quality {
 pub struct Found {
     pub title: String,
     pub qualities: Vec<Quality>,
+    /// It is a list of videos: what it is called, each of them with its page, and what is to be
+    /// said of it.
+    #[allow(clippy::type_complexity)]
+    pub many: Option<(String, Vec<(String, String)>, Option<String>)>,
 }
+
+/// So many videos of a list are shown, and for so long it is listed.
+const LISTED: u64 = 500;
+const LISTING: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// How the tools are.
 #[derive(Clone, Debug, Serialize)]
@@ -170,11 +178,18 @@ impl Videos {
     pub async fn look(&self, page: &Url) -> anyhow::Result<Found> {
         let (ytdlp, _) = self.programs().ok_or_else(|| anyhow!(NO_TOOLS))?;
         let page = page.to_string();
+        let (list, list_of) = (ytdlp.clone(), page.clone());
         let look = move || resolve::look_up(&ytdlp, &page, &FromBrowser::default());
         let video = match tokio::task::spawn_blocking(look).await? {
             Ok(Looked::Video(v)) => v,
-            Ok(Looked::List(_)) => {
-                bail!("That page is a list of videos. Open one of them and copy its address")
+            Ok(Looked::List(of)) => {
+                let all = move || listed(&list, &list_of);
+                let (all, note) = tokio::task::spawn_blocking(all).await??;
+                return Ok(Found {
+                    title: of.title.clone(),
+                    qualities: Vec::new(),
+                    many: Some((of.title, all, note)),
+                });
             }
             Err(e) => bail!("{}", said(&e)),
         };
@@ -185,6 +200,7 @@ impl Videos {
         Ok(Found {
             title: video.title,
             qualities,
+            many: None,
         })
     }
 
@@ -225,6 +241,31 @@ impl Videos {
         );
         job.map_err(|e| anyhow!("{}", said(&e)))
     }
+}
+
+/// The videos of the list at `page`, and what is to be said if they aren't all.
+#[allow(clippy::type_complexity)]
+fn listed(ytdlp: &Path, page: &str) -> anyhow::Result<(Vec<(String, String)>, Option<String>)> {
+    let browser = FromBrowser::default();
+    let list = mdm_tools::playlist::Listing::start(ytdlp, page, &browser, 1, Some(LISTED));
+    let list = list.map_err(|e| anyhow!("{}", said(&e)))?;
+    let began = std::time::Instant::now();
+    while !list.progress().done && began.elapsed() < LISTING {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let now = list.progress();
+    let all = list.entries_from(0).into_iter().filter(|e| !e.unavailable);
+    let all: Vec<_> = all.map(|e| (e.title, e.url)).collect();
+    if all.is_empty() {
+        bail!(
+            "{}",
+            now.error
+                .map_or("There is no video in that list".into(), |e| plain(&e))
+        );
+    }
+    let more = now.total.is_some_and(|n| n > LISTED) || !now.done || all.len() as u64 >= LISTED;
+    let note = more.then(|| format!("Only the first {} are shown.", all.len()));
+    Ok((all, note))
 }
 
 /// The choices worth making, of the dozens there are: one that plays everywhere, the best of each

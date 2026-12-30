@@ -2,7 +2,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod browser;
+mod copied;
 mod extension;
+mod feeds;
 #[cfg(any(windows, test))]
 mod filetypes;
 mod history;
@@ -351,6 +353,68 @@ async fn ban(manager: Shared<'_>, id: u64, address: String) -> Said<()> {
 #[tauri::command]
 async fn make_torrent(manager: Shared<'_>, from: PathBuf, trackers: String) -> Said<PathBuf> {
     manager.make_torrent(&from, &trackers).await.map_err(said)
+}
+
+/// Download several videos of a list: what each is called and its page.
+#[tauri::command]
+fn add_videos(
+    manager: Shared,
+    picked: Vec<(String, String)>,
+    height: u32,
+    queue: Option<u64>,
+) -> Said<usize> {
+    manager.add_videos(picked, height, queue).map_err(said)
+}
+
+/// Download several links as usual. Answered at once: there can be hundreds.
+#[tauri::command]
+async fn add_links(
+    app: AppHandle,
+    manager: Shared<'_>,
+    links: Vec<String>,
+    queue: Option<u64>,
+) -> Said<()> {
+    let manager = Arc::clone(&manager);
+    tauri::async_runtime::spawn(async move {
+        let missed = manager.add_all(&links, queue).await;
+        if missed > 0 {
+            let said = format!("{missed} of {} links couldn't be downloaded.", links.len());
+            let _ = app.emit("said", said);
+        }
+    });
+    Ok(())
+}
+
+type Feeding<'a> = State<'a, Arc<feeds::Feeds>>;
+
+#[tauri::command]
+fn feeds(feeds: Feeding) -> Vec<feeds::Feed> {
+    feeds.all()
+}
+
+#[tauri::command]
+async fn feed_add(
+    feeds: Feeding<'_>,
+    manager: Shared<'_>,
+    url: String,
+) -> Said<(feeds::Feed, Vec<feeds::Entry>)> {
+    feeds.add(&url, &manager.net()).await.map_err(said)
+}
+
+#[tauri::command]
+fn feed_set(feeds: Feeding, feed: feeds::Feed) {
+    feeds.set(feed);
+}
+
+#[tauri::command]
+fn feed_remove(feeds: Feeding, id: u64) {
+    feeds.remove(id);
+}
+
+/// Look at all feeds now. How many were downloaded.
+#[tauri::command]
+async fn feeds_look(feeds: Feeding<'_>, manager: Shared<'_>) -> Said<usize> {
+    Ok(feeds.look(&manager, true).await)
 }
 
 /// A file with addresses torrents are to have nothing to do with.
@@ -737,7 +801,7 @@ async fn serve(app: AppHandle, manager: Arc<Manager>, inbox: Inbox, id: String, 
         Request::Links(links) => {
             // Answered at once: there can be hundreds.
             inbox.answer(&id, &ok);
-            let missed = manager.add_all(&links).await;
+            let missed = manager.add_all(&links, None).await;
             if missed > 0 {
                 let said = format!("{missed} of {} links couldn't be downloaded.", links.len());
                 let _ = app.emit("said", said);
@@ -854,6 +918,18 @@ fn main() {
             app.manage(Ready::default());
             app.manage(stream::Streams::default());
             app.manage(history::History::open(&data));
+            let feeds = Arc::new(feeds::Feeds::open(&data));
+            app.manage(feeds.clone());
+            {
+                let manager = manager.clone();
+                tauri::async_runtime::spawn(async move {
+                    loop {
+                        tokio::time::sleep(Duration::from_secs(20)).await;
+                        feeds.look(&manager, false).await;
+                    }
+                });
+            }
+            copied::watch(app.handle().clone(), manager.clone());
             let news = Arc::new(Updates::new(app.handle().clone(), &data));
             app.manage(news.clone());
             if real {
@@ -1038,6 +1114,13 @@ fn main() {
             ban,
             make_torrent,
             choose_blocklist,
+            add_videos,
+            add_links,
+            feeds,
+            feed_add,
+            feed_set,
+            feed_remove,
+            feeds_look,
             forget_watched,
             play_file,
             player::player_state,

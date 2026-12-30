@@ -115,6 +115,8 @@ pub struct Settings {
     pub confirm_remove: bool,
     /// Show what the browser hands over before it is downloaded: where to, which files.
     pub ask_browser: bool,
+    /// Offer to download the links the user copies.
+    pub copied: bool,
     // Torrents
     /// Go on giving a torrent to others until this many times its size went out; below 0: until
     /// told to stop. 0: no longer than it takes to download.
@@ -251,6 +253,7 @@ impl Default for Settings {
             ignore_mtime: false,
             confirm_remove: true,
             ask_browser: true,
+            copied: false,
             share_ratio: 0.0,
             upload_limit: 0,
             torrent_listen: true,

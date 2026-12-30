@@ -25,7 +25,7 @@ use crate::browser::Ask;
 use crate::peek::Peeks;
 use crate::player;
 use crate::queues::{self, Mode, Queue, Then};
-use crate::settings::{Settings, is_junk};
+use crate::settings::{self, Settings, is_junk};
 use crate::torrents::{self, Swarm, Transfer, Tune};
 use crate::videos::{self, Quality, Videos};
 
@@ -201,6 +201,8 @@ pub struct Look {
     pub category: String,
     /// The address is in the list already.
     pub again: bool,
+    /// The videos of a list, or the links on a page: what each is called and where it is.
+    pub many: Option<Vec<(String, String)>>,
     /// The browser's, to be given back with the [`Order`] ([`Manager::offer`]).
     pub offer: Option<u64>,
 }
@@ -484,6 +486,9 @@ struct Inner {
     changed: bool,
     free: Option<u64>,
     queues: Vec<Queue>,
+    /// The queues whose hours it is, and the speed limit of this hour.
+    in_hours: HashSet<u64>,
+    limited: Option<u64>,
     /// What the film that was last begun to be played is of its torrent, from 0 to 1.
     span: (f64, f64),
     /// What is done once nothing is downloading any more.
@@ -553,7 +558,7 @@ impl Manager {
     }
 
     /// How the app itself connects, as the settings have it.
-    fn net(&self) -> Options {
+    pub fn net(&self) -> Options {
         let github = Url::parse("https://github.com").expect("an address");
         self.options(&self.settings(), &github)
     }
@@ -585,6 +590,7 @@ impl Manager {
     /// Bring everything up to date and start what waits.
     pub fn tick(&self) -> Tick {
         let mut inner = self.lock();
+        self.by_the_clock(&mut inner);
         let ended = inner.update();
         // One that is only shared takes nobody's turn.
         let running = inner.jobs.values().filter(|j| !j.work.sharing()).count();
@@ -815,7 +821,7 @@ impl Manager {
     }
 
     /// Download each of `links` as usual. Returns how many couldn't be.
-    pub async fn add_all(&self, links: &[String]) -> usize {
+    pub async fn add_all(&self, links: &[String], queue: Option<u64>) -> usize {
         let mut missed = 0;
         for url in links {
             let ask = Ask {
@@ -823,10 +829,122 @@ impl Manager {
                 ..Ask::default()
             };
             let look = self.look_as(url, Some(&ask)).await;
-            let added = look.and_then(|look| self.add(self.usual(&look)));
+            let added = look.and_then(|look| {
+                if look.many.is_some() {
+                    bail!("It is a page of many");
+                }
+                self.add(Order {
+                    queue,
+                    ..self.usual(&look)
+                })
+            });
             missed += usize::from(added.is_err());
         }
         missed
+    }
+
+    /// Download `link`, which a feed has, as usual or into `queue`.
+    pub async fn add_from_feed(&self, link: &str, queue: Option<u64>) -> anyhow::Result<u64> {
+        let look = self
+            .look_as(
+                link,
+                Some(&Ask {
+                    url: link.to_owned(),
+                    ..Ask::default()
+                }),
+            )
+            .await?;
+        if look.again || look.many.is_some() {
+            bail!("It is in the list already, or a page of many.");
+        }
+        let queue = queue.filter(|q| self.lock().queues.iter().any(|o| o.id == *q));
+        self.add(Order {
+            queue,
+            ..self.usual(&look)
+        })
+    }
+
+    /// Download the videos `picked` (what each is called, and its page), at most `height` high; or
+    /// with 0 only their sound.
+    pub fn add_videos(
+        &self,
+        picked: Vec<(String, String)>,
+        height: u32,
+        queue: Option<u64>,
+    ) -> anyhow::Result<usize> {
+        let settings = self.settings();
+        let quality = match height {
+            0 => Quality {
+                label: String::new(),
+                selector: "ba[ext=m4a]/ba".into(),
+                ext: "m4a".into(),
+                size: None,
+            },
+            h => Quality {
+                label: String::new(),
+                selector: format!(
+                    "bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}]/b"
+                ),
+                ext: "mp4".into(),
+                size: None,
+            },
+        };
+        let mut added = 0;
+        for (name, page) in picked {
+            let url = address(&page)?;
+            let file = format!("a.{}", quality.ext);
+            self.add(Order {
+                name,
+                category: settings.category(&file, &url).to_owned(),
+                url,
+                size: None,
+                kind: Kind::Video,
+                folder: None,
+                picked: None,
+                offer: None,
+                local: false,
+                here: false,
+                remove: false,
+                password: None,
+                quality: Some(quality.clone()),
+                torrent: None,
+                queue,
+                start: None,
+                then: Then::Nothing,
+            })?;
+            added += 1;
+        }
+        Ok(added)
+    }
+
+    /// A page of many: the videos of a list, or its links.
+    fn look_of_many(
+        &self,
+        url: Url,
+        name: String,
+        many: Vec<(String, String)>,
+        video: bool,
+        note: Option<String>,
+    ) -> Look {
+        Look {
+            category: if video { "video" } else { "other" }.into(),
+            name,
+            url,
+            size: None,
+            zip: false,
+            later: false,
+            torrent: None,
+            local: false,
+            locked: false,
+            // Only that they are videos: which there are of each isn't known.
+            video: video.then(Vec::new),
+            files: None,
+            unsafe_names: 0,
+            note,
+            again: false,
+            many: Some(many),
+            offer: None,
+        }
     }
 
     /// What the extension shows of the list: those on their way and the last to finish.
@@ -869,6 +987,7 @@ impl Manager {
     /// The order for `look` as the settings would have it.
     pub fn usual(&self, look: &Look) -> Order {
         let settings = self.settings();
+        debug_assert!(look.many.is_none(), "which of them is for the user to say");
         let extract = look.zip && settings.extract || look.later && settings.unpack;
         Order {
             torrent: look.torrent.clone(),
@@ -876,7 +995,7 @@ impl Manager {
             here: false,
             remove: false,
             password: None,
-            quality: look.video.as_ref().map(|v| v[0].clone()),
+            quality: look.video.as_ref().and_then(|v| v.first().cloned()),
             url: look.url.clone(),
             name: look.name.clone(),
             size: look.size.filter(|_| !(extract && look.zip)),
@@ -937,13 +1056,22 @@ impl Manager {
             unsafe_names: 0,
             note: None,
             again: false,
+            many: None,
             offer: None,
         })
     }
 
     /// The video on the web page `page`.
     async fn look_at_video(&self, page: &Url, settings: &Settings) -> anyhow::Result<Look> {
-        let found = self.videos.look(page).await?;
+        let found = match self.videos.look(page).await? {
+            videos::Found {
+                many: Some((title, all, note)),
+                ..
+            } => {
+                return Ok(self.look_of_many(page.clone(), title, all, true, note));
+            }
+            found => found,
+        };
         let name = naming::sanitize(&found.title);
         let file = format!("{name}.mp4");
         Ok(Look {
@@ -961,6 +1089,7 @@ impl Manager {
             files: None,
             unsafe_names: 0,
             note: None,
+            many: None,
             offer: None,
         })
     }
@@ -998,6 +1127,7 @@ impl Manager {
             note: None,
             category: settings.category(&largest, &url).to_owned(),
             again: inner.items.iter().any(its),
+            many: None,
             offer: None,
             url,
         };
@@ -1029,7 +1159,23 @@ impl Manager {
             if ask.is_some() {
                 bail!("That link opens a web page, not a file");
             }
-            return self.look_at_video(&url, &settings).await;
+            let video = self.look_at_video(&url, &settings).await;
+            return match video {
+                Err(e) if e.to_string() != videos::NO_TOOLS || !is_video_site(&url) => {
+                    // No video there, but maybe links to what can be downloaded.
+                    let page = mdm_engine::download::page_links(url.clone(), headers, &opts).await;
+                    let links: Vec<_> = page.map(|p| p.1).unwrap_or_default();
+                    let files: Vec<_> = links.iter().filter_map(file_link).collect();
+                    match files.is_empty() {
+                        true => Err(e),
+                        false => {
+                            let name = url.host_str().unwrap_or_default().to_owned();
+                            Ok(self.look_of_many(url, name, files, false, None))
+                        }
+                    }
+                }
+                video => video,
+            };
         }
         if info.file_name.to_lowercase().ends_with(".torrent") {
             let client = mdm_engine::download::http_client(&opts, &url)?;
@@ -1064,6 +1210,7 @@ impl Manager {
             later: can_unpack(&info.file_name),
             category: settings.category(&info.file_name, &url).to_owned(),
             again,
+            many: None,
             offer: None,
             url,
             name: info.file_name,
@@ -1419,6 +1566,7 @@ impl Manager {
             mode,
             running: false,
             then: Then::Nothing,
+            hours: None,
         });
         inner.changed = true;
         Ok(id)
@@ -1431,6 +1579,7 @@ impl Manager {
         let q = inner.queues.iter_mut().find(|q| q.id == new.id);
         let q = q.context("That queue was deleted.")?;
         (q.name, q.mode, q.then) = (name, new.mode, new.then);
+        q.hours = new.hours;
         inner.changed = true;
         Ok(())
     }
@@ -1438,36 +1587,42 @@ impl Manager {
     /// Start the queue `id`, also with what was paused or failed in it, or stop it: what runs of it
     /// waits for the next time.
     pub fn queue_run(&self, id: u64, on: bool) -> anyhow::Result<()> {
-        let mut guard = self.lock();
-        let inner = &mut *guard;
-        let q = inner.queues.iter_mut().find(|q| q.id == id);
-        let q = q.context("That queue was deleted.")?;
-        let mut any = false;
-        for i in inner.items.iter_mut().filter(|i| i.queue == Some(id)) {
-            let sharing = inner.jobs.get(&i.id).is_some_and(|j| j.work.sharing());
-            if i.status == Status::Done || sharing {
-                continue;
-            }
-            any = true;
-            if on {
-                if matches!(i.status, Status::Paused | Status::Failed) {
-                    (i.status, i.error, i.tries) = (Status::Queued, None, 0);
-                    inner.waits.remove(&i.id);
-                }
-                i.now = false;
-            } else if i.status == Status::Active && !i.now {
-                if let Some(job) = inner.jobs.get(&i.id) {
-                    job.work.cancel();
-                }
-                i.status = Status::Queued;
+        self.lock().queue_run(id, on)
+    }
+
+    /// Start the queues whose hours have begun, stop those whose are over, and have the speed
+    /// limit of this hour.
+    fn by_the_clock(&self, inner: &mut Inner) {
+        let (day, minute) = settings::clock();
+        let is_in = |q: &Queue| q.hours.is_some_and(|h| h.has(day, minute));
+        let now: HashSet<u64> = inner
+            .queues
+            .iter()
+            .filter(|q| is_in(q))
+            .map(|q| q.id)
+            .collect();
+        let before = std::mem::replace(&mut inner.in_hours, now.clone());
+        for id in now.difference(&before) {
+            // There may be nothing in it.
+            let _ = inner.queue_run(*id, true);
+        }
+        for id in before.difference(&now) {
+            // Its hours may have been taken away, which is no reason to stop.
+            if inner
+                .queues
+                .iter()
+                .any(|q| q.id == *id && q.hours.is_some())
+            {
+                let _ = inner.queue_run(*id, false);
             }
         }
-        if on && !any {
-            bail!("Nothing in this queue is left to download.");
+        let limit = inner.settings.limit_now();
+        if inner.limited != Some(limit) {
+            inner.limited = Some(limit);
+            self.limiter.set(rate(limit));
+            let (swarm, settings) = (self.swarm.clone(), inner.settings.clone());
+            self.rt.spawn(async move { swarm.set(&settings).await });
         }
-        q.running = on;
-        inner.changed = true;
-        Ok(())
     }
 
     /// Delete the queue `id`. Its downloads stay in the list; those that waited in it are paused.
@@ -1786,6 +1941,11 @@ impl Manager {
         Ok(())
     }
 
+    /// Whether `url` is in the list.
+    pub fn has(&self, url: &str) -> bool {
+        self.lock().items.iter().any(|i| i.url.as_str() == url)
+    }
+
     /// How large the file at `url` is, when its server says so.
     pub async fn size_of(&self, url: &str) -> Option<u64> {
         let url = Url::parse(url).ok()?;
@@ -1995,6 +2155,39 @@ impl Inner {
     /// The queue `i` is in.
     fn queue_of(&self, i: &Item) -> Option<&Queue> {
         self.queues.iter().find(|q| Some(q.id) == i.queue)
+    }
+
+    /// [`Manager::queue_run`].
+    fn queue_run(&mut self, id: u64, on: bool) -> anyhow::Result<()> {
+        let inner = self;
+        let q = inner.queues.iter_mut().find(|q| q.id == id);
+        let q = q.context("That queue was deleted.")?;
+        let mut any = false;
+        for i in inner.items.iter_mut().filter(|i| i.queue == Some(id)) {
+            let sharing = inner.jobs.get(&i.id).is_some_and(|j| j.work.sharing());
+            if i.status == Status::Done || sharing {
+                continue;
+            }
+            any = true;
+            if on {
+                if matches!(i.status, Status::Paused | Status::Failed) {
+                    (i.status, i.error, i.tries) = (Status::Queued, None, 0);
+                    inner.waits.remove(&i.id);
+                }
+                i.now = false;
+            } else if i.status == Status::Active && !i.now {
+                if let Some(job) = inner.jobs.get(&i.id) {
+                    job.work.cancel();
+                }
+                i.status = Status::Queued;
+            }
+        }
+        if on && !any {
+            bail!("Nothing in this queue is left to download.");
+        }
+        q.running = on;
+        inner.changed = true;
+        Ok(())
     }
 
     /// The queue whose turns `i` waits for; None: those of all that are in none.
@@ -2329,6 +2522,45 @@ fn is_stream(path: &str) -> bool {
     path.ends_with(".m3u8") || path.ends_with(".mpd")
 }
 
+/// A site that is about videos: its pages' links are no files.
+fn is_video_site(url: &Url) -> bool {
+    let host = url
+        .host_str()
+        .unwrap_or_default()
+        .trim_start_matches("www.");
+    [
+        "youtube.com",
+        "youtu.be",
+        "vimeo.com",
+        "tiktok.com",
+        "twitch.tv",
+        "dailymotion.com",
+    ]
+    .contains(&host)
+}
+
+/// What the file `link` leads to is called, if it looks like leading to one and not to a page.
+fn file_link(link: &Url) -> Option<(String, String)> {
+    const PAGES: [&str; 9] = [
+        "html", "htm", "php", "asp", "aspx", "jsp", "cgi", "xhtml", "shtml",
+    ];
+    if link.scheme() == "magnet" {
+        let name = link
+            .query_pairs()
+            .find(|(k, _)| k == "dn")
+            .map(|(_, v)| v.into_owned());
+        return Some((name.unwrap_or_else(|| "Torrent".into()), link.to_string()));
+    }
+    let last = link.path_segments()?.next_back()?.to_owned();
+    let name = url::form_urlencoded::parse(format!("n={}", last.replace('+', "%2B")).as_bytes())
+        .next()?
+        .1
+        .into_owned();
+    let end = name.rsplit_once('.')?.1.to_lowercase();
+    let file = (1..=9).contains(&end.len()) && end.chars().all(|c| c.is_ascii_alphanumeric());
+    (file && !PAGES.contains(&end.as_str())).then(|| (name, link.to_string()))
+}
+
 /// An address as typed or pasted.
 fn address(text: &str) -> anyhow::Result<Url> {
     let text = text.trim();
@@ -2378,7 +2610,7 @@ fn rate(kb: u64) -> Option<u64> {
     (kb > 0).then(|| kb.saturating_mul(1024))
 }
 
-fn now() -> u64 {
+pub fn now() -> u64 {
     let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
     since.unwrap_or_default().as_secs()
 }

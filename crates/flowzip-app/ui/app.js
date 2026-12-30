@@ -6,6 +6,8 @@ import { fileIcon, folderOf, icon, make, settingsPage, wear } from "./settings.j
 import { inQueue, queueChoice, queueNote, queuesPage, THENS } from "./queues.js";
 import { updates } from "./updates.js";
 import { watched } from "./watched.js";
+import { details } from "./details.js";
+import { feedsList } from "./feeds.js";
 import { openDialog, windowButtons } from "./window.js";
 import { bytes, count, fileSign, from, left, plays, short, speedIn, watchable } from "./words.js";
 
@@ -107,7 +109,7 @@ function makeCard(id) {
   const q = (s) => el.querySelector(s);
   const card = { el, q };
   const ask = (on) => { q(".ask").hidden = !on; q(".acts").hidden = on; if (on) q(".ask .cancel").focus(); };
-  q(".what").ondblclick = () => watchable(card.item) ? call("play", { id }) : finished(card.item) && (plays(card.item) ? call("play", { id }) : call("open", { id, reveal: false }));
+  q(".what").ondblclick = () => watchable(card.item) ? call("play", { id }) : !finished(card.item) ? showDetails(id) : (plays(card.item) ? call("play", { id }) : call("open", { id, reveal: false }));
   q(".play").onclick = () => call("play", { id });
   q(".toggle").onclick = () => call(["paused", "failed"].includes(card.item.status) || inQueue(view, card.item) ? "resume" : "pause", { id });
   q(".reveal").onclick = () => call("open", { id, reveal: true });
@@ -156,6 +158,8 @@ function offers_of({ q, item }) {
     there(".toggle") && { text: q(".toggle").title, icon: q(".toggle use").getAttribute("href").split("#")[1], run: press(".toggle") },
     finished(item) && { text: "Open", icon: "external", run: () => call("open", { id, reveal: false }) },
     there(".reveal") && { text: "Show in folder", icon: "folder-open", run: press(".reveal") },
+    { text: "Details", icon: "search", run: () => showDetails(id) },
+    finished(item) && item.kind !== "torrent" && { text: "Make a torrent of it", icon: "magnet", run: () => makeTorrent(item.path) },
     there(".options") && "line",
     there(".options") && choose("Move to queue", "list", [[null, "No queue"], ...view.queues.map((q) => [q.id, q.name])], item.queue ?? null, (queue) => call("assign", { id, queue })),
     there(".options") && choose("When done", "check", THENS, item.then, (then) => call("set_then", { id, then })),
@@ -443,8 +447,61 @@ async function offerTools() {
   watch();
 }
 
+/** A list of videos, or a page of links: which of them are wanted. */
+let many = null;
+function chooseMany(look) {
+  $("add").close();
+  many = { look, left: new Set() };
+  $("many-title").textContent = look.name;
+  $("many-search").value = "";
+  $("many-quality-field").hidden = !look.video;
+  $("many-note").hidden = !look.note;
+  $("many-note").textContent = look.note ?? "";
+  $("many-error").hidden = true;
+  queueChoice($("many-queue"), view, false);
+  fillMany();
+  openDialog($("many"));
+}
+function fillMany() {
+  const { look, left } = many, search = $("many-search").value.toLowerCase(), what = look.video ? "video" : "file";
+  const some = look.many.map((m, n) => [...m, n]).filter(([name, url]) => `${name} ${look.video ? "" : url}`.toLowerCase().includes(search));
+  $("many-list").replaceChildren(...some.map(([name, url, n]) => {
+    const box = make("input", { type: "checkbox", checked: !left.has(n), onchange: () => { box.checked ? left.delete(n) : left.add(n); tell(); } });
+    return make("li", {}, make("label", { title: url }, box, make("span", { className: "name" }, make("bdi", { textContent: name }))));
+  }));
+  const tell = () => {
+    const picked = some.filter(([, , n]) => !left.has(n)).length, all = look.many.length - left.size;
+    $("many-all").checked = picked === some.length && picked > 0;
+    $("many-all").indeterminate = picked > 0 && picked < some.length;
+    $("many-picked").textContent = `${all} of ${count(look.many.length, what)}`;
+    $("many-start").textContent = `Download ${count(all, what)}`;
+    $("many-start").disabled = !all;
+  };
+  $("many-all").onchange = (e) => { for (const [, , n] of some) e.target.checked ? left.delete(n) : left.add(n); fillMany(); };
+  tell();
+}
+$("many-search").oninput = fillMany;
+$("many-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const { look, left } = many, picked = look.many.filter((_, n) => !left.has(n)), queue = $("many-queue").value ? Number($("many-queue").value) : null;
+  try {
+    if (look.video) await call("add_videos", { picked, height: Number($("many-quality").value), queue }, true);
+    else await call("add_links", { links: picked.map((m) => m[1]), queue }, true);
+    $("many").close();
+    show("home");
+  } catch (wrong) { $("many-error").textContent = String(wrong); $("many-error").hidden = false; }
+};
+
+/** Give files of the user's own to others. */
+async function makeTorrent(from) {
+  toast("Reading the files to make a torrent of them");
+  const to = await call("make_torrent", { from, trackers: "" });
+  if (to) toast(`Saved as ${to.split(/[\\/]/).pop()}, and shared from here. Send that file or its magnet link to others.`);
+}
+
 /** Show what the link leads to. */
 function found_is(look) {
+  if (look.many) return chooseMany(look);
   found = look;
   left_out = new Set();
   $("pick-search").value = $("password").value = "";
@@ -802,7 +859,8 @@ async function extend(browser, then) {
 
 watched({ $, call });
 const news = updates({ $, call, event, items: () => view.items, settings: () => view.settings });
-const page = settingsPage({ root: $("settings-page"), nav: $("sections"), search: $("settings-search"), get: () => view.settings, call, short, extend, news });
+const showDetails = details({ $, call, bytes, count, get: () => view });
+const page = settingsPage({ feeds: () => feedsList({ call, get: () => view }), makeTorrent, root: $("settings-page"), nav: $("sections"), search: $("settings-search"), get: () => view.settings, call, short, extend, news });
 const drawQueues = queuesPage({ $, call, get: () => view, shown: () => (place === "home" ? shown.queue : null), choose: (queue) => { change({ queue, status: "all", category: "all" }); show("home"); } });
 const hub = appsPage({ $, call, bytes, count });
 function show(which) {
@@ -858,13 +916,13 @@ event.listen("tauri://drag-drop", (e) => {
   else paths.forEach(offer);
 }, { target: "main" });
 function nextOffer() {
-  if ($("add").open || $("pack").open || !offers.length) return;
+  if ($("add").open || $("pack").open || $("many").open || !offers.length) return;
   const next = offers.shift();
   if (typeof next === "string") return openAdd(next);
   openAdd(next.url, next);
   $("start").focus();
 }
-for (const id of ["add", "pack"]) $(id).addEventListener("close", () => setTimeout(nextOffer));
+for (const id of ["add", "pack", "many"]) $(id).addEventListener("close", () => setTimeout(nextOffer));
 $("add").addEventListener("close", () => call("stop_peek"));
 view = (await call("view")) ?? view;
 render();

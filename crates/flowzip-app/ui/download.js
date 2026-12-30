@@ -377,7 +377,10 @@ if (given === "power") {
     $("looking").hidden = false;
     fill();
     try {
-      found(await call("look", { url: given.url, password: null }));
+      const look = await call("look", { url: given.url, password: null });
+      // Which of many: there is room for that in the main window.
+      if (look.many) await call("to_main", { ask: true });
+      else found(look);
     } catch (e) {
       // The tools for videos are fetched in the main window.
       if (String(e) === "video-tools") await call("to_main", { ask: true });

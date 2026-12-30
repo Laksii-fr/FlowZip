@@ -1336,3 +1336,192 @@ fn hours_go_past_midnight() {
     };
     assert!(noon.has(0, 600) && !noon.has(0, 720) && !noon.has(6, 650));
 }
+
+/// Files served as they are, by their path.
+async fn site(
+    pages: Vec<(&'static str, &'static str, String)>,
+) -> (
+    String,
+    Arc<std::sync::Mutex<Vec<(&'static str, &'static str, String)>>>,
+) {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}", listener.local_addr().unwrap());
+    let pages = Arc::new(std::sync::Mutex::new(pages));
+    let all = pages.clone();
+    tokio::spawn(async move {
+        while let Ok((mut to, _)) = listener.accept().await {
+            let mut buf = [0; 4096];
+            let n = to.read(&mut buf).await.unwrap_or(0);
+            let asked = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let path = asked.split(' ').nth(1).unwrap_or("").to_owned();
+            let page = all.lock().unwrap().iter().find(|p| p.0 == path).cloned();
+            let answer = match page {
+                Some((_, kind, body)) => format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    if asked.starts_with("HEAD") { "" } else { &body }
+                ),
+                None => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    .into(),
+            };
+            let _ = to.write_all(answer.as_bytes()).await;
+        }
+    });
+    (at, pages)
+}
+
+fn feed_of(at: &str, names: &[&str]) -> String {
+    let items: String = names
+        .iter()
+        .rev()
+        .map(|n| {
+            format!("<item><title>{n}</title><guid>{n}</guid><link>{at}/{n}.txt</link></item>")
+        })
+        .collect();
+    format!("<rss version=\"2.0\"><channel><title>Notes</title>{items}</channel></rss>")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_new_in_a_feed_is_downloaded() {
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let (at, pages) = site(vec![
+        ("/two-news.txt", "text/plain", "second".into()),
+        ("/three-other.txt", "text/plain", "third".into()),
+    ])
+    .await;
+    pages
+        .lock()
+        .unwrap()
+        .push(("/feed", "application/rss+xml", feed_of(&at, &["one-news"])));
+    let feeds = crate::feeds::Feeds::open(tmp.path());
+    let url = format!("{at}/feed");
+    let (feed, entries) = feeds.add(&url, &m.net()).await.unwrap();
+    assert_eq!((feed.name.as_str(), entries.len()), ("Notes", 1));
+    assert!(feeds.add(&url, &m.net()).await.is_err(), "twice");
+    let mut feed = feed;
+    feed.with = "news".into();
+    feeds.set(feed);
+    assert_eq!(feeds.look(&m, true).await, 0, "what was there is old");
+    pages.lock().unwrap().last_mut().unwrap().2 =
+        feed_of(&at, &["one-news", "two-news", "three-other"]);
+    assert_eq!(feeds.look(&m, true).await, 1);
+    assert_eq!(feeds.look(&m, true).await, 0, "and once");
+    until(&m, |i| i.len() == 1 && i[0]["status"] == "done").await;
+    // It is remembered.
+    let feeds = crate::feeds::Feeds::open(tmp.path());
+    assert_eq!(
+        (feeds.all()[0].got, feeds.all()[0].last.as_deref()),
+        (1, Some("two-news"))
+    );
+    assert_eq!(feeds.look(&m, true).await, 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_queue_goes_by_the_clock() {
+    let s = LabServer::start(Config::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let id = m.queue_add("Night", Mode::One).unwrap();
+    let mut o = order(&s, "/gen/20M/a.bin?rate=2M", "a.bin", Kind::File);
+    o.queue = Some(id);
+    m.add(o).unwrap();
+    let (day, minute) = crate::settings::clock();
+    let queue = |hours| Queue {
+        id,
+        name: "Night".into(),
+        mode: Mode::One,
+        running: false,
+        then: Then::Nothing,
+        hours,
+    };
+    let runs =
+        |m: &Manager| m.view(|v| serde_json::to_value(v)).unwrap()["queues"][0]["running"] == true;
+    let mut days = [false; 7];
+    (days[day], days[(day + 6) % 7]) = (true, true);
+    // Hours that aren't now, though today.
+    let hours = |from: u32| crate::settings::Hours {
+        from: from % 1440,
+        to: (from + 30) % 1440,
+        days,
+    };
+    m.queue_set(&queue(Some(hours(minute + 120)))).unwrap();
+    m.tick();
+    assert!(!runs(&m));
+    m.queue_set(&queue(Some(hours(minute + 1440 - 10))))
+        .unwrap();
+    until(&m, |i| i[0]["status"] == "active").await;
+    assert!(runs(&m));
+    m.queue_set(&queue(Some(hours(minute + 120)))).unwrap();
+    until(&m, |i| i[0]["status"] == "queued").await;
+    assert!(!runs(&m), "it is over");
+
+    // The speed limit too.
+    let mut settings = m.settings();
+    settings.limit = 100;
+    settings.quiet = crate::settings::Quiet {
+        on: true,
+        hours: hours(minute + 1440 - 10),
+        limit: 7,
+    };
+    assert_eq!(settings.limit_now(), 7);
+    settings.quiet.hours = hours(minute + 120);
+    assert_eq!(settings.limit_now(), 100);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_download_has_a_limit_of_its_own() {
+    let s = LabServer::start(Config::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let id = m
+        .add(order(&s, "/gen/6M/a.bin?seed=1", "a.bin", Kind::File))
+        .unwrap();
+    m.tune(
+        id,
+        crate::torrents::Tune {
+            limit: 300,
+            ..Default::default()
+        },
+    )
+    .await;
+    until(&m, |i| i[0]["downloaded"].as_u64() > Some(0)).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    m.tick();
+    let got = items(&m)[0]["downloaded"].as_u64().unwrap();
+    assert!(got < 3 << 20, "{got}");
+    let d = m.details(id).await.unwrap();
+    assert!(
+        !d["connections"].as_array().unwrap().is_empty()
+            && !d["events"].as_array().unwrap().is_empty()
+    );
+    m.tune(id, Default::default()).await;
+    until(&m, |i| i[0]["status"] == "done").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_page_without_a_video_has_its_files_offered() {
+    if mdm_tools_there() {
+        let tmp = tempfile::tempdir().unwrap();
+        let m = open(tmp.path());
+        let (at, _pages) = site(vec![
+            ("/files/", "text/html", "<html><body><a href='a%20b.zip'>one</a> <a href='/x.PDF?y=1'>two</a> <a href='about.html'>no</a> <a href='/'>no</a> <a href='magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&dn=Cosmos'>three</a></body></html>".into()),
+        ]).await;
+        let look = m.look(&format!("{at}/files/"), None).await.unwrap();
+        let names: Vec<_> = look.many.unwrap().into_iter().map(|m| m.0).collect();
+        assert_eq!(names, ["a b.zip", "x.PDF", "Cosmos"]);
+        assert!(look.video.is_none());
+        // Not one of them by itself.
+        assert_eq!(m.add_all(&[format!("{at}/files/")], None).await, 1);
+    }
+}
+
+/// Whether this computer has what looks for videos: else a page is only offered that.
+fn mdm_tools_there() -> bool {
+    let has = |name: &str| {
+        std::env::var_os("PATH")
+            .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
+    };
+    has("yt-dlp") && has("ffmpeg")
+}
