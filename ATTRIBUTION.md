@@ -26,9 +26,7 @@ FlowZip is not made or endorsed by MDM's authors: please report its problems
 
 | What | By | Licence |
 |---|---|---|
-| [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | The Space Grotesk Project Authors | SIL OFL 1.1, `crates/flowzip-app/ui/fonts/LICENSE-space-grotesk.txt` |
 | [Inter](https://github.com/rsms/inter) | The Inter Project Authors | SIL OFL 1.1, `crates/flowzip-app/ui/fonts/LICENSE-inter.txt` |
-| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | The JetBrains Mono Project Authors | SIL OFL 1.1, `crates/flowzip-app/ui/fonts/LICENSE-jetbrains-mono.txt` |
 | Most logos on the Apps page (`crates/flowzip-app/ui/logos`), from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) | Homarr Labs and contributors | Apache-2.0 |
 | Those of Intel, Notepad++, Inkscape, Krita, KeePassXC, Proton VPN, Malwarebytes, GOG Galaxy, Ubisoft Connect and Battle.net, from [Simple Icons](https://simpleicons.org) | Simple Icons contributors | CC0 1.0 |
 | [Lucide](https://lucide.dev) icons | Lucide Icons and Contributors | ISC |
@@ -111,6 +109,12 @@ them as programs of their own.
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | its contributors | Unlicense; its builds contain parts under others |
 | [ffmpeg](https://ffmpeg.org), [MDM's build](https://github.com/anefzaoui/mdm-ffmpeg) | the FFmpeg developers; Ahmed Nefzaoui | LGPL-2.1-or-later |
 | [Node.js](https://nodejs.org), unless the computer has a JavaScript runtime | the OpenJS Foundation and contributors | MIT, and its parts' |
+
+On a Mac and on Windows the player's mpv comes with FlowZip, in its installers; on Linux it is the system's own (`crates/flowzip-app/player/fetch.py`):
+
+| What | By | Licence |
+|---|---|---|
+| [mpv](https://mpv.io) as a library, with FFmpeg, libass and what they need; built by [media-kit](https://github.com/media-kit/libmpv-darwin-build) for the Mac and by [shinchiro](https://github.com/shinchiro/mpv-winbuild-cmake) for Windows | the mpv, FFmpeg and libass developers, and others | GPL-2.0-or-later and LGPL-2.1-or-later, and its parts' |
 
 ## Product names and logos
 

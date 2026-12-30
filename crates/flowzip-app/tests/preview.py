@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """FlowZip's window in a browser, with made-up downloads instead of the Rust side, to work on how
 it looks: python3 crates/flowzip-app/tests/preview.py, then http://localhost:8123 (?empty for a
-list with nothing in it). The small windows: /download.html, with ?, and an address, "power" or "archive"
+list with nothing in it, ?windows for the frame it has there). The small windows: /download.html, with ?, and an address, "power", "watch=7" (a number
+of the list) or "archive"
 (?archive=secret for one with a password, which is anything but "wrong")."""
 import http.server, os
 
 MOCK = """<script>
+if (location.search == "?windows") Object.defineProperty(navigator, "userAgent", { value: "Windows" });
 const GB = 2 ** 30, MB = 2 ** 20, now = Date.now() / 1000;
 const category = (u) => ({ mp4: 'video', zip: 'archive', rar: 'archive', '7z': 'archive', flac: 'music', pdf: 'document', exe: 'program', png: 'image' })[u.split('.').pop()] ?? 'other';
 const item = (id, url, kind, status, size, downloaded, more) => ({ id, url, name: url.split("/").pop(), kind, status,
@@ -14,7 +16,7 @@ const item = (id, url, kind, status, size, downloaded, more) => ({ id, url, name
   speed: 0, up: 0, uploaded: 0, sharing: false, connections: 0, own: true, tries: 0, queue: null, now: false, then: "nothing", archive: null, unpack: false, category: category(url), parts: [[0, downloaded / size]], ...more });
 const view = { free: 214 * GB, power: null, queues: location.search == "?empty" ? [] : [{ id: 1, name: "Tonight", mode: "one", running: false, then: "shutdown" }, { id: 2, name: "Music", mode: "all", running: true, then: "nothing" }], settings: { folder: "/Users/me/Downloads", by_category: true, remember_folder: false, extract: true, unpack: true, keep_archive: false, own_folder: true, skip_junk: false, at_once: 3, start_now: true,
     continue_on_open: true, retries: 3, server_time: false, ignore_mtime: false, confirm_remove: true, ask_browser: true, connections: 8, sites: [{ site: "slow.example.com", connections: 2 }], limit: 0, agent: "", dns: "system",
-    proxy: "none", proxy_url: "", notify: true, keep_awake: true, share_ratio: 0, upload_limit: 0, torrent_listen: true, keep_running: false, open_at_login: false, quit_when_done: false, bits: false, updates: true, menu: true,
+    proxy: "none", proxy_url: "", notify: true, keep_awake: true, share_ratio: 0, upload_limit: 0, torrent_listen: true, keep_running: false, open_at_login: false, quit_when_done: false, bits: false, updates: true, menu: true, theme: "system", accent: "blue",
     categories: [["archive", "Archives", "tan", "zip rar 7z tar gz tgz xz bz2 zst iso"], ["video", "Video", "rose", "mp4 mkv webm mov avi m4v wmv mpg"], ["music", "Music", "green", "mp3 flac wav m4a aac ogg opus wma"],
       ["image", "Images", "purple", "jpg jpeg png gif webp svg bmp tif tiff heic avif psd"], ["document", "Documents", "blue", "pdf doc docx xls xlsx ppt pptx txt md csv epub odt rtf json"],
       ["program", "Programs", "teal", "exe msi dmg pkg deb rpm appimage apk jar bat sh"], ["other", "Other", "sand", ""]].map(([id, name, colour, types]) => ({ id, name, colour, types, sites: "", folder: id == "video" ? "/Volumes/Films/New" : null })) },
@@ -72,7 +74,7 @@ const calls = { "plugin:window|is_maximized": () => !!window.full, "plugin:windo
   queue_run: ({ id, on }) => { view.queues.find((q) => q.id == id).running = on; listen({ payload: view }); },
   queue_remove: ({ id }) => { view.queues = view.queues.filter((q) => q.id != id); for (const i of view.items) if (i.queue == id) i.queue = null; listen({ payload: view }); },
   assign: ({ id, queue }) => { view.items.find((i) => i.id == id).queue = queue; listen({ payload: view }); }, set_then: ({ id, then }) => { view.items.find((i) => i.id == id).then = then; listen({ payload: view }); },
-  given: async () => location.search.startsWith("?archive") ? { archive: { path: `/Users/me/Desktop/${location.search.slice(9) || "Holiday Photos"}.zip`, here: false } } : location.search == "?power" ? (view.power = ["shutdown", 42], "power") : location.search.startsWith("?url=") ? { url: decodeURIComponent(location.search.slice(5)) } : { look: { ...(await calls.look({ url: decodeURIComponent(location.search.slice(1)) || "https://files.example.org/photos/summer-2026.zip" })), offer: 1 } },
+  given: async () => location.search.startsWith("?archive") ? { archive: { path: `/Users/me/Desktop/${location.search.slice(9) || "Holiday Photos"}.zip`, here: false } } : location.search.startsWith("?watch=") ? { watch: [Number(location.search.slice(7))] } : location.search == "?power" ? (view.power = ["shutdown", 42], "power") : location.search.startsWith("?url=") ? { url: decodeURIComponent(location.search.slice(5)) } : { look: { ...(await calls.look({ url: decodeURIComponent(location.search.slice(1)) || "https://files.example.org/photos/summer-2026.zip" })), offer: 1 } },
   fit: ({ height }) => { window.height = height; }, close_small: () => { window.gone = true; }, to_main: () => { window.gone = "main"; }, power: ({ go }) => { window.powered = go; },
   pause: ({ id }) => { const i = view.items.find((i) => i.id == id); i.status = "paused"; i.speed = 0; listen({ payload: view }); },
   resume: ({ id }) => { view.items.find((i) => i.id == id).status = "active"; listen({ payload: view }); },
@@ -85,6 +87,8 @@ const calls = { "plugin:window|is_maximized": () => !!window.full, "plugin:windo
   install_update: async () => { for (let got = 0; got < 1; got += .2) await say({ stage: "getting", got }, 250); await say({ stage: "installing", got: 1 }, 600); await say({ stage: "found", why: "The update couldn't be installed: FlowZip is on a disk that can't be written to" }, 0); },
   ready: async ({ id, search }) => { await wait(60); const n = view.items.find((i) => i.id == id).files, all = Array.from({ length: n }, (_, i) => [`${["beach", "city", "hills"][i % 3]}/photo-${String(i).padStart(4, "0")}.jpg`, (i % 9 + 1) * MB]).sort().filter((f) => f[0].includes(search.toLowerCase())); return [all.slice(0, 300), all.length]; },
   open_ready: ({ name }) => { window.opened = name; return null; },
+  play: ({ id }) => { window.played = id; },
+  drag_out: ({ id }) => { window.dragged = id; setTimeout(() => heard.dragged?.({}), 1500); },
   open: () => { throw "/Users/me/Downloads/opening-keynote-2026.mp4 was moved or deleted."; } };
 window.offer = async (url) => heard.offer({ payload: { ...(await calls.look({ url })), offer: 1 } });
 window.__TAURI__ = { core: { invoke: async (name, args) => structuredClone(await calls[name](args)) }, event: { listen: (name, f) => (heard[name] = f) } };

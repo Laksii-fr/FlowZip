@@ -1,18 +1,21 @@
 // FlowZip's window. What there is to show comes from the Rust side as a whole ("view"); what is
 // done here is asked of it (`call`), which answers with a new view.
 import { appsPage } from "./apps.js";
-import { drawMap } from "./map.js";
-import { folderOf, icon, settingsPage } from "./settings.js";
+import { openMenu } from "./menu.js";
+import { fileIcon, folderOf, icon, make, settingsPage, wear } from "./settings.js";
 import { inQueue, queueChoice, queueNote, queuesPage, THENS } from "./queues.js";
 import { updates } from "./updates.js";
 import { openDialog, windowButtons } from "./window.js";
-import { bytes, count, from, left, short, speedIn } from "./words.js";
+import { bytes, count, fileSign, from, left, plays, short, speedIn } from "./words.js";
 
 const { core, event } = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
+const mac = navigator.userAgent.includes("Mac");
 
 let view = { items: [], settings: {}, queues: [], free: null };
 let shown = { queue: null, status: "all", category: "all", search: "", sort: "added", folded: false };
+/** Which of the three pages is there: "home", "settings" or "apps". */
+let place = "home";
 try { Object.assign(shown, JSON.parse(localStorage.shown ?? "{}"), { search: "" }); } catch { /* as new */ }
 
 /** Ask the Rust side; what went wrong is said in the window, unless `quiet`. */
@@ -45,12 +48,14 @@ const categoryOf = (item) => {
 /** All of it is here, though a torrent may still be given to others. */
 const finished = (i) => i.status === "done" || i.sharing;
 
+/** At work, or about to be. */
+const goes = (i) => (i.status === "active" && !i.sharing) || i.status === "queued";
+
 const STATUSES = [
-  ["all", "All", () => true],
-  ["active", "Downloading", (i) => (i.status === "active" && !i.sharing) || i.status === "queued"],
-  ["paused", "Paused", (i) => i.status === "paused"],
-  ["done", "Finished", finished],
-  ["failed", "Failed", (i) => i.status === "failed"],
+  ["all", "All downloads", "arrow-down-to-line", () => true],
+  ["active", "In progress", "play", (i) => goes(i) || i.status === "paused"],
+  ["done", "Finished", "check", finished],
+  ["failed", "Failed", "x", (i) => i.status === "failed"],
 ];
 
 const speed = (n) => speedIn(n, view.settings.bits);
@@ -77,24 +82,20 @@ function stateOf(item) {
 /** A ZIP that isn't all here yet, in a folder of its own: its finished files can be told and opened. */
 const hasReady = (i) => i.kind === "extract" && !i.archive && i.own && i.files > 0 && !finished(i);
 
-/** What is said under a download's name. */
-function aboutOf(item) {
-  const files = ["extract", "pack"].includes(item.kind) && item.files && !hasReady(item) ? count(item.files, "file") : null;
-  const size = item.size ?? item.downloaded;
-  if (item.status === "done") return [bytes(size), files, from(item.url).split("/")[0], ago(item.finished ?? item.added)];
-  if (item.sharing) return ["Sharing", bytes(size), `${bytes(item.uploaded)} shared`, count(item.connections, "peer")];
-  const done = !item.downloaded ? bytes(item.size) : item.size ? `${bytes(item.downloaded)} of ${bytes(item.size)}` : bytes(item.downloaded);
-  const running = item.status === "active" && item.speed > 0 && item.size;
-  return [stateOf(item) !== "Downloading" && stateOf(item), done, running && left((item.size - item.downloaded) / item.speed), files];
+/** How far a download is, in a few words, and the same in full. */
+function farOf(item, percent) {
+  const files = ["extract", "pack"].includes(item.kind) && item.files ? count(item.files, "file") : null;
+  const got = item.size ? `${bytes(item.downloaded)} of ${bytes(item.size)}` : bytes(item.downloaded), all = (...s) => s.filter(Boolean).join(", ");
+  if (item.status === "done") return [`${{ Saved: "Finished" }[stateOf(item)] ?? stateOf(item)} ${ago(item.finished ?? item.added)}`, all(files, from(item.url).split("/")[0])];
+  if (item.sharing) return [`Sharing, ${bytes(item.uploaded)} shared`, count(item.connections, "peer")];
+  const far = item.size ? `${percent}%` : item.downloaded ? bytes(item.downloaded) : null;
+  const time = item.status === "active" && item.speed > 0 && item.size ? left((item.size - item.downloaded) / item.speed) : null;
+  if (item.status === "active") return [all(far, item.doing ?? time ?? (item.kind === "pack" || item.local ? stateOf(item).toLowerCase() : null)) || stateOf(item), all(stateOf(item), got, files)];
+  if (item.status === "failed") return [item.downloaded && item.size ? `Failed at ${percent}%` : "Failed", got];
+  if (item.status === "paused") return [item.downloaded ? all(far, "paused") : "Paused", got];
+  return [item.downloaded ? all(stateOf(item), far) : stateOf(item), got];
 }
 
-/** A download's kind, as its few letters or an icon. */
-function typeOf(item) {
-  if (item.kind === "torrent") return "#magnet";
-  if (item.kind === "video") return "#video";
-  const type = item.name.includes(".") ? item.name.split(".").pop() : "";
-  return /^[a-z0-9]{1,4}$/i.test(type) ? type.toUpperCase() : "#arrow-down-to-line";
-}
 
 // ---- The downloads
 
@@ -105,7 +106,8 @@ function makeCard(id) {
   const q = (s) => el.querySelector(s);
   const card = { el, q };
   const ask = (on) => { q(".ask").hidden = !on; q(".acts").hidden = on; if (on) q(".ask .cancel").focus(); };
-  q(".what").ondblclick = () => finished(card.item) && call("open", { id, reveal: false });
+  q(".what").ondblclick = () => finished(card.item) && (plays(card.item) ? call("play", { id }) : call("open", { id, reveal: false }));
+  q(".play").onclick = () => call("play", { id });
   q(".toggle").onclick = () => call(["paused", "failed"].includes(card.item.status) || inQueue(view, card.item) ? "resume" : "pause", { id });
   q(".reveal").onclick = () => call("open", { id, reveal: true });
   q(".open").onclick = () => call("open", { id, reveal: false });
@@ -135,7 +137,30 @@ function makeCard(id) {
   q(".its-queue").onchange = (e) => call("assign", { id, queue: e.target.value ? Number(e.target.value) : null });
   q(".its-then").onchange = (e) => call("set_then", { id, then: e.target.value });
   el.onkeydown = (e) => { if (e.key === "Escape" && !q(".ask").hidden) ask(false); };
+  el.oncontextmenu = (e) => {
+    if (e.target.closest("input, .files")) return;
+    e.preventDefault();
+    el.classList.add("menued");
+    openMenu(e, q("h3").textContent, offers_of(card), () => el.classList.remove("menued"));
+  };
   return card;
+}
+
+/** What a right click on a download offers: what its buttons do, in words. */
+function offers_of({ q, item }) {
+  const { id } = item, there = (name) => !q(name).hidden, press = (name) => () => q(name).click();
+  const choose = (text, sign, all, now, run) => ({ text, icon: sign, more: all.map(([value, name]) => ({ text: name, checked: value === now, run: () => run(value) })) });
+  return [
+    there(".play") && { text: "Play", icon: "play", run: press(".play") },
+    there(".toggle") && { text: q(".toggle").title, icon: q(".toggle use").getAttribute("href").split("#")[1], run: press(".toggle") },
+    finished(item) && { text: "Open", icon: "external", run: () => call("open", { id, reveal: false }) },
+    there(".reveal") && { text: "Show in folder", icon: "folder-open", run: press(".reveal") },
+    there(".options") && "line",
+    there(".options") && choose("Move to queue", "list", [[null, "No queue"], ...view.queues.map((q) => [q.id, q.name])], item.queue ?? null, (queue) => call("assign", { id, queue })),
+    there(".options") && choose("When done", "check", THENS, item.then, (then) => call("set_then", { id, then })),
+    "line",
+    { text: "Remove", icon: "trash-2", red: true, run: press(".remove") },
+  ].filter(Boolean);
 }
 
 function fillOptions({ q, item, opts }) {
@@ -193,32 +218,38 @@ const set = (el, text) => { if (el.textContent !== text) el.textContent = text; 
 
 function fillCard(card, item) {
   const { el, q } = card;
-  const category = categoryOf(item);
   card.item = item;
-  card.colour = category.colour;
-  el.style.setProperty("--c", `var(--${category.colour})`);
   el.dataset.status = item.status;
   const name = item.kind !== "extract" ? item.name : item.own ? item.path.split(/[\\/]/).pop() : item.name.replace(/\.zip$/i, "");
   set(q("h3"), name);
   q("h3").title = `${name}\n${item.path}\n${from(item.url)}`;
-  const type = typeOf(item);
-  if (card.type !== type) {
-    card.type = type;
-    q(".type").replaceChildren(type[0] === "#" ? icon(type.slice(1)) : type);
-  }
-  q(".type").title = category.name;
+  const sign = fileSign(item.name, item.category, item.kind);
+  if (card.sign !== sign) q(".sign").replaceChildren(fileIcon(card.sign = sign));
   const skipped = item.skipped.length;
   const problem = item.error ? `${item.error[0].toUpperCase()}${item.error.slice(1)}.` : skipped ? `${count(skipped, "file")} ${item.kind === "pack" ? "left out" : "couldn't be extracted"}: ${item.skipped.slice(0, 2).join("; ")}${skipped > 2 ? "…" : ""}` : "";
-  set(q(".numbers"), problem || aboutOf(item).filter(Boolean).join("  ·  "));
+  set(q(".numbers"), problem);
   q(".numbers").title = problem;
-  q(".numbers").classList.toggle("problem", !!problem);
+  q(".numbers").hidden = !problem;
   const some = hasReady(item);
   q(".ready-toggle").hidden = !some;
-  if (some) set(q(".ready-toggle span"), `${item.files.toLocaleString("en")} ready`);
+  if (some) set(q(".ready-toggle span"), `${count(item.files, "file")} ready`);
   q(".ready").hidden = !some || !card.ready;
   if (some && card.ready && card.ready.files !== item.files && !card.ready.asking) fillReady(card);
-  set(q(".rate"), item.sharing ? (item.up ? `↑ ${speed(item.up)}` : "") : item.status === "active" && item.speed ? `${item.local ? "" : "↓ "}${speed(item.speed)}` : "");
+  const percent = item.size ? Math.min(100, Math.floor((100 * item.downloaded) / item.size)) : 0;
+  const going = !finished(item) && item.size > 0 && (item.status === "active" || (item.downloaded > 0 && item.status !== "failed"));
+  const [far, whole] = farOf(item, percent);
+  el.classList.toggle("going", going);
+  q(".meter").hidden = !going;
+  q(".meter").classList.toggle("still", item.status !== "active");
+  q(".meter").setAttribute("aria-valuenow", percent);
+  q(".meter").setAttribute("aria-label", `${name}: ${percent}%`);
+  q(".meter i").style.width = `${percent}%`;
+  set(q(".far span"), far);
+  q(".far").title = whole;
+  set(q(".rate"), item.sharing ? (item.up ? `↑ ${speed(item.up)}` : "") : item.status === "active" && item.speed ? speed(item.speed) : "");
   q(".rate").title = item.connections ? count(item.connections, item.kind === "torrent" ? "peer" : "connection") + (item.up && !item.sharing ? `, ${speed(item.up)} up` : "") : "";
+  const size = item.size ?? (finished(item) ? item.downloaded : null);
+  set(q(".size"), size == null ? "" : bytes(size));
   const toggle = item.sharing ? ["pause", "Stop sharing"] : { active: ["pause", "Pause"], queued: ["pause", "Pause"], paused: ["play", "Resume"], failed: ["rotate-cw", "Try again"] }[inQueue(view, item) ? "paused" : item.status];
   fillOptions(card);
   q(".toggle").hidden = !toggle;
@@ -230,11 +261,12 @@ function fillCard(card, item) {
   // Sharing has one more to press: two clicks on its name open it.
   q(".open").hidden = item.status !== "done";
   q(".reveal").hidden = !finished(item) && !(item.kind === "extract" && item.files);
-  const percent = item.size ? Math.floor((100 * item.downloaded) / item.size) : 0;
-  q(".map").hidden = finished(item);
-  q(".map").setAttribute("aria-valuenow", percent);
-  q(".map").setAttribute("aria-label", `${name}: ${percent}%`);
-  drawMap(q("canvas"), item, card.colour);
+  // Without the pointer on it, a download shows the one button that is most wanted: its last.
+  const play = finished(item) && plays(item);
+  q(".play").hidden = !play;
+  q(".play").classList.toggle("first", play);
+  q(".toggle").classList.toggle("first", !play && !!toggle);
+  q(".reveal").classList.toggle("first", !play && !toggle);
 }
 
 const SORTS = {
@@ -246,37 +278,36 @@ const SORTS = {
 function render() {
   const { items, settings } = view;
   if (!settings.categories) return;
+  wear(settings);
   const search = shown.search.toLowerCase();
   const status = STATUSES.find((s) => s[0] === shown.status) ?? STATUSES[0];
   const queue = view.queues.find((q) => q.id === shown.queue);
   const within = queue ? items.filter((i) => i.queue === queue.id) : items;
-  $("sort").parentElement.hidden = !!queue;
   drawQueues();
   const matches = within
-    .filter((i) => status[2](i) && (shown.category === "all" || categoryOf(i).id === shown.category || !settings.categories.some((c) => c.id === shown.category)))
-    .filter((i) => !search || `${i.name} ${i.url}`.toLowerCase().includes(search))
+    .filter((i) => queue || (status[3](i) && (shown.category === "all" || categoryOf(i).id === shown.category || !settings.categories.some((c) => c.id === shown.category))))
+    .filter((i) => queue || !search || `${i.name} ${i.url}`.toLowerCase().includes(search))
     .sort(queue ? (a, b) => a.id - b.id : SORTS[shown.sort] ?? SORTS.added);
-  // What still needs time comes first.
-  const groups = [["In progress", matches.filter((i) => !finished(i))], ["Finished", matches.filter(finished)]].filter((g) => g[1].length);
 
   const box = $("downloads");
   const keep = new Set(items.map((i) => i.id));
   for (const [id, card] of cards) if (!keep.has(id)) { card.el.remove(); cards.delete(id); }
   for (const i of items) if (!cards.has(i.id)) cards.set(i.id, makeCard(i.id));
-  const order = groups.flatMap(([name, its]) => [...(groups.length > 1 ? [heading(name)] : []), ...its.map((i) => cards.get(i.id).el)]);
+  // What still needs time comes first.
+  const order = [...matches.filter((i) => !finished(i)), ...matches.filter(finished)].map((i) => cards.get(i.id).el);
   if (order.length !== box.children.length || order.some((el, n) => box.children[n] !== el)) box.replaceChildren(...order);
   for (const i of matches) fillCard(cards.get(i.id), i);
 
-  tabs(STATUSES.map(([id, name, is]) => ({ id, name, n: within.filter(is).length })).filter((t) => t.n || t.id === "all" || t.id === shown.status));
-  types([{ id: "all", name: "All types", colour: "text-2", n: items.length },
-    ...settings.categories.map((c) => ({ ...c, n: items.filter((i) => categoryOf(i) === c).length }))]);
+  statuses(queue ? null : status[0]);
+  types([["all", "All types"], ...settings.categories.map((c) => [c.id, c.name])]);
+  set($("shown"), status[1]);
   $("sort").value = shown.sort;
   const total = items.reduce((n, i) => n + (i.local ? 0 : i.speed), 0);
-  set($("speed"), total ? `↓ ${speed(total)}` : "");
-  const running = items.some((i) => STATUSES[1][2](i) && !inQueue(view, i));
+  set($("speed"), total ? speed(total) : "");
+  const running = items.some((i) => goes(i) && !inQueue(view, i));
   set($("all"), running ? "Pause all" : "Resume all");
   $("all").hidden = !running && !items.some((i) => i.status === "paused");
-  $("bar").hidden = !items.length;
+  $("bar").hidden = !items.length || !!queue;
   $("welcome").hidden = items.length > 0 || !!queue;
   set($("nothing").firstChild, queue ? `Nothing here yet. Choose ${queue.name} when you add a download. ` : "No downloads match. ");
   $("nothing").hidden = (!items.length && !queue) || matches.length > 0;
@@ -284,66 +315,26 @@ function render() {
   set($("disk-folder"), short(settings.folder));
   $("disk-folder").title = settings.folder ?? "";
   set($("disk-free"), view.free == null ? "" : `${bytes(view.free)} free`);
+  document.body.classList.toggle("folded", shown.folded);
+  for (const id of ["fold", "unfold"]) $(id).title = `${shown.folded ? "Show" : "Hide"} the sidebar (${mac ? "⌘" : "Ctrl+"}B)`;
 }
 
-const headings = {};
-function heading(name) {
-  headings[name] ??= Object.assign(document.createElement("h2"), { textContent: name });
-  return headings[name];
-}
-
-function tabs(entries) {
-  const list = $("statuses"), made = JSON.stringify(entries.map((e) => e.id));
-  if (list.made !== made) {
-    list.made = made;
-    list.replaceChildren(...entries.map((e) => {
-      const li = document.createElement("li"), b = document.createElement("button"), n = document.createElement("span");
-      n.className = "mono";
-      b.append(e.name, n);
-      b.onclick = () => change({ status: e.id });
-      li.append(b);
-      return li;
-    }));
-  }
-  entries.forEach((e, n) => {
-    const b = list.children[n].firstChild;
-    b.setAttribute("aria-pressed", shown.status === e.id);
-    set(b.lastChild, String(e.n));
+/** The sidebar's first part: which downloads are shown. */
+function statuses(chosen) {
+  const list = $("statuses");
+  if (!list.childElementCount) list.append(...STATUSES.map(([id, name, sign]) => make("li", {}, make("button", { type: "button", onclick: () => { change({ status: id, queue: null }); show("home"); } }, icon(sign), make("span", {}, name), make("span", { className: "mono" })))));
+  STATUSES.forEach(([id, , , is], n) => {
+    const b = list.children[n].firstChild, its = view.items.filter(is).length;
+    b.setAttribute("aria-pressed", place === "home" && chosen === id);
+    set(b.lastChild, its ? String(its) : "");
   });
 }
 
-const ICONS = ["archive", "video", "music", "image", "document", "program", "other"];
-
-/** The sidebar: what kinds of downloads there are, or only their icons while it is folded. */
-function types(entries) {
-  const list = $("categories"), made = JSON.stringify(entries.map((e) => [e.id, e.name, e.colour]));
-  if (list.made !== made) {
-    list.made = made;
-    list.replaceChildren(...entries.map((e) => {
-      const li = document.createElement("li"), b = document.createElement("button"), name = document.createElement("span"), n = document.createElement("span");
-      name.textContent = e.name;
-      n.className = "mono";
-      const sign = icon(e.id === "all" ? "layers" : ICONS.includes(e.id) ? e.id : "folder");
-      sign.style.color = `var(--${e.colour})`;
-      b.append(sign, name, n);
-      b.onclick = () => change({ category: e.id });
-      li.append(b);
-      return li;
-    }));
-  }
-  // One that was deleted.
-  const chosen = entries.some((e) => e.id === shown.category) ? shown.category : "all";
-  entries.forEach((e, n) => {
-    const b = list.children[n].firstChild;
-    b.setAttribute("aria-pressed", chosen === e.id);
-    b.setAttribute("aria-label", `${e.name}, ${count(e.n, "download")}`);
-    b.title = shown.folded ? `${e.name} (${e.n})` : "";
-    b.classList.toggle("none", !e.n);
-    set(b.lastChild, e.n ? String(e.n) : "");
-  });
-  $("types").classList.toggle("folded", shown.folded);
-  $("fold").setAttribute("aria-expanded", !shown.folded);
-  $("fold").title = `${shown.folded ? "Show" : "Fold"} the sidebar (${navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl+"}B)`;
+function types(all) {
+  const select = $("types"), made = JSON.stringify(all);
+  if (select.made !== made) { select.made = made; select.replaceChildren(...all.map(([id, name]) => new Option(name, id))); }
+  // It may be one that was deleted.
+  select.value = all.some(([id]) => id === shown.category) ? shown.category : "all";
 }
 
 function change(to) {
@@ -354,14 +345,14 @@ function change(to) {
 
 $("search").oninput = (e) => change({ search: e.target.value });
 $("sort").onchange = (e) => change({ sort: e.target.value });
-$("fold").onclick = () => change({ folded: !shown.folded });
+$("types").onchange = (e) => change({ category: e.target.value });
+$("fold").onclick = $("unfold").onclick = () => change({ folded: !shown.folded });
 $("clear").onclick = () => { $("search").value = ""; change({ status: "all", category: "all", search: "", queue: null }); };
 $("all").onclick = () => {
-  const running = view.items.filter((i) => STATUSES[1][2](i) && !inQueue(view, i));
+  const running = view.items.filter((i) => goes(i) && !inQueue(view, i));
   if (running.length) for (const i of running) call("pause", { id: i.id });
   else for (const i of view.items.filter((i) => i.status === "paused")) call("resume", { id: i.id });
 };
-addEventListener("resize", () => { for (const c of cards.values()) if (c.item) drawMap(c.q("canvas"), c.item, c.colour); });
 
 // ---- Add a link
 
@@ -712,7 +703,7 @@ function fillPack() {
     Object.assign(gone, { type: "button", className: "act", title: "Take out", onclick: () => { sources.splice(at, 1); gather([]); } });
     gone.setAttribute("aria-label", `Take out ${name.textContent}`);
     gone.append(icon("x"));
-    li.append(icon(folder ? "folder" : "other"), name, right, gone);
+    li.append(folder ? icon("folder") : fileIcon(fileSign(name.textContent)), name, right, gone);
     return li;
   }));
   if (!sources.length) {
@@ -763,7 +754,6 @@ $("pack-form").onsubmit = async (e) => {
 
 /** Show how to add it to `browser`, and say so once it works; `then` is called when closed. */
 async function extend(browser, then) {
-  const mac = navigator.userAgent.includes("Mac");
   const folder = await call("place_extension");
   if (!folder) return;
   if (browser.store) return call("open_browser", { id: browser.id });
@@ -809,23 +799,21 @@ async function extend(browser, then) {
 // ---- Settings
 
 const news = updates({ $, call, event, items: () => view.items, settings: () => view.settings });
-const page = settingsPage({ root: $("settings-page"), nav: $("sections"), get: () => view.settings, call, short, extend, news });
-const drawQueues = queuesPage({ $, call, get: () => view, shown: () => shown.queue, choose: (queue) => change({ queue, status: "all", category: "all" }) });
+const page = settingsPage({ root: $("settings-page"), nav: $("sections"), search: $("settings-search"), get: () => view.settings, call, short, extend, news });
+const drawQueues = queuesPage({ $, call, get: () => view, shown: () => (place === "home" ? shown.queue : null), choose: (queue) => { change({ queue, status: "all", category: "all" }); show("home"); } });
 const hub = appsPage({ $, call, bytes, count });
-/** One of the three pages: "home", "settings" or "apps". */
 function show(which) {
+  place = which;
   for (const id of ["home", "settings", "apps"]) $(id).hidden = id !== which;
-  for (const id of ["home", "apps"]) id === which ? $(`open-${id}`).setAttribute("aria-current", "page") : $(`open-${id}`).removeAttribute("aria-current");
-  $("open-settings").setAttribute("aria-pressed", which === "settings");
-  ({ home: render, settings: page.open, apps: hub.open })[which]();
+  for (const id of ["settings", "apps"]) id === which ? $(`open-${id}`).setAttribute("aria-current", "page") : $(`open-${id}`).removeAttribute("aria-current");
+  render();
+  ({ home: () => {}, settings: page.open, apps: hub.open })[which]();
 }
 const showSettings = (on) => show(on ? "settings" : "home");
-$("open-home").onclick = () => show("home");
 $("open-apps").onclick = $("welcome-apps").onclick = () => show("apps");
 event.listen("apps", hub.refresh);
 $("welcome-extend").onclick = () => { showSettings(true); page.show("Browsers"); };
-$("open-settings").onclick = () => showSettings($("settings").hidden);
-$("close-settings").onclick = () => showSettings(false);
+$("open-settings").onclick = () => showSettings(true);
 
 // ---- The window
 
@@ -836,9 +824,11 @@ const busy = (e) => document.querySelector("dialog[open]") || e.target.closest?.
 addEventListener("keydown", (e) => {
   const open = document.querySelector("dialog[open]");
   if (e.key === "Escape" && open) return open.close();
-  if (e.key === "/" && !busy(e)) { e.preventDefault(); if ($("apps").hidden) showSettings(false); $($("apps").hidden ? "search" : "apps-search").select(); }
+  // Once to search for nothing, and then to leave it.
+  if (e.key === "Escape" && e.target.type === "search" && e.target.value) { e.preventDefault(); e.target.value = ""; return e.target.dispatchEvent(new Event("input")); }
+  if (e.key === "/" && !busy(e)) { e.preventDefault(); $({ home: "search", settings: "settings-search", apps: "apps-search" }[place]).select(); }
   if ((e.metaKey || e.ctrlKey) && e.key === ",") { e.preventDefault(); showSettings(true); }
-  if ((e.metaKey || e.ctrlKey) && e.key === "b" && !$("home").hidden) { e.preventDefault(); $("fold").click(); }
+  if ((e.metaKey || e.ctrlKey) && e.key === "b") { e.preventDefault(); $("fold").click(); }
   if (e.key === "Escape" && $("home").hidden && !busy(e)) showSettings(false);
   if ((e.metaKey || e.ctrlKey) && e.key === "n" && !document.querySelector("dialog[open]")) { e.preventDefault(); openAdd(); }
 });
@@ -847,8 +837,8 @@ addEventListener("paste", (e) => {
   if (!busy(e) && LINK.test(text)) openAdd(text);
 });
 addEventListener("contextmenu", (e) => { if (!e.target.closest("input, .problem, .error")) e.preventDefault(); });
-if (navigator.userAgent.includes("Mac")) document.documentElement.classList.add("mac");
-windowButtons(core, document.querySelector(".titlebar"));
+if (mac) document.documentElement.classList.add("mac");
+document.querySelector(".titlebar").hidden = !windowButtons(core, document.querySelector(".titlebar"));
 
 event.listen("view", (e) => { view = e.payload; render(); });
 // From the browser's extension; and what the system had us open or was dropped here, each a magnet link or a path.
@@ -863,7 +853,7 @@ event.listen("tauri://drag-drop", (e) => {
   // Archives are opened. Anything else is for a ZIP, and all of it while one is being put together.
   if (paths.length && ($("pack").open || !paths.every((p) => OPENS.test(p)))) openPack(paths);
   else paths.forEach(offer);
-});
+}, { target: "main" });
 function nextOffer() {
   if ($("add").open || $("pack").open || !offers.length) return;
   const next = offers.shift();

@@ -15,5 +15,6 @@
     DeleteRegKey HKCU "Software\Classes\FlowZip.xz"
     DeleteRegKey HKCU "Software\Classes\FlowZip.bz2"
     DeleteRegKey HKCU "Software\Classes\FlowZip.zst"
+    DeleteRegKey HKCU "Software\Classes\FlowZip.Torrent"
   ${EndIf}
 !macroend

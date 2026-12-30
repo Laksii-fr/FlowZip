@@ -10,11 +10,13 @@ authors = ["Lakshay Sharma"]
 publish.workspace = true
 
 [build-dependencies]
+cc = "1"
 serde_json.workspace = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 anyhow.workspace = true
+drag = "2.2"
 flowzip = { path = "../flowzip" }
 keepawake = "0.6"
 mdm-engine.workspace = true
@@ -25,7 +27,7 @@ mdm-torrent.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
@@ -38,6 +40,12 @@ url.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 xattr = "1"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+libloading = "0.9"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
 
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"

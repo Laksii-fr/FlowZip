@@ -19,9 +19,9 @@
   const host = document.createElement("flowzip-button"), root = host.attachShadow({ mode: "closed" });
   const make = (name, with_, ...inside) => { const n = document.createElementNS(/svg|path/.test(name) ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", name); for (const [k, v] of Object.entries(with_)) n.setAttribute(k, v); n.append(...inside); return n; };
   const look = `
-    button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px 0 9px; background: #0f0f11; color: #f1f1f3; border: 1px solid #3b3b42; font: 600 13px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
-    button:hover { background: #202024; } button:focus-visible { outline: 2px solid #8ccaa5; outline-offset: 2px; }
-    svg { width: 16px; height: 16px; shape-rendering: crispEdges; }`;
+    button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px 0 9px; background: #1a1b1e; color: #ececee; border: 1px solid #3a3b41; border-radius: 8px; font: 500 13px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+    button:hover { background: #2a2b30; } button:focus-visible { outline: 2px solid #6f9ff0; outline-offset: 2px; }
+    svg { width: 16px; height: 16px; }`;
   // A page can forbid styles within it, but not one made like this. Firefox hasn't always let an
   // extension do it.
   try {
@@ -32,9 +32,10 @@
     root.append(make("style", {}, look));
   }
   root.append(make("button", { type: "button" },
-    make("svg", { viewBox: "3 3 10 10", "aria-hidden": "true" },
-      make("path", { fill: "#8ccaa5", d: "M7 3h2v1H7zM7 5h2v3h2v1h-1v1H9v1H7v-1H6V9H5V8h2z" }),
-      make("path", { fill: "#8fa5cf", d: "M3 9h1v3h8V9h1v4H3z" })),
+    make("svg", { viewBox: "0 0 96 96", "aria-hidden": "true" },
+      make("path", { fill: "#24272e", d: "M22 0H74A22 22 0 0 1 96 22V74A22 22 0 0 1 74 96H22A22 22 0 0 1 0 74V22A22 22 0 0 1 22 0z" }),
+      make("path", { fill: "#ffb938", d: "M27 0C28 24 41 36 48 52C55 36 68 24 69 0z" }),
+      make("path", { fill: "#fff", d: "M42 48H54A4 4 0 0 1 58 52V57A4 4 0 0 1 54 61V78A4 4 0 0 1 50 82H46A4 4 0 0 1 42 78V61A4 4 0 0 1 38 57V52A4 4 0 0 1 42 48z" })),
     make("span", {})));
   const button = root.querySelector("button"), words = root.querySelector("span");
   Object.assign(host.style, { position: "absolute", zIndex: "2147483647", display: "none" });

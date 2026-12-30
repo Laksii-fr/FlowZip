@@ -40,7 +40,7 @@ try {
     return (expression) => new Promise((r) => { waiting.set(++n, (d) => r(d.result.value)); ws.send(JSON.stringify({ id: n, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } })); });
   };
   const run = await look(page);
-  await until("its list", () => run("!!document.querySelector('#categories li')"));
+  await until("its list", () => run("!!document.querySelector('#statuses li')"));
 
   const zip = "Create ZIP with FlowZip";
   is("an archive's menu", verbs("some & all.zip").sort(), [zip, "Extract here with FlowZip", "Extract to a folder with FlowZip", "Open with FlowZip"]);
@@ -81,12 +81,12 @@ try {
   const small = await until("the small window", async () => (await fetch("http://127.0.0.1:9333/json").then((r) => r.json())).find((t) => t.url.includes("download.html")));
   const there = await look(small);
   await until("what it is", () => there("document.querySelector('#choices')?.hidden === false"));
-  is("the small window shows the browser's download", await there("[document.querySelector('#name').value, document.querySelector('#start').textContent]"), ["from-the-browser.bin", "Start download"]);
+  is("the small window shows the browser's download", await there("[document.querySelector('#name').value, document.querySelector('#start').textContent]"), ["from-the-browser.bin", "Download"]);
   is("and the main one asks nothing", await run("document.querySelector('#add').open"), false);
   await there(`(() => { const $ = (s) => document.querySelector(s); $("#name").value = "renamed.bin"; $("#queue").value = "new"; $("#queue").onchange(); $("#start").click(); return 1; })()`);
-  await until("the download", () => there("document.querySelector('#facts').textContent.includes('Finished')"));
+  await until("the download", () => there("document.querySelector('#its-name').textContent === 'Download finished'"));
   is("started in a new queue, it is downloaded and watched there", await run("window.__TAURI__.core.invoke('view').then((v) => [v.items.at(-1).name, v.items.at(-1).status, v.queues[0].name])"), ["renamed.bin", "done", "Main queue"]);
-  await there("document.querySelector('#hide').click()");
+  await there("document.querySelector('#cancel').click()");
   await until("it to close", async () => !(await fetch("http://127.0.0.1:9333/json").then((r) => r.json())).some((t) => t.url.includes("download.html")));
   ok("and it closes");
   server.close();

@@ -19,6 +19,7 @@
         <RemoveRegistryKey Root="HKCU" Key="Software\Classes\FlowZip.xz" Action="removeOnUninstall" />
         <RemoveRegistryKey Root="HKCU" Key="Software\Classes\FlowZip.bz2" Action="removeOnUninstall" />
         <RemoveRegistryKey Root="HKCU" Key="Software\Classes\FlowZip.zst" Action="removeOnUninstall" />
+        <RemoveRegistryKey Root="HKCU" Key="Software\Classes\FlowZip.Torrent" Action="removeOnUninstall" />
       </Component>
     </DirectoryRef>
   </Fragment>

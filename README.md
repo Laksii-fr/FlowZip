@@ -83,6 +83,7 @@ Windows, Homebrew on a Mac and Flatpak on Linux.
 | 🧹 **Frees the space** | Tick *Remove the archive once extracted*, and it goes once every file in it is out, with all of its parts. A 7z gives its room back while it is extracted |
 | 🗜️ **Makes ZIPs** | Drop your files in, and lock them with AES-256 if you like |
 | 🧲 **Torrents** | Magnet links and .torrent files, all of one or only some files |
+| ▶️ **A player** | Press Play on a finished video or song. Your own subtitle files, their timing, size and font, sound tracks, and speed |
 | 🎬 **Videos from web pages** | The extension finds what a page plays, streams too. Choose the quality, or only the sound. For videos you are allowed to save |
 | 🚀 **Fast** | Several connections for each download, even for one large file inside a ZIP |
 | ⏸️ **Pause and resume** | Also after a restart |
@@ -207,5 +208,5 @@ makers of the video tools it fetches when you want a video.
 
 FlowZip is built on [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager) by
 Ahmed Nefzaoui and contributors (see [ATTRIBUTION.md](ATTRIBUTION.md)), without its interface. It is
-free software under the [GNU GPL, version 3 or later](LICENSE), without any warranty. Fonts: Space Grotesk, Inter and
-JetBrains Mono (SIL OFL). Icons: [Lucide](https://lucide.dev) (ISC).
+free software under the [GNU GPL, version 3 or later](LICENSE), without any warranty. Fonts: Inter and
+Space Grotesk (SIL OFL). Icons: [Lucide](https://lucide.dev) (ISC).

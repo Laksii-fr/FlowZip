@@ -15,12 +15,14 @@ function Run([string]$Program, [string[]]$With) {
 }
 function Try-It([string]$Kind, [string]$Program, [scriptblock]$Remove) {
   Until "$Kind installs it" { Test-Path $Program }
+  $mpv = Join-Path (Split-Path $Program) 'libmpv-2.dll'
+  Until "$($Kind): and the player's mpv" { Test-Path $mpv }
   $app = Start-Process $Program -PassThru
   Until "$($Kind): it is in the right-click menu" { (Entries) -eq 4 }
   Stop-Process -Id $app.Id -Force
   Start-Sleep 2
   & $Remove
-  Until "$Kind uninstalls it" { -not (Test-Path $Program) }
+  Until "$Kind uninstalls it" { -not (Test-Path $Program) -and -not (Test-Path $mpv) }
   Until "$($Kind): and out of the menu again" { (Entries) -eq 0 }
 }
 $setup = (Get-ChildItem "$Dist\*-setup.exe").FullName
@@ -34,6 +36,16 @@ try {
   Select-String -Path $log -Pattern 'INSTALLDIR|Error|Return value 3|flowzip-app.exe' | Select-Object -First 40 | ForEach-Object { Write-Host $_.Line }
   throw
 }
+# What it looks like: a picture of its first page, for whoever changes it.
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+$look = Start-Process $setup -PassThru
+Start-Sleep 8
+$s = [Windows.Forms.SystemInformation]::VirtualScreen
+$b = New-Object Drawing.Bitmap $s.Width, $s.Height
+[Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location, [Drawing.Point]::Empty, $s.Size)
+$b.Save("$PWD\setup.png")
+Stop-Process -Id $look.Id -Force -ErrorAction SilentlyContinue
+Start-Sleep 1
 Run $setup '/S'
 Try-It 'setup.exe' "$env:LOCALAPPDATA\FlowZip\flowzip-app.exe" { Run "$env:LOCALAPPDATA\FlowZip\uninstall.exe" '/S' }
 # What the last search for a key that is gone ended with isn't how this did.

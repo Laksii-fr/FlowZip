@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.12.0
+
+- A player for videos and music, in a window of its own: press Play on a finished download. It plays MP4,
+  MKV, WebM, AVI, MP3, FLAC and more. Choose the subtitles, the sound track and the speed, open subtitle
+  files of your own, show them earlier or later, and change their size and font. On Linux it uses the
+  system's mpv library, which comes along when you install the .deb or .rpm. With the AppImage, install
+  mpv yourself; without it, files open in the player you have.
+- A new, plainer look, in light and dark: as the computer has it, or as you choose under Settings, App.
+  The sidebar shows downloads by how far they are, each is one line of a table with its own speed, and
+  what can be done with it comes up when you point at it, or in a menu with the right mouse button.
+  File types are in a list beside the search.
+- Settings can be searched, and have an accent colour to choose.
+- The small window shows how much is done and how long it still takes; the rest is under Details.
+- Once a download is finished, drag it out of the small window into a folder or another program.
+- The small window is as high as what is in it on a Mac: its title bar used to hide a part of it.
+- The small window lists a torrent's files, and downloads only those you leave ticked.
+- Each kind of file has an icon of its own colour, in the list, the small window and
+  when you make a ZIP; archives have one for each type.
+- The Windows setup and uninstaller are in the new look: its colours, its blue button, round corners.
+- A new logo, a tile being unzipped, and new icons for archives in Windows' File Explorer in place of the
+  pixelled ones. Torrents have one too, and uninstalling FlowZip takes their type with it.
+
 ## 0.11.1
 
 - The Windows setup has FlowZip's own look: dark, in its colours and fonts, with its logo and its flat
