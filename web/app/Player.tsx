@@ -4,15 +4,31 @@ import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRe
 import { Fireworks, LENGTH, LINES } from "./Fireworks";
 import "./player.css";
 
+type Range = [from: number, to: number];
+
 /** The film's subtitles come this much too late, in seconds. */
 const LATE = 0.8;
 /** The moment shown while it stands still: all of them burn, and the subtitles are still at three. */
 const STILL = 8.5;
+/** The film is still downloading: what is there at the start, in seconds of it, and how much comes in a second. */
+const THERE: Range[] = [[0, 2.5]], RATE = 1.5;
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const FONTS = [["As the subtitles have it", "inherit"], ["Georgia", "Georgia, serif"], ["Trebuchet MS", "'Trebuchet MS', sans-serif"], ["Courier New", "'Courier New', monospace"]];
 
 const tenths = (n: number) => Math.round(n * 10) / 10;
 const clock = (s: number) => `0:${String(Math.floor(s)).padStart(2, "0")}`;
+
+/** What is there once `more` seconds of the film came: from where it is watched on, then what was left out before. */
+function grow(there: Range[], t: number, more: number): Range[] {
+  const gap = (from: number) => there.reduce((at, [a, b]) => (a <= at && at < b ? b : at), from);
+  const after = gap(t), from = after < LENGTH ? after : gap(0);
+  if (from >= LENGTH) return there;
+  const all = [...there, [from, Math.min(LENGTH, from + more)] as Range].sort((a, b) => a[0] - b[0]);
+  return all.reduce<Range[]>((out, [a, b]) => {
+    const last = out.at(-1);
+    return last && a <= last[1] ? [...out.slice(0, -1), [last[0], Math.max(last[1], b)]] : [...out, [a, b]];
+  }, []);
+}
 
 /** The app's own signs (crates/flowzip-app/ui, the player). */
 const SIGNS: Record<string, ReactNode> = {
@@ -40,11 +56,13 @@ function Held({ run, children, ...rest }: { run: () => void; children: ReactNode
   );
 }
 
-/** FlowZip's player, small and without sound: a film whose subtitles come too late, for the visitor to put right.
+/** FlowZip's player, small and without sound: a film that is still downloading, and comes first where it is
+ * watched, whose subtitles come too late, for the visitor to put right.
  * It plays only while it is in view, and stands still for those who asked for less motion, until they press play. */
 export function Player() {
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
-  const [t, setT] = useState(STILL);
+  const [{ t, there }, setFilm] = useState<{ t: number; there: Range[] }>({ t: STILL, there: [[0, STILL + 4]] });
+  const setT = (to: (t: number) => number) => setFilm((f) => ({ ...f, t: to(f.t) }));
   const [playing, setPlaying] = useState(false);
   const [inView, setInView] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -61,7 +79,7 @@ export function Player() {
   useEffect(() => {
     const seen = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.35 });
     seen.observe(stage.current!);
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) { setT(0); setPlaying(true); }
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) { setFilm({ t: 0, there: THERE }); setPlaying(true); }
     return () => seen.disconnect();
   }, []);
 
@@ -70,9 +88,15 @@ export function Player() {
     if (!running) return;
     let last = performance.now(), frame = requestAnimationFrame(function step(now) {
       // A long gap is a tab put away.
-      const by = Math.min(0.1, Math.max(0, now - last) / 1000) * speed;
+      const by = Math.min(0.1, Math.max(0, now - last) / 1000);
       last = now;
-      setT((t) => (t + by) % LENGTH);
+      setFilm(({ t, there }) => {
+        const now = grow(there, t, by * RATE), to = t + by * speed;
+        // Seen to its end, it is downloaded anew.
+        if (to >= LENGTH) return { t: 0, there: THERE };
+        // It waits for what isn't there yet.
+        return { t: now.some(([a, b]) => a <= t && to <= b) ? to : t, there: now };
+      });
       frame = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(frame);
@@ -90,6 +114,9 @@ export function Player() {
   const skip = (by: number) => setT((t) => Math.max(0, Math.min(LENGTH - 0.1, t + by)));
   const toggle = () => { setPlaying((p) => !p); setMenu(null); };
   const line = subs ? LINES.find(([from, to]) => t - off >= from && t - off < to)?.[2] : undefined;
+  const got = Math.floor((there.reduce((sum, [a, b]) => sum + b - a, 0) / LENGTH) * 100);
+  const waits = running && !there.some(([a, b]) => a <= t && t + 0.1 < b) && t < LENGTH - 0.2;
+  const parts = there.map(([a, b]) => [a, b].map((s) => `${(s / LENGTH) * 100}%`)).map(([a, b]) => `transparent ${a}, #ffffff66 ${a} ${b}, transparent ${b}`).join(", ");
   const hidden = idle && running && !menu;
 
   // Only reached while something in here has the focus: the page keeps its keys otherwise.
@@ -110,10 +137,14 @@ export function Player() {
 
   return (
     <div className="player" ref={root} tabIndex={-1} onKeyDown={key} role="group" aria-label="FlowZip’s player, to try">
+      <div className="on-its-way" aria-hidden="true">
+        <b>over-the-bay.mp4</b><span className="meter"><i style={{ width: `${got}%` }} /></span><span>{got < 100 ? `${got}%` : "Finished"}</span>
+      </div>
       <Fireworks t={t} />
       <div className={`stage${hidden ? " idle" : ""}${menu === "tracks" ? " choosing" : ""}`} ref={stage} onPointerMove={(e) => e.pointerType === "mouse" && wake()} onPointerDown={press} onFocus={wake}>
         <div className="film" onClick={tap} />
         <p className="film-name" aria-hidden="true">Over the bay</p>
+        {waits && <p className="film-waits">Waiting for the download</p>}
         {line && <p className="subtitle" style={{ fontSize: `${scale}em`, fontFamily: font }}><span>{line}</span></p>}
         <div className="film-bar glass">
           <div>
@@ -123,7 +154,7 @@ export function Player() {
             <button type="button" className="to-end" aria-label="Subtitles" aria-expanded={menu === "tracks"} onClick={() => open("tracks")}><Sign name="tracks" /></button>
             <button type="button" aria-label="Speed" aria-expanded={menu === "speed"} onClick={() => open("speed")}><Sign name="speed" /></button>
           </div>
-          <div className="film-time"><span>{clock(t)}</span><input type="range" min={0} max={LENGTH} step={0.1} value={tenths(t)} aria-label="Position" aria-valuetext={`${Math.floor(t)} of ${LENGTH} seconds`} style={{ "--at": `${(t / LENGTH) * 100}%` } as React.CSSProperties} onChange={(e) => setT(Math.min(LENGTH - 0.1, +e.target.value))} /><span>-{clock(Math.ceil(LENGTH - t))}</span></div>
+          <div className="film-time"><span>{clock(t)}</span><input type="range" min={0} max={LENGTH} step={0.1} value={tenths(t)} aria-label="Position" aria-valuetext={`${Math.floor(t)} of ${LENGTH} seconds`} style={{ "--at": `${(t / LENGTH) * 100}%`, "--there": `linear-gradient(90deg, ${parts})` } as React.CSSProperties} onChange={(e) => { const to = +e.target.value; setT(() => Math.min(LENGTH - 0.1, to)); }} /><span>-{clock(Math.ceil(LENGTH - t))}</span></div>
         </div>
         {menu === "tracks" && (
           <div className="film-menu glass">
