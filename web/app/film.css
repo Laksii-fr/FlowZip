@@ -1,0 +1,41 @@
+/* The player on the page (Film.tsx). Its look is the app's: the picture edge to edge, one frosted bar over it. */
+.player { position: relative; border-radius: 18px; background: #070a14; box-shadow: 0 40px 80px -24px #4d380899; overflow: hidden; font-size: 14px; user-select: none; -webkit-user-select: none; }
+.film-picture { position: absolute; inset: 0; width: 100%; height: 100%; }
+.film { position: absolute; inset: 0; }
+.film-waits { position: absolute; top: 50%; left: 50%; padding: 9px 15px; border-radius: 9px; background: #1a1b1ee0; color: #fff; white-space: nowrap; transform: translate(-50%, -50%); pointer-events: none; }
+.subtitle { position: absolute; inset: auto 20px 142px; text-align: center; pointer-events: none; transition: bottom .3s; }
+.subtitle span { display: inline-block; font-size: 2.1em; font-weight: 600; line-height: 1.2; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 6px #000c; }
+.idle .subtitle { bottom: 34px; }
+.film-bar { position: absolute; left: 50%; bottom: 22px; width: min(620px, 100% - 32px); padding: 8px 16px 12px; transform: translateX(-50%); transition: opacity .3s; }
+.film-bar > div { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.player button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: #fff; cursor: pointer; transition: background .15s; }
+.player button:hover { background: #ffffff29; }
+.player :focus-visible { outline: 2px solid #8fb4f5; outline-offset: 1px; }
+.player button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.player .ten svg { width: 32px; height: 32px; }
+.player .big { width: 52px; height: 52px; }
+.player .big svg { width: 34px; height: 34px; fill: currentColor; stroke: none; }
+.film-time { gap: 12px !important; font-size: 13px; font-variant-numeric: tabular-nums; }
+.film-time input { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 24px; margin: 0; background: linear-gradient(90deg, #6f9ff0 var(--at), transparent 0) center / 100% 5px no-repeat, var(--there) center / 100% 5px no-repeat, linear-gradient(#ffffff40, #ffffff40) center / 100% 5px no-repeat; border-radius: 5px; cursor: pointer; }
+.film-time input::-webkit-slider-thumb { -webkit-appearance: none; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #0006; }
+.film-time input::-moz-range-thumb { width: 15px; height: 15px; border: 0; border-radius: 50%; background: #fff; }
+.film-bar { background: #18191c8c; -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%); border-radius: 18px; box-shadow: inset 0 0 0 1px #ffffff17; color: #fff; }
+.idle .film-bar { opacity: 0; pointer-events: none; }
+
+/* The same film, a picture a second */
+.strip { display: flex; gap: 6px; height: clamp(90px, 13.2vw, 190px); margin-top: 60px; }
+.strip button { position: relative; flex: 1; min-width: 0; padding: 0; border: 0; border-radius: 10px; background: #e3e5ea; overflow: hidden; cursor: pointer; transition: background .15s; }
+.strip button:hover { background: #d3d6dd; }
+.strip .now { box-shadow: 0 0 0 4px #fff, 0 0 0 9px var(--amber); z-index: 1; }
+.strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.strip-says { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 26px; margin-top: 28px; }
+.strip-says p { font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+
+@media (max-width: 640px) {
+  .player { font-size: 13px; }
+  .subtitle { bottom: 126px; }
+  .subtitle span { font-size: 1.85em; }
+  .film-bar { bottom: 12px; width: calc(100% - 24px); padding: 6px 12px 8px; }
+  .strip button:nth-child(even) { display: none; }
+}
+@media (prefers-reduced-transparency: reduce) { .film-bar { background: #18191cf2; } }
