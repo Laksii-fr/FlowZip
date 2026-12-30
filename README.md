@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://www.flowzip.site"><img src=".github/media/hero.png" alt="A zipper opening. FlowZip: open the ZIP while it’s still downloading. Free and open source, for Windows, Mac and Linux." width="100%"></a>
+<a href="https://www.flowzip.site"><img src=".github/media/hero.png" alt="A zipper opening. Everything else waits for the second half, FlowZip doesn’t. Open the ZIP while it’s still downloading. Free and open source, for Windows, Mac and Linux." width="100%"></a>
 
 <br><br>
 

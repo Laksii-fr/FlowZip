@@ -1,1 +1,1 @@
-A zipper opening down the page. FlowZip: open the ZIP while it’s still downloading. Free and open source, for Windows, Mac and Linux.
+A zipper opening down the page. Everything else waits for the second half, FlowZip doesn’t. Open the ZIP while it’s still downloading. Free and open source, for Windows, Mac and Linux.

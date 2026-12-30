@@ -95,8 +95,9 @@ export default async function Page() {
         <Opening />
         <Nav />
         <div className="hero-copy">
-          <h1>Open the ZIP <br />while it’s still <br />downloading</h1>
-          <p>FlowZip unpacks each file the moment it arrives. It does torrents, RAR and 7z too.</p>
+          <h1><span>Everything <br className="narrow" />else waits <br className="wide" />for <br className="narrow" />the second half,</span> <br />FlowZip doesn’t.</h1>
+          <p className="promise">Open the ZIP while it’s still downloading.</p>
+          <p>Each file is out the moment it arrives. Torrents, RAR and 7z too.</p>
           <DownloadButton />
           <a className="text-link" href="#download">All systems</a>
         </div>

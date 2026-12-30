@@ -24,8 +24,11 @@ section .head > p { flex: 0 1 460px; color: var(--grey); font-size: 19px; }
 .pull { position: absolute; top: 750px; left: 50%; width: 54px; height: 146px; margin-left: -27px; }
 .hero .nav { position: relative; }
 .hero-copy { position: relative; display: flex; flex-direction: column; align-items: center; padding: 44px var(--edge) 0; text-align: center; }
-.hero h1 { font-size: min(10.4vw, 92px); line-height: .98; letter-spacing: -.055em; }
-.hero-copy p { max-width: 460px; margin: 24px 0 26px; color: var(--on-amber); font-size: 19px; font-weight: 500; line-height: 1.45; text-wrap: balance; }
+.hero h1 { font-size: min(8vw, 92px); line-height: .98; letter-spacing: -.055em; }
+/* What waits is quieter than what doesn't */
+.hero h1 span { color: color-mix(in srgb, var(--ink) 62%, var(--amber)); }
+.hero-copy p { max-width: 540px; margin: 8px 0 24px; color: var(--on-amber); font-size: 19px; font-weight: 500; line-height: 1.45; text-wrap: balance; }
+.hero-copy .promise { margin: 26px 0 0; color: var(--ink); font-size: min(3.4vw, 27px); font-weight: 600; letter-spacing: -.025em; line-height: 1.2; }
 .hero-copy .text-link { margin-top: 4px; font-size: 16px; font-weight: 500; }
 /* In the dark corners beside the opening, high enough for a laptop's first screen */
 .hero-foot { position: absolute; inset: 660px 0 auto; display: flex; align-items: end; justify-content: space-between; color: #fff; font-size: 20px; font-weight: 500; line-height: 1.35; }
@@ -200,8 +203,9 @@ details p { padding: 0 34px 22px 0; color: var(--grey); font-size: 16px; line-he
   .closed::after { height: 14px; inset-inline: 2px; }
   .pull { top: 590px; width: 34px; height: 91px; margin-left: -17px; }
   .hero-copy { padding-top: 26px; }
-  .hero h1 { font-size: min(13.3vw, 60px); }
-  .hero-copy p { max-width: 310px; margin: 18px 0 20px; font-size: 16.5px; }
+  .hero h1 { font-size: min(11.7vw, 54px); }
+  .hero-copy p { max-width: 270px; margin: 8px 0 16px; font-size: 15.5px; }
+  .hero-copy .promise { margin-top: 16px; font-size: 20px; }
   .hero-foot { inset: auto 0 26px; font-size: 15px; }
   .count strong { margin-bottom: 12px; font-size: min(12vw, 60px); }
   section .head > h2, section .head > p { flex-basis: 100%; }
