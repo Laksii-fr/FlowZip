@@ -25,10 +25,10 @@
       <input id="name" type="text" autocomplete="off" spellcheck="false" required>
     </label>
     <fieldset id="kinds" class="kinds" aria-label="What to save">
-      <label><input type="radio" name="kind" value="extract"><span id="kind-extract"></span></label>
-      <label><input type="radio" name="kind" value="file"><span id="kind-file"></span></label>
+      <label><input type="radio" name="kind" value="extract"><span><b id="kind-extract"></b></span></label>
+      <label><input type="radio" name="kind" value="file"><span><b id="kind-file"></b></span></label>
     </fieldset>
-    <label class="field" id="quality-field" hidden>Quality <span class="select"><select id="quality"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span></label>
+    <label class="field" id="quality-field" hidden>Quality <span class="select"><select id="quality"></select><svg class="icon"><use href="icons.svg#updown"/></svg></span></label>
     <p class="note" id="note" hidden></p>
     <div id="inside" hidden>
       <div class="inside-head">
@@ -43,11 +43,11 @@
     </div>
     <button type="button" class="disclose" id="more-options" aria-expanded="false" aria-controls="others"><svg class="icon"><use href="icons.svg#chevron-down"/></svg>Queue and other options</button>
     <div id="others" hidden>
-      <div class="where-to halves">
-        <label class="field">Category <span class="select"><select id="category"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span></label>
-        <label class="field">When done <span class="select"><select id="then"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span></label>
+      <div class="group">
+        <label class="field">Category <span class="select"><select id="category"></select><svg class="icon"><use href="icons.svg#updown"/></svg></span></label>
+        <label class="field">When done <span class="select"><select id="then"></select><svg class="icon"><use href="icons.svg#updown"/></svg></span></label>
+        <label class="field">Queue <span class="select"><select id="queue"></select><svg class="icon"><use href="icons.svg#updown"/></svg></span></label>
       </div>
-      <label class="field">Queue <span class="select"><select id="queue"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span></label>
       <div class="new-one" id="new-queue" hidden>
         <label class="field">Name of the new queue
           <input id="queue-name" type="text" maxlength="40" autocomplete="off" spellcheck="false">
@@ -74,10 +74,10 @@
     <input id="x-password" type="password" autocomplete="off" spellcheck="false">
   </label>
   <div class="kinds" id="x-into" role="radiogroup" aria-label="Where its files go">
-    <label><input type="radio" name="into" value="folder" checked><span>Into a new folder</span></label>
-    <label><input type="radio" name="into" value="here"><span>Without a folder</span></label>
+    <label><input type="radio" name="into" value="folder" checked><span><b>Into a new folder</b></span></label>
+    <label><input type="radio" name="into" value="here"><span><b>Without a folder</b></span></label>
   </div>
-  <div class="where-to" id="x-where">
+  <div class="group" id="x-where">
     <label class="field" id="x-name-field">New folder
       <input id="x-name" type="text" autocomplete="off" spellcheck="false">
     </label>
@@ -117,7 +117,7 @@
   <button type="button" class="disclose" id="more-facts" aria-expanded="false" aria-controls="details"><svg class="icon"><use href="icons.svg#chevron-down"/></svg>Details</button>
   <div id="details" hidden>
     <dl id="facts"></dl>
-    <label class="fact" id="then-field"><span>When done</span><span class="select"><select id="its-then"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span></label>
+    <label class="fact" id="then-field"><span>When done</span><span class="select"><select id="its-then"></select><svg class="icon"><use href="icons.svg#updown"/></svg></span></label>
     <button type="button" class="link" id="show-main">Show FlowZip</button>
   </div>
   <footer>

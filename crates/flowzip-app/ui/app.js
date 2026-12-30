@@ -3,7 +3,7 @@
 import { appsPage } from "./apps.js";
 import { openMenu } from "./menu.js";
 import { fileIcon, folderOf, icon, make, settingsPage, wear } from "./settings.js";
-import { inQueue, queueChoice, queueNote, queuesPage, THENS } from "./queues.js";
+import { inQueue, queueChoice, queuesPage, THENS } from "./queues.js";
 import { updates } from "./updates.js";
 import { watched } from "./watched.js";
 import { details } from "./details.js";
@@ -59,7 +59,7 @@ const STATUSES = [
   ["all", "All downloads", "arrow-down-to-line", () => true],
   ["active", "In progress", "play", (i) => goes(i) || i.status === "paused"],
   ["done", "Finished", "check", finished],
-  ["failed", "Failed", "x", (i) => i.status === "failed"],
+  ["failed", "Failed", "warn", (i) => i.status === "failed"],
 ];
 
 const speed = (n) => speedIn(n, view.settings.bits);
@@ -76,7 +76,7 @@ function stateOf(item) {
   if (item.kind === "pack" && ["active", "done"].includes(item.status)) return item.status === "done" ? "Created" : "Creating";
   const extract = item.kind === "extract" && !(item.archive && !item.unpack);
   switch (item.status) {
-    case "queued": return inQueue(view, item) ? `In ${inQueue(view, item).name}` : item.tries ? "Retrying soon" : "Waiting";
+    case "queued": return inQueue(view, item) ? `waits in ${inQueue(view, item).name}` : item.tries ? "Retrying soon" : "Waiting";
     case "active": return item.sharing ? "Sharing" : extract ? "Extracting" : "Downloading";
     case "paused": return "Paused";
     case "failed": return "Failed";
@@ -87,18 +87,23 @@ function stateOf(item) {
 /** A ZIP that isn't all here yet, in a folder of its own: its finished files can be told and opened. */
 const hasReady = (i) => i.kind === "extract" && !i.archive && i.own && i.files > 0 && !finished(i);
 
-/** How far a download is, in a few words, and the same in full. */
-function farOf(item, percent) {
-  const files = ["extract", "pack"].includes(item.kind) && item.files ? count(item.files, "file") : null;
-  const got = item.kind === "convert" && !finished(item) ? "" : item.size ? `${bytes(item.downloaded)} of ${bytes(item.size)}` : bytes(item.downloaded), all = (...s) => s.filter(Boolean).join(", ");
-  if (item.status === "done") return [`${{ Saved: "Finished" }[stateOf(item)] ?? stateOf(item)} ${ago(item.finished ?? item.added)}`, all(files, from(item.url).split("/")[0])];
-  if (item.sharing) return [`Sharing, ${bytes(item.uploaded)} shared`, count(item.connections, "peer")];
-  const far = item.size ? `${percent}%` : item.downloaded ? bytes(item.downloaded) : null;
-  const time = item.status === "active" && item.speed > 0 && item.size ? left((item.size - item.downloaded) / item.speed) : null;
-  if (item.status === "active") return [all(far, item.doing ?? time ?? (item.kind === "pack" || item.local ? stateOf(item).toLowerCase() : null)) || stateOf(item), all(stateOf(item), got, files)];
-  if (item.status === "failed") return [item.downloaded && item.size ? `Failed at ${percent}%` : "Failed", got];
-  if (item.status === "paused") return [item.downloaded ? all(far, "paused") : "Paused", got];
-  return [item.downloaded ? all(stateOf(item), far) : stateOf(item), got];
+/** What there is to say of a download, under its name. */
+function tell(item, percent) {
+  const files = ["extract", "pack"].includes(item.kind) && item.files ? count(item.files, "file") : null, all = (...s) => s.filter(Boolean).join(", ");
+  const size = item.kind === "convert" && !finished(item) ? null : item.size ?? (finished(item) ? item.downloaded : null);
+  if (item.sharing) return all(`Sharing with ${count(item.connections, "person", "people")}`, `${bytes(item.uploaded)} given`, item.up ? speed(item.up) : null);
+  if (item.status === "done") return all(files, size == null ? null : bytes(size), `${{ Saved: "finished" }[stateOf(item)] ?? stateOf(item).toLowerCase()} ${ago(item.finished ?? item.added)}`);
+  const got = item.kind === "convert" ? null : item.size ? (item.downloaded ? `${bytes(item.downloaded)} of ${bytes(item.size)}` : bytes(item.size)) : item.downloaded ? bytes(item.downloaded) : null;
+  if (item.status === "active") {
+    const time = item.speed > 0 && item.size ? left((item.size - item.downloaded) / item.speed) : null;
+    const what = hasReady(item) ? `${count(item.files, "file")} ready` : got;
+    if (item.doing || !item.speed) return all(item.doing ?? stateOf(item), what);
+    return all(hasReady(item) ? `${what}, ${speed(item.speed)}` : `${what ?? stateOf(item)} at ${speed(item.speed)}`, item.kind === "torrent" && item.connections ? `from ${count(item.connections, "person", "people")}` : null, time);
+  }
+  if (item.status === "failed") return item.downloaded && item.size ? `Stopped at ${percent}%, ${got}` : "Failed";
+  if (item.status === "paused") return all("Paused", got);
+  const state = stateOf(item);
+  return all(got, state.startsWith("waits") ? state : state.toLowerCase());
 }
 
 
@@ -137,51 +142,51 @@ function makeCard(id) {
     if (card.ready) fillReady(card);
   };
   q(".ready input").oninput = () => fillReady(card);
-  // What is done with it: its queue, and what comes after.
-  q(".its-then").append(...THENS.map(([id, text]) => new Option(text, id)));
-  q(".options").onclick = () => { card.opts = !card.opts; fillOptions(card); };
-  q(".its-queue").onchange = (e) => call("assign", { id, queue: e.target.value ? Number(e.target.value) : null });
-  q(".its-then").onchange = (e) => call("set_then", { id, then: e.target.value });
+  q(".folder-too").onclick = () => call("open", { id, reveal: false });
   el.onkeydown = (e) => { if (e.key === "Escape" && !q(".ask").hidden) ask(false); };
+  const menu = (at) => {
+    el.classList.add("menued");
+    openMenu(at, q("h3").textContent, offers_of(card), () => el.classList.remove("menued"));
+  };
   el.oncontextmenu = (e) => {
     if (e.target.closest("input, .files")) return;
     e.preventDefault();
-    el.classList.add("menued");
-    openMenu(e, q("h3").textContent, offers_of(card), () => el.classList.remove("menued"));
+    menu(e);
   };
+  q(".more-acts").onclick = (e) => { const at = e.currentTarget.getBoundingClientRect(); menu({ clientX: at.left, clientY: at.bottom + 4 }); };
   return card;
 }
 
 /** What a right click on a download offers: what its buttons do, in words. */
 function offers_of({ q, item }) {
-  const { id } = item, there = (name) => !q(name).hidden, press = (name) => () => q(name).click();
+  const { id } = item, waits = !finished(item) && !item.local, there = (name) => !q(name).hidden, press = (name) => () => q(name).click();
   const choose = (text, sign, all, now, run) => ({ text, icon: sign, more: all.map(([value, name]) => ({ text: name, checked: value === now, run: () => run(value) })) });
   return [
     there(".play") && { text: q(".play").title, icon: "play", run: press(".play") },
     there(".toggle") && { text: q(".toggle").title, icon: q(".toggle use").getAttribute("href").split("#")[1], run: press(".toggle") },
     finished(item) && { text: "Open", icon: "external", run: () => call("open", { id, reveal: false }) },
-    there(".reveal") && { text: "Show in folder", icon: "folder-open", run: press(".reveal") },
+    (finished(item) || (item.kind === "extract" && item.files > 0)) && { text: "Show in folder", icon: "folder-open", run: press(".reveal") },
     { text: "Details", icon: "search", run: () => showDetails(id) },
     finished(item) && plays(item) && { text: "Convert", icon: "video", run: () => more.convert(item, categoryOf(item).id === "music") },
     finished(item) && item.kind !== "torrent" && { text: "Make a torrent of it", icon: "magnet", run: () => makeTorrent(item.path) },
-    there(".options") && "line",
-    there(".options") && choose("Move to queue", "list", [[null, "No queue"], ...view.queues.map((q) => [q.id, q.name])], item.queue ?? null, (queue) => call("assign", { id, queue })),
-    there(".options") && choose("When done", "check", THENS, item.then, (then) => call("set_then", { id, then })),
+    waits && "line",
+    waits && choose("Move to queue", "list", [[null, "No queue"], ...view.queues.map((q) => [q.id, q.name])], item.queue ?? null, (queue) => call("assign", { id, queue })),
+    waits && choose("When done", "check", THENS, item.then, (then) => call("set_then", { id, then })),
     "line",
     { text: "Remove", icon: "trash-2", red: true, run: press(".remove") },
   ].filter(Boolean);
 }
 
-function fillOptions({ q, item, opts }) {
-  const can = !finished(item) && !item.local;
-  q(".options").hidden = !can;
-  q(".options").setAttribute("aria-expanded", !!opts);
-  q(".options").classList.toggle("set", can && (item.queue != null || item.then !== "nothing"));
-  q(".opts").hidden = !can || !opts;
-  if (!can || !opts) return;
-  queueChoice(q(".its-queue"), view, false);
-  if (document.activeElement !== q(".its-queue")) q(".its-queue").value = view.queues.some((o) => o.id === item.queue) ? item.queue : "";
-  if (document.activeElement !== q(".its-then")) q(".its-then").value = item.then;
+/** The picture of a finished film or photo, once the Rust side has made one. */
+async function picture(card) {
+  const { item, q } = card;
+  if (card.pictured || !finished(item) || !["video", "image"].includes(categoryOf(item).id) || !["file", "video", "convert"].includes(item.kind)) return;
+  card.pictured = true;
+  const src = await call("picture", { id: item.id }, true).catch(() => null);
+  if (!src) return;
+  card.sign = src;
+  q(".sign").replaceChildren(make("img", { src, alt: "", draggable: false }));
+  q(".sign").classList.add("seen");
 }
 
 /** List the finished files of `card`'s ZIP. They come by the thousand: once it was asked for them, it
@@ -233,7 +238,8 @@ function fillCard(card, item) {
   set(q("h3"), name);
   q("h3").title = `${name}\n${item.path}\n${from(item.url)}`;
   const sign = fileSign(item.name, item.category, item.kind);
-  if (card.sign !== sign) q(".sign").replaceChildren(fileIcon(card.sign = sign));
+  if (card.sign !== sign && !q(".sign").classList.contains("seen")) q(".sign").replaceChildren(fileIcon(card.sign = sign));
+  picture(card);
   const skipped = item.skipped.length;
   const problem = item.error ? `${item.error[0].toUpperCase()}${item.error.slice(1)}.` : skipped ? `${count(skipped, "file")} ${item.kind === "pack" ? "left out" : "couldn't be extracted"}: ${item.skipped.slice(0, 2).join("; ")}${skipped > 2 ? "…" : ""}` : "";
   set(q(".numbers"), problem);
@@ -241,42 +247,35 @@ function fillCard(card, item) {
   q(".numbers").hidden = !problem;
   const some = hasReady(item);
   q(".ready-toggle").hidden = !some;
-  if (some) set(q(".ready-toggle span"), `${count(item.files, "file")} ready`);
   q(".ready").hidden = !some || !card.ready;
   if (some && card.ready && card.ready.files !== item.files && !card.ready.asking) fillReady(card);
   const percent = item.size ? Math.min(100, Math.floor((100 * item.downloaded) / item.size)) : 0;
   const going = !finished(item) && item.size > 0 && (item.status === "active" || (item.downloaded > 0 && item.status !== "failed"));
-  const [far, whole] = farOf(item, percent);
   el.classList.toggle("going", going);
-  q(".meter").hidden = !going;
+  // A ZIP that is opened as it comes is a zipper.
+  el.classList.toggle("zip", item.kind === "extract" && !item.archive);
+  el.style.setProperty("--done", percent);
+  q(".meter").hidden = !going && !(item.status === "failed" && percent);
   q(".meter").classList.toggle("still", item.status !== "active");
   q(".meter").setAttribute("aria-valuenow", percent);
   q(".meter").setAttribute("aria-label", `${name}: ${percent}%`);
   q(".meter i").style.width = `${percent}%`;
-  set(q(".far span"), far);
-  q(".far").title = whole;
-  set(q(".rate"), item.sharing ? (item.up ? `↑ ${speed(item.up)}` : "") : item.status === "active" && item.speed ? speed(item.speed) : "");
-  q(".rate").title = item.connections ? count(item.connections, item.kind === "torrent" ? "peer" : "connection") + (item.up && !item.sharing ? `, ${speed(item.up)} up` : "") : "";
-  const size = item.kind === "convert" && !finished(item) ? null : item.size ?? (finished(item) ? item.downloaded : null);
-  set(q(".size"), size == null ? "" : bytes(size));
+  set(q(".line"), tell(item, percent));
+  q(".line").title = item.connections ? count(item.connections, item.kind === "torrent" ? "peer" : "connection") + (item.up && !item.sharing ? `, ${speed(item.up)} up` : "") : "";
+  set(q(".percent"), going ? `${percent}%` : "");
   const toggle = item.sharing ? ["pause", "Stop sharing"] : { active: ["pause", "Pause"], queued: ["pause", "Pause"], paused: ["play", "Resume"], failed: ["rotate-cw", "Try again"] }[inQueue(view, item) ? "paused" : item.status];
-  fillOptions(card);
   q(".toggle").hidden = !toggle;
   if (toggle && q(".toggle").title !== toggle[1]) {
     q(".toggle use").setAttribute("href", `icons.svg#${toggle[0]}`);
     q(".toggle").title = toggle[1];
     q(".toggle").setAttribute("aria-label", toggle[1]);
   }
-  // Sharing has one more to press: two clicks on its name open it.
-  q(".open").hidden = item.status !== "done";
-  q(".reveal").hidden = !finished(item) && !(item.kind === "extract" && item.files);
-  // Without the pointer on it, a download shows the one button that is most wanted: its last.
   const play = finished(item) && plays(item), early = watchable(item);
   q(".play").hidden = !play && !early;
   q(".play").title = early ? "Play while it downloads" : "Play";
-  q(".play").classList.toggle("first", play);
-  q(".toggle").classList.toggle("first", !play && !!toggle);
-  q(".reveal").classList.toggle("first", !play && !toggle);
+  // One of the two: a film is played.
+  q(".open").hidden = item.status !== "done" || play;
+  q(".reveal").hidden = !finished(item) || item.sharing;
 }
 
 const SORTS = {
@@ -303,8 +302,12 @@ function render() {
   const keep = new Set(items.map((i) => i.id));
   for (const [id, card] of cards) if (!keep.has(id)) { card.el.remove(); cards.delete(id); }
   for (const i of items) if (!cards.has(i.id)) cards.set(i.id, makeCard(i.id));
-  // What still needs time comes first.
-  const order = [...matches.filter((i) => !finished(i)), ...matches.filter(finished)].map((i) => cards.get(i.id).el);
+  // What still needs time comes first, and in the whole list each part has its name.
+  const stands = (i) => !finished(i) && ["paused", "failed"].includes(i.status), later = (i) => !finished(i) && !!inQueue(view, i), now = (i) => !finished(i) && !stands(i) && !later(i);
+  const parts = [["In progress", (i) => now(i) && i.status === "active"], [null, (i) => now(i) && i.status !== "active"], ["Waiting for you", stands], ["In a queue", later], ["Finished", finished]];
+  const named = !queue && status[0] === "all";
+  const order = parts.flatMap(([name, is]) => { const its = matches.filter(is).map((i) => cards.get(i.id).el); return named && its.length && (name || !matches.some((i) => now(i) && i.status === "active")) ? [heading(name ?? "In progress"), ...its] : its; });
+  box.className = queue || status[0] === "all" ? "" : status[0];
   if (order.length !== box.children.length || order.some((el, n) => box.children[n] !== el)) box.replaceChildren(...order);
   for (const i of matches) fillCard(cards.get(i.id), i);
 
@@ -313,26 +316,29 @@ function render() {
   set($("shown"), status[1]);
   $("sort").value = shown.sort;
   const total = items.reduce((n, i) => n + (i.local ? 0 : i.speed), 0);
-  set($("speed"), total ? speed(total) : "");
+  const busy = items.filter((i) => i.status === "active" && !i.sharing).length;
+  set($("speed"), status[0] === "failed" ? "What went wrong, and what to do about it" : status[0] === "done" ? "Everything is where you saved it" : busy ? `${busy} going${total ? ` at ${speed(total)}` : ""}` : items.some(finished) ? "Everything is where you saved it" : "");
   const running = items.some((i) => goes(i) && !inQueue(view, i));
   set($("all"), running ? "Pause all" : "Resume all");
-  $("all").hidden = !running && !items.some((i) => i.status === "paused");
+  $("all").hidden = ["done", "failed"].includes(status[0]) || !running && !items.some((i) => i.status === "paused");
   $("bar").hidden = !items.length || !!queue;
   $("welcome").hidden = items.length > 0 || !!queue;
   set($("nothing").firstChild, queue ? `Nothing here yet. Choose ${queue.name} when you add a download. ` : "No downloads match. ");
   $("nothing").hidden = (!items.length && !queue) || matches.length > 0;
   $("downloads").hidden = !matches.length;
-  set($("disk-folder"), short(settings.folder));
-  $("disk-folder").title = settings.folder ?? "";
-  set($("disk-free"), view.free == null ? "" : `${bytes(view.free)} free`);
+  set($("disk-free"), view.free == null ? "Free up space" : `${bytes(view.free)} free`);
+  $("open-tidy").lastElementChild.hidden = view.free == null;
   document.body.classList.toggle("folded", shown.folded);
   for (const id of ["fold", "unfold"]) $(id).title = `${shown.folded ? "Show" : "Hide"} the sidebar (${mac ? "⌘" : "Ctrl+"}B)`;
 }
 
+const headings = {};
+const heading = (name) => (headings[name] ??= make("h2", { textContent: name }));
+
 /** The sidebar's first part: which downloads are shown. */
 function statuses(chosen) {
   const list = $("statuses");
-  if (!list.childElementCount) list.append(...STATUSES.map(([id, name, sign]) => make("li", {}, make("button", { type: "button", onclick: () => { change({ status: id, queue: null }); show("home"); } }, icon(sign), make("span", {}, name), make("span", { className: "mono" })))));
+  if (!list.childElementCount) list.append(...STATUSES.map(([id, name, sign]) => make("li", {}, make("button", { type: "button", className: "place", onclick: () => { change({ status: id, queue: null }); show("home"); } }, icon(sign), make("span", {}, name), make("span", { className: "mono" })))));
   STATUSES.forEach(([id, , , is], n) => {
     const b = list.children[n].firstChild, its = view.items.filter(is).length;
     b.setAttribute("aria-pressed", place === "home" && chosen === id);
@@ -353,11 +359,10 @@ function change(to) {
   render();
 }
 
-$("search").oninput = (e) => change({ search: e.target.value });
 $("sort").onchange = (e) => change({ sort: e.target.value });
 $("types").onchange = (e) => change({ category: e.target.value });
 $("fold").onclick = $("unfold").onclick = () => change({ folded: !shown.folded });
-$("clear").onclick = () => { $("search").value = ""; change({ status: "all", category: "all", search: "", queue: null }); };
+$("clear").onclick = () => { $("link").value = ""; fillSmart(); change({ status: "all", category: "all", search: "", queue: null }); };
 $("all").onclick = () => {
   const running = view.items.filter((i) => goes(i) && !inQueue(view, i));
   if (running.length) for (const i of running) call("pause", { id: i.id });
@@ -557,8 +562,7 @@ function fillFound() {
   const type = found.name.split(".").pop().toUpperCase().replace("7Z", "7z");
   $("kind-extract").textContent = found.zip ? "Extract while downloading" : "Extract after downloading";
   $("kind-file").textContent = `Save the ${type}`;
-  $("kind-hint").textContent = kind() !== "extract" ? "The archive as it is, to open later."
-    : found.zip ? "Only the files inside. The ZIP itself is never saved."
+  $("kind-extract-is").textContent = found.zip ? "Only the files inside. The ZIP itself is never saved."
     : `Its files, in a folder of their own. The ${type} is ${view.settings.keep_archive ? "kept too" : "deleted once its files are out"}.`;
   $("note").textContent = found.note ?? "";
   $("note").hidden = !found.note;
@@ -677,17 +681,41 @@ function fillStart() {
   $("start").textContent = !found ? "Check link" : found.local ? (removable && $("remove").checked ? "Extract and remove" : "Extract") : $("add-queue").value ? "Add to queue" : extract ? "Download and extract" : "Download";
   $("start").disabled = none || !!found?.locked || (!found && isPath($("url").value)) || !!(found?.torrent && found.again);
   $("need").textContent = none ? "Choose at least one file" : need == null ? "" : `${extract && found.later && !picking() ? "Needs more than" : "Needs"} ${bytes(need)}${folder || view.free == null ? "" : `, ${bytes(view.free)} free`}`;
-  $("need").style.color = tight ? "var(--rose)" : "";
+  $("need").style.color = tight ? "var(--bad)" : "";
 }
 
-$("paste").onsubmit = (e) => { e.preventDefault(); openAdd($("link").value.trim()); $("link").value = ""; };
+// One field: a link in it is downloaded, any other words are searched for.
+function fillSmart() {
+  const text = $("link").value.trim(), link = isLink(text);
+  $("go-link").hidden = !link;
+  $("clear-link").hidden = !text || link;
+  $("paste").firstElementChild.firstElementChild.setAttribute("href", `icons.svg#${link ? "link" : "search"}`);
+}
+const isLink = (text) => LINK.test(text) || /^(www\.)?[\w-]+(\.[\w-]+)*\.[a-z]{2,}\/\S*$/i.test(text) || /^www\.\S+\.\S+$/i.test(text);
+$("link").oninput = () => {
+  fillSmart();
+  const text = $("link").value.trim();
+  if (isLink(text) || /^(https?|ftps?|magnet):/i.test(text)) return;
+  // The whole list is searched, whichever part of it was shown.
+  change(text && shown.queue != null ? { search: text, queue: null } : { search: text });
+};
+$("clear-link").onclick = () => { $("link").value = ""; fillSmart(); change({ search: "" }); $("link").focus(); };
+$("paste").onsubmit = (e) => {
+  e.preventDefault();
+  const text = $("link").value.trim();
+  if (!isLink(text)) return;
+  openAdd(LINK.test(text) ? text : `https://${text}`);
+  $("link").value = "";
+  fillSmart();
+  change({ search: "" });
+};
 // A pasted link is looked at without another key.
 $("link").addEventListener("paste", (e) => {
   const text = e.clipboardData.getData("text").trim();
-  if (LINK.test(text)) { e.preventDefault(); openAdd(text); }
+  if (LINK.test(text)) { e.preventDefault(); $("link").value = ""; fillSmart(); change({ search: "" }); openAdd(text); }
 });
 $("url").oninput = () => { forget(); clearTimeout(typing); typing = setTimeout(() => /^((?:https?|ftps?):\/\/\S+\.\S+|magnet:\?\S+)/i.test($("url").value.trim()) && lookAt(), 600); };
-$("open-torrent").onclick = $("open-file").onclick = async () => { const path = await call("choose_file"); if (path) openAdd(path); };
+$("open-torrent").onclick = $("open-file").onclick = $("open-archive").onclick = async () => { const path = await call("choose_file"); if (path) openAdd(path); };
 $("unlock-it").onclick = unlock;
 $("password").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); unlock(); } };
 $("kinds").onchange = $("add-category").onchange = $("quality").onchange = fillFound;
@@ -909,13 +937,16 @@ const news = updates({ $, call, event, items: () => view.items, settings: () => 
 const showDetails = details({ $, call, bytes, count, get: () => view });
 const more = extras({ $, call, bytes, count, toast, home: () => showSettings(false) });
 $("open-tidy").onclick = more.tidy;
-const page = settingsPage({ phone: () => phone({ call }), tidy: more.tidy, feeds: () => feedsList({ call, get: () => view }), makeTorrent, root: $("settings-page"), nav: $("sections"), search: $("settings-search"), get: () => view.settings, call, short, extend, news });
+const page = settingsPage({ phone: () => phone({ call }), tidy: more.tidy, feeds: () => feedsList({ call, get: () => view }), makeTorrent, root: $("settings-page"), nav: $("sections"), title: $("settings-title"), search: $("settings-search"), get: () => view.settings, call, short, extend, news });
 const drawQueues = queuesPage({ $, call, get: () => view, shown: () => (place === "home" ? shown.queue : null), choose: (queue) => { change({ queue, status: "all", category: "all" }); show("home"); } });
 const hub = appsPage({ $, call, bytes, count });
 function show(which) {
   place = which;
   for (const id of ["home", "settings", "apps"]) $(id).hidden = id !== which;
-  for (const id of ["settings", "apps"]) id === which ? $(`open-${id}`).setAttribute("aria-current", "page") : $(`open-${id}`).removeAttribute("aria-current");
+  which === "apps" ? $("open-apps").setAttribute("aria-current", "page") : $("open-apps").removeAttribute("aria-current");
+  // The settings have the sidebar for themselves.
+  $("main-nav").hidden = which === "settings";
+  $("settings-nav").hidden = which !== "settings";
   render();
   ({ home: () => {}, settings: page.open, apps: hub.open })[which]();
 }
@@ -924,6 +955,7 @@ $("open-apps").onclick = $("welcome-apps").onclick = () => show("apps");
 event.listen("apps", hub.refresh);
 $("welcome-extend").onclick = () => { showSettings(true); page.show("Browsers"); };
 $("open-settings").onclick = () => showSettings(true);
+$("leave-settings").onclick = () => { showSettings(false); $("open-settings").focus(); };
 
 // ---- The window
 
@@ -935,8 +967,8 @@ addEventListener("keydown", (e) => {
   const open = document.querySelector("dialog[open]");
   if (e.key === "Escape" && open) return open.close();
   // Once to search for nothing, and then to leave it.
-  if (e.key === "Escape" && e.target.type === "search" && e.target.value) { e.preventDefault(); e.target.value = ""; return e.target.dispatchEvent(new Event("input")); }
-  if (e.key === "/" && !busy(e)) { e.preventDefault(); $({ home: "search", settings: "settings-search", apps: "apps-search" }[place]).select(); }
+  if (e.key === "Escape" && (e.target.type === "search" || e.target.id === "link") && e.target.value) { e.preventDefault(); e.target.value = ""; return e.target.dispatchEvent(new Event("input")); }
+  if (e.key === "/" && !busy(e)) { e.preventDefault(); $({ home: "link", settings: "settings-search", apps: "apps-search" }[place]).select(); }
   if ((e.metaKey || e.ctrlKey) && e.key === ",") { e.preventDefault(); showSettings(true); }
   if ((e.metaKey || e.ctrlKey) && e.key === "b") { e.preventDefault(); $("fold").click(); }
   if (e.key === "Escape" && $("home").hidden && !busy(e)) showSettings(false);

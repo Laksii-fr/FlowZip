@@ -26,8 +26,6 @@ export function extractPage({ $, call, set, type, fit, started, removes = () => 
     set($("x-about"), look?.locked ? "It has a password" : files ? `${bytes(look.size)}, ${count(files.length, "file")}, ${bytes(files.reduce((n, f) => n + f[1], 0))} once extracted` : short(beside(path)));
     $("x-lock").hidden = !look?.locked;
     $("x-name-field").hidden = here();
-    $("x-where").classList.toggle("halves", !here());
-    $("x-where").classList.toggle("alone", here());
     set(document.querySelector("#x-folder span"), short(folder ?? beside(path)));
     $("x-folder").title = folder ?? beside(path);
     $("x-start").disabled = !look || busy;

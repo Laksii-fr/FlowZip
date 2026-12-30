@@ -1969,7 +1969,7 @@ dependencies = [
 
 [[package]]
 name = "flowzip"
-version = "0.13.2"
+version = "0.14.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1993,10 +1993,11 @@ dependencies = [
 
 [[package]]
 name = "flowzip-app"
-version = "0.13.2"
+version = "0.14.0"
 dependencies = [
  "anyhow",
  "arboard",
+ "base64 0.23.1",
  "cc",
  "chrono",
  "drag",
@@ -2035,7 +2036,7 @@ dependencies = [
 
 [[package]]
 name = "flowzip-engine"
-version = "0.13.2"
+version = "0.14.0"
 dependencies = [
  "base64 0.23.1",
  "brotli 9.1.3",
@@ -2094,7 +2095,7 @@ dependencies = [
 
 [[package]]
 name = "flowzip-extract"
-version = "0.13.2"
+version = "0.14.0"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -2108,7 +2109,7 @@ dependencies = [
 
 [[package]]
 name = "flowzip-ipc"
-version = "0.13.2"
+version = "0.14.0"
 dependencies = [
  "craft-atomic",
  "dirs 7.0.0",
@@ -2122,7 +2123,7 @@ dependencies = [
 
 [[package]]
 name = "flowzip-labserver"
-version = "0.13.2"
+version = "0.14.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -2154,7 +2155,7 @@ dependencies = [
 
 [[package]]
 name = "flowzip-tools"
-version = "0.13.2"
+version = "0.14.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -2189,7 +2190,7 @@ dependencies = [
 
 [[package]]
 name = "flowzip-torrent"
-version = "0.13.2"
+version = "0.14.0"
 dependencies = [
  "anyhow",
  "flate2",

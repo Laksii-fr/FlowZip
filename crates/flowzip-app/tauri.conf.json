@@ -13,13 +13,13 @@
       {
         "title": "FlowZip",
         "create": false,
-        "width": 900,
-        "height": 580,
-        "minWidth": 680,
-        "minHeight": 400,
+        "width": 1120,
+        "height": 740,
+        "minWidth": 720,
+        "minHeight": 460,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 14, "y": 20 }
+        "trafficLightPosition": { "x": 24, "y": 29 }
       }
     ],
     "security": {

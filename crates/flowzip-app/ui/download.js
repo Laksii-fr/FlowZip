@@ -228,6 +228,8 @@ function render() {
   const percent = item.size ? Math.min(100, Math.floor((100 * item.downloaded) / item.size)) : 0;
   document.title = finished ? `Done: ${item.name}` : `${item.size ? `${percent}% ` : ""}${item.name}`;
   $("going").hidden = finished;
+  $("watch").classList.toggle("finished", finished);
+  $("watch").classList.toggle("zip", item.kind === "extract" && !item.archive);
   set($("percent"), item.size ? `${percent}%` : bytes(item.downloaded));
   set($("time-left"), runs && item.speed && item.size ? left((item.size - item.downloaded) / item.speed).replace(/ s left$/, " seconds left").replace(/^1 seconds/, "1 second").replace(/ min left$/, " minutes left").replace(/^1 minutes/, "1 minute") : "");
   $("meter").hidden = !item.size;
@@ -329,7 +331,8 @@ const POWER = { sleep: ["Going to sleep", "Sleep now"], restart: ["Restarting", 
 function renderPower() {
   if ($("power").hidden || !view.power) return;
   const [what, seconds] = view.power;
-  set($("power-title"), `${POWER[what][0]} in ${seconds} s`);
+  set($("power-title"), POWER[what][0]);
+  set($("power-left"), String(seconds));
   set($("power-now"), POWER[what][1]);
   $("power-left").style.setProperty("--left", `${(seconds / 60) * 100}%`);
   fit();
@@ -345,6 +348,7 @@ addEventListener("keydown", (e) => { if (e.key === "Escape") leave(); });
 addEventListener("contextmenu", (e) => { if (!e.target.closest("input, .error")) e.preventDefault(); });
 // The fonts come later, and change how high it is.
 document.fonts.ready.then(fit);
+if (navigator.userAgent.includes("Mac")) document.documentElement.classList.add("mac");
 
 const extract = extractPage({ $, call, set, type, fit, removes: () => !!view.settings.remove_archive, started: async (added) => { id = added; view = await call("view"); render(); show("watch"); $("hide").focus(); } });
 const given = await call("given");

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.14.0
+
+- A new look for all of FlowZip: calmer, larger and easier to read, in light and in dark. The list has three
+  parts: what is going, what waits for you, and what is finished. A ring around each button shows how far a
+  download is, and a ZIP that is extracted while it downloads fills up like a zipper.
+- One field at the top does both: paste a link to download it, or type to search your downloads.
+- **In progress** shows each download with room of its own, **Failed** says what went wrong and what is safe,
+  and **Finished** is a shelf with pictures of your videos and photos. On Windows and Linux the pictures come
+  once FlowZip has its tools for videos.
+- The settings are in the sidebar, each kind with its sign, and what belongs together is in one box.
+- A download's **Details** show which parts of it are here. **Free up space** shows how much there is of each
+  kind.
+- The small windows say how far it is in large, and what came of it once it is done. The minute before the
+  computer shuts down is a clock.
+- The player's controls are wider and easier to hit, and its timeline is FlowZip's amber.
+- The browser extension and the page for your phone look the same way.
+
 ## 0.13.2
 
 - FlowZip goes by its own name everywhere: a few messages about a download, and what it tells some websites it

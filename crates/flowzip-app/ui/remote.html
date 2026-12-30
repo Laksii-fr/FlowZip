@@ -1,18 +1,19 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"><title>FlowZip</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark light"><title>FlowZip</title>
 <style>
-  :root { --bg: #18191c; --text: #f3f3f5; --soft: #a6a7ad; --line: #303238; --blue: #4d78d3; }
-  @media (prefers-color-scheme: light) { :root { --bg: #fff; --text: #1d1d1f; --soft: #63636a; --line: #dcdce1; } }
-  * { box-sizing: border-box; margin: 0; } body { max-width: 640px; margin: 0 auto; padding: 20px 16px 60px; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; }
-  h1 { font-size: 24px; letter-spacing: -.02em; } form { display: flex; gap: 8px; margin: 16px 0 8px; }
-  input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; font: inherit; }
-  button { height: 46px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 600; } form button { border: 0; background: var(--blue); color: #fff; }
-  #said { min-height: 24px; color: var(--soft); font-size: 14px; } ul { padding: 0; list-style: none; }
-  li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; padding: 14px 0; border-top: 1px solid var(--line); }
-  b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; } small { color: var(--soft); font-size: 14px; } li button { grid-row: 1 / 3; grid-column: 2; }
-  .meter { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; } .meter i { display: block; height: 100%; background: var(--blue); }
+  :root { --bg: #17181c; --card: #26272c; --text: #f5f5f7; --soft: #a9abb5; --line: #36373e; --track: #3d3f47; --blue: #3f74d1; --bar: #6f9ff0; --raised: #34353c; }
+  @media (prefers-color-scheme: light) { :root { --bg: #f0f1f5; --card: #fff; --text: #1d1d1f; --soft: #5f6068; --line: #e8e9ee; --track: #dfe1e7; --blue: #2f66c4; --bar: #2f66c4; --raised: #e9ebf0; } }
+  * { box-sizing: border-box; margin: 0; } body { max-width: 640px; min-height: 100vh; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 16px 120px; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; } html { background: var(--bg); }
+  h1 { font-size: 34px; font-weight: 700; letter-spacing: -.035em; line-height: 1.15; }
+  form { position: fixed; z-index: 1; left: max(16px, 50% - 304px); right: max(16px, 50% - 304px); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: center; height: 58px; padding: 0 7px 0 8px; border-radius: 99px; background: var(--card); box-shadow: 0 0 0 1px rgb(127 127 140 / .16), 0 10px 34px rgb(0 0 0 / .2); }
+  input { flex: 1; min-width: 0; height: 100%; padding: 0 14px; border: 0; background: none; color: inherit; font: inherit; font-size: 17px; outline: 0; } form:focus-within { box-shadow: 0 0 0 3px var(--bar), 0 10px 34px rgb(0 0 0 / .2); } ::placeholder { color: var(--soft); opacity: 1; }
+  button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 99px; background: var(--raised); color: inherit; font: inherit; font-weight: 500; } form button { background: var(--blue); color: #fff; }
+  #said { min-height: 22px; margin: 2px 0 12px; color: var(--soft); } ul { padding: 0; list-style: none; display: grid; gap: 12px; }
+  li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1px 14px; padding: 16px 16px 18px 18px; border-radius: 22px; background: var(--card); }
+  b { overflow: hidden; font-size: 17px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; } small { color: var(--soft); font-size: 15px; } li button { grid-row: 1 / 3; grid-column: 2; }
+  .meter { grid-column: 1 / -1; height: 7px; margin-top: 14px; border-radius: 7px; background: var(--track); overflow: hidden; } .meter i { display: block; height: 100%; border-radius: 7px; background: var(--bar); }
 </style></head>
-<body><h1>FlowZip</h1>
+<body><h1>Downloads</h1>
 <form id="add"><input id="link" type="url" placeholder="Paste a link to download" autocomplete="off" aria-label="Link"><button>Add</button></form><p id="said" role="status"></p><ul id="list"></ul>
 <script>
 const $ = (id) => document.getElementById(id), size = (n) => { let u = 0; while (n >= 1000 && u < 4) { n /= 1024; u++; } return `${u && n < 100 ? n.toFixed(1) : Math.round(n)} ${["bytes", "KB", "MB", "GB", "TB"][u]}`; };

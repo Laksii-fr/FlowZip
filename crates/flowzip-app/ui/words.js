@@ -17,7 +17,8 @@ export function bytes(n) {
   if (n == null) return "size unknown";
   let unit = 0;
   while (n >= 1000 && unit < 4) { n /= 1024; unit++; }
-  return `${unit && n < 10 ? n.toFixed(2) : unit && n < 100 ? n.toFixed(1) : Math.round(n)} ${["bytes", "KB", "MB", "GB", "TB"][unit]}`;
+  // "6 MB", not "6.00 MB".
+  return `${Number(unit && n < 10 ? n.toFixed(2) : unit && n < 100 ? n.toFixed(1) : Math.round(n))} ${["bytes", "KB", "MB", "GB", "TB"][unit]}`;
 }
 export const speedIn = (n, bits) => {
   if (!bits) return `${bytes(n)}/s`;

@@ -24,11 +24,14 @@ export function details({ $, call, bytes, count, get }) {
   const fact = (name, value) => value == null || value === "" ? null : make("div", {}, make("dt", { textContent: name }), make("dd", { textContent: value, title: value }));
   const limit = (key, name) => make("label", { className: "fact" }, make("span", { textContent: name }), make("span", { className: "with-unit" },
     make("input", { type: "number", className: "mono", min: 0, max: 100000000, value: data.tune[key], "aria-label": name, onchange: (e) => e.target.checkValidity() && tune({ [key]: Math.round(e.target.valueAsNumber) || 0 }) }), make("span", { className: "mono", textContent: "KB/s" })));
-  const table = (heads, rows, empty) => rows.length ? make("table", {}, make("thead", {}, make("tr", {}, ...heads.map((h) => make("th", { textContent: h })))), make("tbody", {}, ...rows)) : make("p", { className: "note", textContent: empty });
+  /** Which parts of it are here, from its start to its end. */
+  const map = (parts) => make("div", { className: "map", "aria-hidden": "true" }, ...Array.from({ length: 144 }, (_, n) => make("i", { className: parts.some(([from, to]) => from <= (n + 0.5) / 144 && (n + 0.5) / 144 < to) ? "here" : "" })));
+  const table = (heads, rows, empty) => rows.length ? make("table", { className: `of-${heads.length}` }, make("thead", {}, make("tr", {}, ...heads.map((h) => make("th", { textContent: h })))), make("tbody", {}, ...rows)) : make("p", { className: "note", textContent: empty });
   const cell = (text, title) => make("td", { textContent: text, title: title ?? "" });
 
   const TABS = {
     about: ["Overview", () => { const i = item(), t = data.torrent, runs = i.status === "active"; return [
+      i.parts?.length && i.status !== "done" ? map(i.parts) : null,
       make("dl", { className: "facts" }, fact("From", /^magnet:/.test(i.url) ? null : i.url), fact("Saved to", i.path), fact("Size", i.size ? `${bytes(i.downloaded)} of ${bytes(i.size)}` : bytes(i.downloaded)),
         t ? fact("Pieces", t.pieces[1] ? `${t.pieces[0].toLocaleString("en")} of ${t.pieces[1].toLocaleString("en")}` : null) : fact("Resumes after a pause", data.resumable == null ? null : data.resumable ? "Yes" : "No, its server can't"),
         t ? fact("Given to others", bytes(t.uploaded)) : null, t ? fact("Peers", `${t.peers.length} connected, ${t.seen} found, ${t.seeds} with all of it`) : null, t ? fact("Hash", t.hash) : null),
@@ -53,7 +56,7 @@ export function details({ $, call, bytes, count, get }) {
         table(["File", "Size", "Done", "Priority"], some.slice(0, FILES).map(([n, name, size, there, level, wanted]) => {
           const select = make("select", { "aria-label": `Priority of ${name}`, onchange: (e) => choose(n, e.target.value) }, ...LEVELS.map(([v, text]) => new Option(text, v)));
           select.value = wanted ? String(level) : "skip";
-          return make("tr", { className: wanted ? "" : "off" }, cell(name, name), cell(bytes(size)), cell(size ? `${Math.floor((there / size) * 100)}%` : ""), make("td", {}, make("span", { className: "select" }, select, icon("chevron-down"))));
+          return make("tr", { className: wanted ? "" : "off" }, cell(name, name), cell(bytes(size)), cell(size ? `${Math.floor((there / size) * 100)}%` : ""), make("td", {}, make("span", { className: "select" }, select, icon("updown"))));
         }), "No file has that in its name."),
         some.length > FILES ? make("p", { className: "note", textContent: `${count(some.length - FILES, "more file")}. Use Find a file to see them.` }) : null];
     }],

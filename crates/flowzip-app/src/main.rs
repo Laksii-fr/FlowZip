@@ -14,6 +14,7 @@ mod manager;
 mod mark;
 mod menu;
 mod peek;
+mod pictures;
 mod player;
 mod queues;
 mod remote;
@@ -331,7 +332,7 @@ pub fn theme(settings: &Settings) -> Option<tauri::Theme> {
 /// `ui/style.css`).
 pub fn ground(window: &tauri::WebviewWindow) {
     let colour = match window.theme() {
-        Ok(tauri::Theme::Dark) => tauri::window::Color(26, 27, 30, 255),
+        Ok(tauri::Theme::Dark) => tauri::window::Color(27, 28, 32, 255),
         _ => tauri::window::Color(255, 255, 255, 255),
     };
     let _ = window.set_background_color(Some(colour));
@@ -570,6 +571,20 @@ fn forget_watched(history: State<history::History>, path: Option<PathBuf>) {
 #[tauri::command]
 async fn play_file(app: AppHandle, path: PathBuf) -> Said<()> {
     player::play(&app, &path)
+}
+
+/// A small picture of the finished film or photo `id`, if one can be made: a few at a time.
+#[tauri::command]
+async fn picture(manager: Shared<'_>, id: u64) -> Said<Option<String>> {
+    static FEW: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let Some(path) = manager.whole(id) else {
+        return Ok(None);
+    };
+    let ffmpeg = manager.videos.ffmpeg();
+    let _turn = FEW.acquire().await.map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || pictures::of(&path, ffmpeg))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Drag what was downloaded out of the window, as from a folder: it is copied to where it is
@@ -1243,6 +1258,7 @@ fn main() {
             ready,
             open_ready,
             drag_out,
+            picture,
             play,
             #[cfg(debug_assertions)]
             trial::trial,

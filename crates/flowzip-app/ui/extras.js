@@ -40,7 +40,11 @@ export function extras({ $, call, bytes, count, toast, home }) {
     openDialog($("tidy"));
     const found = (await call("tidy")) ?? [], picked = new Set();
     const sum = () => { const all = found.filter((f) => picked.has(f.path)).reduce((n, f) => n + f.size, 0); $("tidy-sum").textContent = picked.size ? `${count(picked.size, "file")}, ${bytes(all)}` : "Nothing is ticked for you: look first."; $("tidy-start").disabled = !picked.size; };
-    $("tidy-list").replaceChildren(...Object.entries(WHY).flatMap(([why, [name, hint]]) => {
+    // How much there is of each, side by side.
+    const sums = Object.entries(WHY).map(([why, [name]]) => [why, name, found.filter((f) => f.why === why).reduce((n, f) => n + f.size, 0)]).filter(([, , size]) => size);
+    const chart = !sums.length ? [] : [make("div", { className: "chart" }, make("div", {}, ...sums.map(([why, , size]) => { const part = make("i", { className: `is-${why}` }); part.style.flexGrow = size; return part; })),
+      make("p", {}, ...sums.map(([why, name, size]) => make("span", {}, make("i", { className: `is-${why}` }), `${name}, ${bytes(size)}`))))];
+    $("tidy-list").replaceChildren(...chart, ...Object.entries(WHY).flatMap(([why, [name, hint]]) => {
       const its = found.filter((f) => f.why === why);
       if (!its.length) return [];
       const boxes = its.map((f) => make("input", { type: "checkbox", onchange: (e) => { e.target.checked ? picked.add(f.path) : picked.delete(f.path); sum(); } }));

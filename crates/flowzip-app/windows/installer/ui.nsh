@@ -143,11 +143,11 @@ Var DeleteAppDataCheckboxState
   SetCtlColors $FlowLast ${fg} ${bg}
   SendMessage $FlowLast ${WM_SETFONT} $FlowFontStrong 1
   ${NSD_OnClick} $FlowLast ${onclick}
-  !insertmacro FlowRound $FlowLast $FlowW $FlowH 14
+  !insertmacro FlowRound $FlowLast $FlowW $FlowH 32
   !insertmacro FlowGrow 1
   !insertmacro FlowMake STATIC ${FLOW_CHILD} ""
   SetCtlColors $FlowLast ${FLOW_TEXT} ${edge}
-  !insertmacro FlowRound $FlowLast $FlowW $FlowH 16
+  !insertmacro FlowRound $FlowLast $FlowW $FlowH 34
 !macroend
 
 !macro FlowPrimary x y w h text onclick
@@ -470,14 +470,14 @@ Var DeleteAppDataCheckboxState
   System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w "${text}", i 0x44000301, i r1, i r2, i r3, i r4, p $HWNDPARENT, p ${id}, p 0, p 0) p .r0'
   StrCpy ${button} $0
   SendMessage $0 ${WM_SETFONT} $FlowFontStrong 1
-  !insertmacro FlowRound $0 $3 $4 14
+  !insertmacro FlowRound $0 $3 $4 32
   IntOp $1 $1 - 1
   IntOp $2 $2 - 1
   IntOp $3 $3 + 2
   IntOp $4 $4 + 2
   System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w "", i 0x44000000, i r1, i r2, i r3, i r4, p $HWNDPARENT, p 0, p 0, p 0) p .r0'
   StrCpy ${edge} $0
-  !insertmacro FlowRound $0 $3 $4 16
+  !insertmacro FlowRound $0 $3 $4 34
 !macroend
 
 !macro FlowHide id
@@ -553,7 +553,7 @@ Function FlowWelcome
       StrCpy $2 "A newer FlowZip, $ExistingVersion, is installed. Setup puts ${VERSION} in its place, and your settings stay as they are."
     ${EndIf}
   ${Else}
-    StrCpy $2 "Downloads files, and extracts ZIPs while they download: the archive itself is never saved, so only what is in it needs room on your disk."
+    StrCpy $2 "Watch videos and open ZIPs while they are still downloading. A ZIP itself is never saved, so only what is in it needs room on your disk."
   ${EndIf}
   !insertmacro FlowText 28 124 504 60 $2 $FlowFontText ${FLOW_TEXT2} ${FLOW_GROUND}
 
@@ -649,7 +649,7 @@ Function FlowFinish
   Push "Version ${VERSION}"
   Push "FlowZip is ready"
   Call FlowPage
-  !insertmacro FlowText 28 124 504 60 "Find it in the Start menu. Paste a link in it, or open a ZIP with it from the right-click menu, and it unpacks the files as they come in." $FlowFontText ${FLOW_TEXT2} ${FLOW_GROUND}
+  !insertmacro FlowText 28 124 504 60 "Find it in the Start menu. Paste a link in it to start, or open a ZIP with it from the right-click menu." $FlowFontText ${FLOW_TEXT2} ${FLOW_GROUND}
   !insertmacro FlowCheck 28 196 400 "Start FlowZip now" $FlowLaunch FlowToggleLaunch
   ${NSD_Check} $FlowLaunch
   !insertmacro FlowCheck 28 226 400 "Put it on the desktop too" $FlowDesktop FlowToggleDesktop

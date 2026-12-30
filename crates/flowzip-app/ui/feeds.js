@@ -35,7 +35,7 @@ export function feedsList({ call, get }) {
     return make("li", { className: "open" }, head, make("div", { className: "edit" },
       make("p", { className: "note", textContent: "What is in it now stays there. Whatever comes from now on is downloaded, if its title fits." }),
       words("with", "Only with all of these words", "1080p"), words("without", "Never with any of these", "trailer"),
-      make("label", { className: "field" }, "Into the queue", make("span", { className: "select" }, queue, icon("chevron-down"))),
+      make("label", { className: "field" }, "Into the queue", make("span", { className: "select" }, queue, icon("updown"))),
       make("label", { className: "check" }, make("input", { type: "checkbox", checked: f.on, onchange: (e) => set({ on: e.target.checked }) }), "Download from it"),
       make("div", { className: "pair" }, make("button", { type: "button", className: "button danger", onclick: () => call("feed_remove", { id: f.id }).then(draw) }, icon("trash-2"), "Delete feed"))));
   }

@@ -14,18 +14,30 @@
     <b>FlowZip</b>
     <button class="act" id="fold" aria-label="Hide the sidebar"><svg class="icon"><use href="icons.svg#panel-left"/></svg></button>
   </div>
-  <nav aria-label="Downloads">
-    <ul id="statuses"></ul>
-    <div class="queues-head"><h2>Queues</h2><button class="act" id="new-queue" aria-label="New queue" title="New queue"><svg class="icon"><use href="icons.svg#plus"/></svg></button></div>
-    <ul id="queues" aria-label="Queues"></ul>
-  </nav>
-  <nav class="places" aria-label="FlowZip">
-    <button class="button blue" id="open-update" hidden><svg class="icon"><use href="icons.svg#arrow-down-to-line"/></svg>Update</button>
-    <button id="open-notes" hidden><svg class="icon"><use href="icons.svg#list"/></svg><span></span></button>
-    <button id="open-watched" hidden><svg class="icon"><use href="icons.svg#play"/></svg><span>Continue watching</span></button>
-    <button id="open-apps" title="Choose several apps and install them all at once"><svg class="icon"><use href="icons.svg#layout-grid"/></svg><span>Install apps</span><span class="mono" id="apps-busy" hidden></span></button>
-    <button id="open-settings"><svg class="icon"><use href="icons.svg#settings"/></svg><span>Settings</span></button>
-  </nav>
+  <div class="all" id="main-nav">
+    <nav aria-label="Downloads">
+      <ul id="statuses"></ul>
+      <h2>Queues</h2>
+      <ul id="queues" aria-label="Queues"></ul>
+      <button class="place soft" id="new-queue"><svg class="icon"><use href="icons.svg#plus"/></svg><span>New queue</span></button>
+    </nav>
+    <nav aria-label="FlowZip">
+      <h2>More</h2>
+      <button class="place" id="open-watched" hidden><svg class="icon"><use href="icons.svg#video"/></svg><span>Continue watching</span></button>
+      <button class="place" id="open-apps" title="Choose several apps and install them all at once"><svg class="icon"><use href="icons.svg#layout-grid"/></svg><span>Install apps</span><span class="mono" id="apps-busy" hidden></span></button>
+    </nav>
+    <div class="last">
+      <button class="button blue" id="open-update" hidden><svg class="icon"><use href="icons.svg#arrow-down-to-line"/></svg><span>Update</span></button>
+      <button class="place" id="open-notes" hidden><svg class="icon"><use href="icons.svg#sparkle"/></svg><span></span></button>
+      <button class="place" id="open-tidy" title="Find what can go: old installers, archives whose files are out, files you have twice"><svg class="icon"><use href="icons.svg#disk"/></svg><span id="disk-free"></span><span class="hint">Free up</span></button>
+      <button class="place" id="open-settings"><svg class="icon"><use href="icons.svg#settings"/></svg><span>Settings</span></button>
+    </div>
+  </div>
+  <div class="all" id="settings-nav" hidden>
+    <button class="place" id="leave-settings"><svg class="icon"><use href="icons.svg#back"/></svg><span>Downloads</span></button>
+    <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="settings-search" type="search" placeholder="Search" aria-label="Search the settings" title="Press / to search" autocomplete="off" spellcheck="false"></label>
+    <ul id="sections" aria-label="Settings"></ul>
+  </div>
 </aside>
 
 <div class="pages">
@@ -33,23 +45,18 @@
 <button class="act" id="unfold" aria-label="Show the sidebar" data-under><svg class="icon"><use href="icons.svg#panel-left"/></svg></button>
 
 <div class="body" id="settings" data-under hidden>
-  <header class="lead" data-tauri-drag-region="deep"><h1>Settings</h1>
-    <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="settings-search" type="search" placeholder="Search settings" aria-label="Search settings" title="Press / to search" autocomplete="off" spellcheck="false"></label>
-  </header>
-  <ul class="tabs" id="sections" aria-label="Settings"></ul>
-  <main id="settings-page"></main>
-</div>
-
-<div class="body" id="apps" data-under hidden>
+    <header class="lead" data-tauri-drag-region="deep"><h1 id="settings-title"></h1></header>
+    <main id="settings-page"></main>
+  </div>
+  <div class="body" id="apps" data-under hidden>
   <header class="lead" data-tauri-drag-region="deep">
-    <h1>Install apps</h1>
+    <div class="named-so"><h1>Install apps</h1><p>Tick the ones you want and press Install. FlowZip does the rest.</p></div>
     <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="apps-search" type="search" placeholder="Search apps" aria-label="Search apps" title="Press / to search" autocomplete="off" spellcheck="false"></label>
   </header>
-  <p class="apps-about">Tick the ones you want and press Install. FlowZip does the rest.</p>
   <div class="bar">
     <ul class="tabs" id="apps-tabs" aria-label="Show"></ul>
     <button class="link" id="apps-again"></button>
-    <label class="select"><select id="apps-categories" aria-label="Kind of app"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></label>
+    <label class="select"><select id="apps-categories" aria-label="Kind of app"></select><svg class="icon"><use href="icons.svg#updown"/></svg></label>
   </div>
   <p class="notice" id="apps-note" hidden></p>
   <main id="apps-list">
@@ -60,41 +67,42 @@
 </div>
 
 <div class="body" id="home" data-under>
-  <div class="lead" data-tauri-drag-region="deep">
-    <form class="paste" id="paste">
-      <input id="link" type="text" inputmode="url" placeholder="Paste a link to download" title="You can also drop an archive on the window to open it" aria-label="Link to download" autocomplete="off" spellcheck="false">
-      <button class="button blue">Download</button>
-    </form>
-    <button class="button" id="open-pack">Create archive</button>
-  </div>
-  <div class="strip" id="queue-strip" hidden></div>
-  <div class="bar" id="bar">
-    <h1 id="shown"></h1>
-    <label class="select"><select id="types" aria-label="Type of download"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></label>
-    <label class="select"><select id="sort" aria-label="Sort by">
-      <option value="added">Newest</option><option value="name">Name</option><option value="size">Largest</option>
-    </select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></label>
-    <label class="search"><svg class="icon"><use href="icons.svg#search"/></svg><input id="search" type="search" placeholder="Search" aria-label="Search downloads" title="Press / to search" autocomplete="off" spellcheck="false"></label>
-  </div>
-  <main>
+    <div class="lead" data-tauri-drag-region="deep">
+      <form class="smart" id="paste">
+        <svg class="icon"><use href="icons.svg#search"/></svg>
+        <input id="link" type="text" placeholder="Paste a link, or search" title="Press / to search. You can also drop an archive on the window to open it" aria-label="Paste a link, or search" autocomplete="off" spellcheck="false">
+        <button type="button" class="act" id="clear-link" aria-label="Clear" title="Clear" hidden><svg class="icon"><use href="icons.svg#x"/></svg></button>
+        <button class="button blue" id="go-link" hidden>Download</button>
+      </form>
+      <div class="tools">
+        <button class="act" id="open-pack" aria-label="Create an archive" title="Create an archive"><svg class="icon"><use href="icons.svg#archive"/></svg></button>
+        <button class="act" id="open-archive" aria-label="Open an archive" title="Open an archive or a torrent file"><svg class="icon"><use href="icons.svg#package-open"/></svg></button>
+      </div>
+    </div>
+    <div class="bar" id="bar">
+      <div class="named-so"><h1 id="shown"></h1><p class="mono" id="speed"></p></div>
+      <button class="button" id="all"></button>
+      <label class="select"><select id="types" aria-label="Type of download"></select><svg class="icon"><use href="icons.svg#updown"/></svg></label>
+      <label class="select"><select id="sort" aria-label="Sort by">
+        <option value="added">Newest</option><option value="name">Name</option><option value="size">Largest</option>
+      </select><svg class="icon"><use href="icons.svg#updown"/></svg></label>
+    </div>
+    <div class="strip" id="queue-strip" hidden></div>
+    <main>
     <div id="downloads"></div>
     <section class="welcome" id="welcome" hidden>
-      <h1>Paste a link to start</h1>
-      <p>ZIPs are extracted while they download, so the archive never takes up space. Magnet links work too. Or start with one of these:</p>
+      <svg class="mark" viewBox="0 0 96 96" role="img" aria-label="FlowZip"><path class="tile" d="M22 0H74A22 22 0 0 1 96 22V74A22 22 0 0 1 74 96H22A22 22 0 0 1 0 74V22A22 22 0 0 1 22 0z"/><path class="inside" d="M27 0C28 24 41 36 48 52C55 36 68 24 69 0z"/><path class="pull" d="M42 48H54A4 4 0 0 1 58 52V57A4 4 0 0 1 54 61V78A4 4 0 0 1 50 82H46A4 4 0 0 1 42 78V61A4 4 0 0 1 38 57V52A4 4 0 0 1 42 48z"/></svg>
+        <h1>Paste a link to start</h1>
+      <p>Videos play and ZIPs open while they are still downloading.</p>
       <div class="starts">
-        <button id="open-file"><svg class="icon"><use href="icons.svg#package-open"/></svg><b>Open an archive</b><span>ZIP, RAR, 7z and more. You can also drop one here.</span></button>
-        <button id="make-zip"><svg class="icon"><use href="icons.svg#archive"/></svg><b>Create a ZIP</b><span>From any files and folders, with a password if you like.</span></button>
-        <button id="welcome-apps"><svg class="icon"><use href="icons.svg#layout-grid"/></svg><b>Install many apps at once</b><span>For a new computer: tick them, and FlowZip installs them all.</span></button>
-        <button id="welcome-extend"><svg class="icon"><use href="icons.svg#globe"/></svg><b>Connect your browser</b><span>Its downloads then come to FlowZip by themselves.</span></button>
+        <button id="open-file"><svg class="icon"><use href="icons.svg#package-open"/></svg><b>Open an archive</b><span>ZIP, RAR, 7z and more</span></button>
+        <button id="make-zip"><svg class="icon"><use href="icons.svg#archive"/></svg><b>Create a ZIP</b><span>From files and folders</span></button>
+        <button id="welcome-apps"><svg class="icon"><use href="icons.svg#layout-grid"/></svg><b>Install many apps</b><span>For a new computer</span></button>
+        <button id="welcome-extend"><svg class="icon"><use href="icons.svg#globe"/></svg><b>Connect your browser</b><span>Its downloads come here</span></button>
       </div>
     </section>
     <p class="nothing" id="nothing" hidden>No downloads match. <button class="link" id="clear">Show all</button></p>
   </main>
-  <footer class="status">
-    <span class="mono" id="speed"></span>
-    <button class="link" id="all"></button>
-    <span class="disk"><span class="mono" id="disk-folder"></span><button class="link" id="open-tidy" title="Free up space"><span class="mono" id="disk-free"></span></button></span>
-  </footer>
 </div>
 </div>
 
@@ -120,37 +128,17 @@
         <label class="field"><span id="name-is"></span>
           <span class="named"><input id="found-name" type="text" autocomplete="off" spellcheck="false" required><span class="mono" id="found-size"></span></span>
         </label>
-        <div class="where-to">
-          <label class="field" id="category-field">Category
-            <span class="select"><select id="add-category"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
-          </label>
-          <div class="field">Save in
-            <button type="button" class="folder" id="add-folder"><svg class="icon"><use href="icons.svg#folder"/></svg><span class="mono"></span></button>
-          </div>
-        </div>
         <fieldset id="kinds">
-          <legend>What to save</legend>
+          <legend class="unseen">What to save</legend>
           <div class="kinds">
-            <label><input type="radio" name="kind" value="extract"><span id="kind-extract"></span></label>
-            <label><input type="radio" name="kind" value="file"><span id="kind-file"></span></label>
+            <label><input type="radio" name="kind" value="extract"><span><b id="kind-extract"></b><small id="kind-extract-is"></small></span></label>
+            <label><input type="radio" name="kind" value="file"><span><b id="kind-file"></b><small>The archive as it is, to open later.</small></span></label>
           </div>
-          <p class="note" id="kind-hint"></p>
         </fieldset>
         <label class="field" id="quality-field" hidden>Quality
-          <span class="select"><select id="quality"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+          <span class="select"><select id="quality"></select><svg class="icon"><use href="icons.svg#updown"/></svg></span>
         </label>
         <p class="note" id="note" hidden></p>
-        <label class="check remove-archive" id="remove-field" hidden title="Saves the room it takes. Only once every file in it is out; if something can't be extracted, it stays.">
-          <input type="checkbox" id="remove"><span id="remove-text">Remove the archive once extracted</span>
-        </label>
-        <div class="where-to halves" id="add-extra">
-          <label class="field">Queue
-            <span class="select"><select id="add-queue"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
-          </label>
-          <label class="field">When done
-            <span class="select"><select id="add-then"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
-          </label>
-        </div>
         <div class="unlock" id="unlock" hidden>
           <label class="field">This archive has a password
             <input id="password" type="password" autocomplete="off" spellcheck="false">
@@ -173,6 +161,25 @@
           <p class="note" id="care-said" role="status" hidden></p>
           <p class="note" id="more" hidden></p>
         </div>
+        <div class="group">
+          <label class="field" id="category-field">Category
+            <span class="select"><select id="add-category"></select><svg class="icon"><use href="icons.svg#updown"/></svg></span>
+          </label>
+          <div class="field">Save in
+            <button type="button" class="folder" id="add-folder"><svg class="icon"><use href="icons.svg#folder"/></svg><span class="mono"></span></button>
+          </div>
+        </div>
+        <div class="group" id="add-extra">
+          <label class="field">Queue
+            <span class="select"><select id="add-queue"></select><svg class="icon"><use href="icons.svg#updown"/></svg></span>
+          </label>
+          <label class="field">When done
+            <span class="select"><select id="add-then"></select><svg class="icon"><use href="icons.svg#updown"/></svg></span>
+          </label>
+        </div>
+        <label class="check remove-archive" id="remove-field" hidden title="Saves the room it takes. Only once every file in it is out; if something can't be extracted, it stays.">
+          <input type="checkbox" id="remove"><span id="remove-text">Remove the archive once extracted</span>
+        </label>
       </div>
     </div>
     <footer>
@@ -209,19 +216,19 @@
       <ul class="files sources" id="pack-sources" aria-label="What goes into the ZIP"></ul>
       <p class="note" id="pack-note" hidden></p>
       <label class="field">Name
-        <span class="named"><input id="pack-name" type="text" autocomplete="off" spellcheck="false" required><span class="select"><select id="pack-type" aria-label="Type"><option value="zip">.zip</option><option value="7z">.7z</option></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span></span>
+        <span class="named"><input id="pack-name" type="text" autocomplete="off" spellcheck="false" required><span class="select"><select id="pack-type" aria-label="Type"><option value="zip">.zip</option><option value="7z">.7z</option></select><svg class="icon"><use href="icons.svg#updown"/></svg></span></span>
       </label>
-      <div class="where-to even">
+      <div class="group">
         <div class="field">Save in
           <button type="button" class="folder" id="pack-folder"><svg class="icon"><use href="icons.svg#folder"/></svg><span class="mono"></span></button>
         </div>
         <label class="field">Compression
-          <span class="select"><select id="pack-press"><option value="normal">Normal</option><option value="fast">Fastest</option><option value="store">None, only bundle</option></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+          <span class="select"><select id="pack-press"><option value="normal">Normal</option><option value="fast">Fastest</option><option value="store">None, only bundle</option></select><svg class="icon"><use href="icons.svg#updown"/></svg></span>
         </label>
-      </div>
       <label class="field">Cut into parts
-        <span class="select"><select id="pack-split"><option value="">No, all in one file</option><option value="24">24 MB, for email</option><option value="100">100 MB</option><option value="700">700 MB</option><option value="2000">2 GB</option><option value="4000">4 GB, for FAT32 drives</option></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+        <span class="select"><select id="pack-split"><option value="">No, all in one file</option><option value="24">24 MB, for email</option><option value="100">100 MB</option><option value="700">700 MB</option><option value="2000">2 GB</option><option value="4000">4 GB, for FAT32 drives</option></select><svg class="icon"><use href="icons.svg#updown"/></svg></span>
       </label>
+      </div>
       <label class="field">Password, if you want one
         <span class="named"><input id="pack-password" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="button" id="pack-show" aria-pressed="false">Show</button></span>
       </label>
@@ -276,12 +283,12 @@
       </div>
       <ul id="many-list" class="files"></ul>
       <p class="note" id="many-note" hidden></p>
-      <div class="where-to halves">
+      <div class="group">
         <label class="field" id="many-quality-field">Quality
-          <span class="select"><select id="many-quality"><option value="1080">Up to 1080p</option><option value="2160">Up to 4K</option><option value="720">Up to 720p</option><option value="480">Up to 480p</option><option value="0">Sound only</option></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+          <span class="select"><select id="many-quality"><option value="1080">Up to 1080p</option><option value="2160">Up to 4K</option><option value="720">Up to 720p</option><option value="480">Up to 480p</option><option value="0">Sound only</option></select><svg class="icon"><use href="icons.svg#updown"/></svg></span>
         </label>
         <label class="field">Queue
-          <span class="select"><select id="many-queue"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+          <span class="select"><select id="many-queue"></select><svg class="icon"><use href="icons.svg#updown"/></svg></span>
         </label>
       </div>
       <p class="error" id="many-error" role="alert" hidden></p>
@@ -298,7 +305,7 @@
       <label class="check"><input type="radio" name="make" value="mp3" checked><span>Its sound, as an MP3</span></label>
       <label class="check" id="make-small-choice"><input type="radio" name="make" value="small"><span>A smaller video, to send or keep</span></label>
       <label class="field" id="make-small" hidden>At most
-        <span class="select"><select id="small-height"><option value="1080">1080p</option><option value="720" selected>720p</option><option value="480">480p</option></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+        <span class="select"><select id="small-height"><option value="1080">1080p</option><option value="720" selected>720p</option><option value="480">480p</option></select><svg class="icon"><use href="icons.svg#updown"/></svg></span>
       </label>
       <label class="check"><input type="radio" name="make" value="part"><span>A part of it</span></label>
       <div class="where-to halves" id="make-part" hidden>
@@ -347,29 +354,24 @@
     <span class="sign" aria-hidden="true"></span>
     <div class="what">
       <h3></h3>
+      <p class="line mono"></p>
       <p class="numbers problem" hidden></p>
-      <button class="ready-toggle" aria-expanded="false" title="Show the files that are ready to open" hidden><span></span><svg class="icon"><use href="icons.svg#chevron-down"/></svg></button>
     </div>
-    <div class="progress">
-      <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-      <p class="far"><span></span><span class="rate"></span></p>
-    </div>
-    <span class="size"></span>
+    <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
     <div class="acts">
+      <button class="act more-acts" aria-label="More" title="More" aria-haspopup="menu"><svg class="icon"><use href="icons.svg#more"/></svg></button>
       <button class="act remove" aria-label="Remove" title="Remove"><svg class="icon"><use href="icons.svg#x"/></svg></button>
-      <button class="act options" aria-label="Queue and when done" title="Queue and when done" aria-expanded="false"><svg class="icon"><use href="icons.svg#list"/></svg></button>
-      <button class="act open" aria-label="Open" title="Open"><svg class="icon"><use href="icons.svg#external"/></svg></button>
+      <button class="pill ready-toggle" aria-expanded="false" title="Show the files that are ready to open" hidden>Open</button>
+      <button class="pill open" title="Open">Open</button>
+      <button class="pill play" title="Play">Play</button>
+      <span class="percent mono"></span>
       <button class="act reveal" aria-label="Show in folder" title="Show in folder"><svg class="icon"><use href="icons.svg#folder-open"/></svg></button>
-      <button class="act toggle"><svg class="icon"><use/></svg></button>
-      <button class="act play" aria-label="Play" title="Play"><svg class="icon"><use href="icons.svg#play"/></svg></button>
-    </div>
-    <div class="opts" hidden>
-      <label>Queue <span class="select"><select class="its-queue"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span></label>
-      <label>When done <span class="select"><select class="its-then"></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span></label>
+      <button class="toggle"><svg class="icon"><use/></svg></button>
     </div>
     <div class="ready" hidden>
       <div class="ready-head">
-        <p>Each of these is whole and checked. Open them even while the rest waits.</p>
+        <p>Each of these is whole and checked. Open them while the rest arrives.</p>
+        <button class="link folder-too">Open the folder</button>
         <input type="search" placeholder="Find a file" aria-label="Find a ready file">
       </div>
       <ul class="files" aria-label="Files ready to open"></ul>

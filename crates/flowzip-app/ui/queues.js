@@ -36,7 +36,7 @@ export function modes(name, value, then) {
 const drop = (props, options, value) => {
   const select = make("select", props, ...options.map(([id, text]) => new Option(text, id)));
   select.value = value;
-  return make("span", { className: "select" }, select, icon("chevron-down"));
+  return make("span", { className: "select" }, select, icon("updown"));
 };
 
 /** The queues in the main window: their list at the side, and the one that is shown. `get`: what there
@@ -63,15 +63,19 @@ export function queuesPage({ $, call, get, shown, choose }) {
     const set = (change) => call("queue_set", { queue: { ...get().queues.find((o) => o.id === q.id), ...change } });
     const name = make("input", { type: "text", value: q.name, maxLength: 40, "aria-label": "Name of the queue", onchange: () => set({ name: name.value }) });
     name.onkeydown = (e) => e.key === "Enter" && name.blur();
+    const row = (text, hint, ...what) => make("div", { className: "row" }, make("span", { className: "text" }, make("b", { textContent: text }), hint ? make("small", { textContent: hint }) : null), make("span", { className: "pair" }, ...what.filter(Boolean)));
+    const then = drop({ "aria-label": "When all are done", onchange: (e) => set({ then: e.target.value }) }, QUEUE_THENS, q.then);
+    const own = make("input", { type: "checkbox", className: "toggle-box", checked: !!q.hours, "aria-label": "Start and stop by itself", onchange: (e) => set({ hours: e.target.checked ? { from: 60, to: 420, days: Array(7).fill(true) } : null }) });
+    const [times, days] = q.hours ? hoursFields(q.hours, (hours) => set({ hours })) : [];
     return [
-      name,
-      modes("queue-mode", q.mode, (mode) => set({ mode })),
-      make("label", { className: "when" }, "When done", drop({ onchange: (e) => set({ then: e.target.value }) }, QUEUE_THENS, q.then)),
-      make("span", { className: "pair" },
-        make("button", { type: "button", className: q.running ? "button" : "button blue", onclick: () => call("queue_run", { id: q.id, on: !q.running }) }, icon(q.running ? "pause" : "play"), q.running ? "Stop queue" : "Start queue"),
-        make("button", { type: "button", className: "square", title: "Delete the queue. Its downloads stay in the list.", "aria-label": "Delete the queue", onclick: () => { call("queue_remove", { id: q.id }); choose(null); } }, icon("trash-2"))),
-      make("div", { className: "hours" }, make("label", { className: "check" }, make("input", { type: "checkbox", checked: !!q.hours, onchange: (e) => set({ hours: e.target.checked ? { from: 60, to: 420, days: Array(7).fill(true) } : null }) }), "Start and stop by itself"),
-        ...(q.hours ? hoursFields(q.hours, (hours) => set({ hours })) : [])),
+      make("div", { className: "queue-top" }, make("div", { className: "named-so" }, name, make("p", { textContent: `${queueNote(get(), q)}${q.running ? ", running now" : ""}` })),
+        make("button", { type: "button", className: "act", title: "Delete the queue. Its downloads stay in the list.", "aria-label": "Delete the queue", onclick: () => { call("queue_remove", { id: q.id }); choose(null); } }, icon("trash-2")),
+        make("button", { type: "button", className: q.running ? "button" : "button blue", onclick: () => call("queue_run", { id: q.id, on: !q.running }) }, icon(q.running ? "pause" : "play"), q.running ? "Stop queue" : "Start queue")),
+      make("div", { className: "grp" },
+        row("Start and stop by itself", q.hours ? "Between these hours, on these days" : null, times, own),
+        days ? row("Days", null, days) : null,
+        row("Its downloads run", null, modes("queue-mode", q.mode, (mode) => set({ mode }))),
+        row("When all are done", null, then)),
     ];
   }
 
@@ -82,8 +86,8 @@ export function queuesPage({ $, call, get, shown, choose }) {
     drawn = list;
     $("queues").replaceChildren(...queues.map((q) => {
       const n = items.filter((i) => i.queue === q.id && waits(i)).length;
-      const sign = icon(q.running ? "play" : "list");
-      return make("li", {}, make("button", { type: "button", className: q.running ? "on" : "", "aria-pressed": q.id === chosen?.id, title: `${q.name}: ${q.running ? "running" : "stopped"}, ${count(n, "download")} to go`, onclick: () => choose(q.id === chosen?.id ? null : q.id) },
+      const sign = icon(q.running ? "play" : q.hours ? "moon" : "list");
+      return make("li", {}, make("button", { type: "button", className: q.running ? "place on" : "place", "aria-pressed": q.id === chosen?.id, title: `${q.name}: ${q.running ? "running" : "stopped"}, ${count(n, "download")} to go`, onclick: () => choose(q.id === chosen?.id ? null : q.id) },
         sign, make("span", {}, q.name), make("span", { className: "mono" }, n || "")));
     }));
     $("queue-strip").hidden = !chosen;

@@ -103,6 +103,7 @@ const calls = { "plugin:window|is_maximized": () => !!window.full, "plugin:windo
   player_state: () => ({ engine: "mpv", opened: 1, duration: 5640, "time-pos": 1312, volume: 100, speed: 1, "media-title": "Episode 02.mkv", "track-list": JSON.stringify([{ id: 1, type: "video", selected: true }, { id: 1, type: "audio", lang: "en", selected: true, "demux-channel-count": 6 }, { id: 1, type: "sub", lang: "en" }]) }),
   player_do: ({ what, value }) => { (window.did ??= []).push([what, value]); }, player_fonts: () => ["Georgia"], player_panel: () => null, player_shot: () => "/Users/me/Pictures/FlowZip/Episode 02 001.png", player_on_top: () => null, player_open: () => null,
   player_list: () => [[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `/Users/me/Downloads/Video/The Long Way Round/Episode 0${n}.mkv`), 1],
+  picture: ({ id }) => [1, 4].includes(id) ? 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><path fill="#1b2440" d="M0 0h16v10H0z"/><circle cx="8" cy="4" r="2" fill="#ffb938"/></svg>') : null,
   drag_out: ({ id }) => { window.dragged = id; setTimeout(() => heard.dragged?.({}), 1500); },
   open: () => { throw "/Users/me/Downloads/opening-keynote-2026.mp4 was moved or deleted."; } };
 window.offer = async (url) => heard.offer({ payload: { ...(await calls.look({ url })), offer: 1 } });
