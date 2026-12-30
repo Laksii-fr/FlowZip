@@ -30,15 +30,16 @@ const QUESTIONS = [
   ["Where do the apps come from?", "From their makers. FlowZip uses the package manager for your system: winget on Windows, Homebrew on a Mac and Flatpak on Linux. They know the official sources and check each download where its maker publishes a checksum. On Linux, some apps are packaged by volunteers on Flathub."],
   ["Will every app install without a question?", "Most of them. Windows may still ask for your permission, once for each app that needs it. Some programs, such as NVIDIA’s and AMD’s drivers, can’t be installed this way, so FlowZip takes you to their official page. On a Mac that includes a few more."],
   ["How do I open ZIP files with FlowZip?", "Windows lets only you choose. In FlowZip, open Settings, then Archives, and press the button there: it opens the right page of Windows’ settings. On a Mac, the same place tells you what to do in Finder."],
-  ["Can it make ZIP files too?", "Yes. Press Create ZIP, or drop files and folders on the window. With a password, the files are encrypted with AES-256; FlowZip, 7-Zip and WinRAR open such a ZIP, but Windows’ own folder view doesn’t. It makes ZIPs only, not RAR or 7z."],
+  ["Can it make archives too?", "Yes, ZIP and 7z. Press Create archive, or drop files and folders on the window. With a password, the files are encrypted with AES-256; FlowZip, 7-Zip and WinRAR open such a ZIP, but Windows’ own folder view doesn’t. It makes 7z files as well, and cuts either into parts. RAR files only WinRAR can make."],
   ["How can it extract a ZIP that isn’t finished?", "A ZIP keeps its list of files at the very end. FlowZip asks the server for that part first, so it knows where every file starts and ends. Then it downloads those parts and unpacks each one as it arrives. Some servers can’t send parts of a file: it still extracts as it downloads then, but a pause starts it over."],
   ["What about RAR and 7z downloads?", "They are extracted as soon as they are downloaded, and then deleted. Until then, your disk needs room for the archive and its files."],
   ["Can it delete an archive once it is extracted?", "Yes. When you open an archive of your own, tick Remove the archive once extracted. It goes, with all of its parts, only when every file in it is out. A 7z without a password is taken apart as it is read, so its room comes back while it is extracted. Settings, under Archives, can tick it for you."],
   ["Does it work with my browser?", "FlowZip has an extension for Chrome, Edge, Brave, Opera, Vivaldi, Firefox and Safari. In Safari you right-click a link instead. It isn’t in the browsers’ stores yet: FlowZip’s settings have an Add to Chrome button that shows you the three steps. It also works on sites you are signed in to, and FlowZip waits by its icon so the download comes up at once."],
   ["Is there a command line version?", "Yes, for downloading and extracting ZIPs. It is under All downloads."],
   ["Which videos can it download?", "Those on YouTube and many other sites, when they are yours or you are allowed to save them: the sites’ own terms may say more. Protected ones, such as Netflix’s, can’t be downloaded."],
-  ["Can I play videos and music in FlowZip?", "Yes, on Windows, Mac and Linux: press Play on a finished download, and from version 0.13 on also on one that is still coming. It plays MP4, MKV, WebM, AVI, MOV, MP3, FLAC and WAV, with subtitles you can move, enlarge and add yourself. On Linux it needs mpv, which the Debian and Fedora packages normally bring along. With the AppImage, install mpv yourself; without it, files open in your usual player."],
-  ["Can I watch a video while it downloads?", "Yes, from version 0.13 on, once its first part is there: from a link, from a torrent, or from a web page. Skip ahead and FlowZip downloads that part first. Some sites send a video in small pieces, one after the other; there, skipping ahead waits for the download. If your connection is slower than the video, it stops now and then to catch up."],
+  ["Can I play videos and music in FlowZip?", "Yes, on Windows, Mac and Linux: press Play on a download, finished or not. It plays MP4, MKV, WebM, AVI, MOV, MP3, FLAC and WAV, goes on where you stopped, and has an equalizer and subtitles you can move, enlarge and add yourself. A right click shows everything it can do. On Linux it needs mpv, which the Debian and Fedora packages normally bring along. With the AppImage, install mpv yourself; without it, files open in your usual player."],
+  ["Can I watch a video while it downloads?", "Yes, once its first part is there: from a link, from a torrent, or from a web page. Skip ahead and FlowZip downloads that part first. Some sites send a video in small pieces, one after the other; there, skipping ahead waits for the download. If your connection is slower than the video, it stops now and then to catch up."],
+  ["Can I control it from my phone?", "Yes, in your own Wi-Fi. Turn it on in Settings, under App, and point your phone’s camera at the code. The page shows your downloads, takes links, and pauses and resumes them. It can’t delete or open anything."],
   ["What does it cost?", "Nothing. FlowZip is free and open source, under the GNU GPL 3. There are no ads and no account."],
 ];
 
@@ -51,16 +52,18 @@ const Tick = ({ on }: { on?: boolean }) => <i className={on ? "tick on" : "tick"
 
 /** What else it does, each with a small piece of the app. */
 const DOES: [string, ReactNode, ReactNode][] = [
-  ["Torrents, file by file", "Tick what you want from a torrent and leave the rest. With a SOCKS5 proxy set, all of it goes through there.",
+  ["Torrents, file by file", "Tick what you want, and say which file comes first. See peers and trackers, set limits, or share files of your own. With a SOCKS5 proxy set, all of it goes through there.",
     <ul key="" className="ticks">{["01 forest.flac", "02 forest.flac", "03 forest.flac"].map((f, i) => <li key={f}><Tick on={i < 2} />{f}<small>100 MB</small></li>)}</ul>],
   ["Picks up where it stopped", "After a pause, a restart or lost WiFi. A few servers don’t allow it; from those, a pause starts over.",
     <div key="" className="stopped"><span><b>summer-2026.zip</b><span className="bad">Connection lost</span></span><span className="progress still"><i style={{ width: "46%" }} /></span>Your 4.6 GB is kept.</div>],
   ["A new PC in one go", `Tick from ${APPS.length} well-known apps and press Install. They come from their official sources, and FlowZip shows which have an update.`,
     <Logos key="" of={["Chrome", "Firefox", "VS Code", "Discord", "Spotify", "Steam"]} />],
-  ["Opens your archives", "ZIP, RAR, 7z, tar and more, also in several parts. It makes ZIPs too, with a password if you want.",
+  ["Opens your archives", "ZIP, RAR, 7z, tar and more, also in several parts. It makes ZIP and 7z files too, with a password if you want, and gets the good files out of a damaged ZIP.",
     <div key="" className="kinds">{(["ZIP", "RAR", "7Z", "TAR", "GZ", "XZ", "ZST"] as const).map((k) => <FileIcon key={k} kind={k} />)}</div>],
-  ["Videos from web pages", "Choose the quality, or only the sound. For videos you are allowed to save.",
+  ["Videos from web pages", "One video or a whole playlist: tick the ones you want and choose the quality, or only the sound. For videos you are allowed to save.",
     <div key="" className="picks">{["1080p", "720p", "480p", "Sound only"].map((q) => <span key={q}>{q}</span>)}</div>],
+  ["Downloads at the right hour", "A queue starts and stops by itself on the days you choose, with a slower speed while you work. Feeds bring what is new without you.",
+    <div key="" className="picks">{["Mon to Fri", "01:00 to 07:00", "RSS and Atom"].map((q) => <span key={q}>{q}</span>)}</div>],
   ["Works from your browser", <>An extension for Chrome, Edge, Brave, Opera, Vivaldi, Firefox and Safari. <a href={EXTENSION}>How to add it</a></>,
     <Logos key="" of={["Chrome", "Edge", "Brave", "Opera", "Vivaldi", "Firefox"]} />],
 ];
@@ -141,7 +144,7 @@ export default async function Page() {
             <dl className="plays">
               <div><dt>Your own subtitles</dt><dd>Drop in an SRT, ASS or VTT file, or choose one of the film’s.</dd></div>
               <div><dt>Easy to read</dt><dd>Any size from 50 to 300%, in the font you choose, moved by 0.1 seconds.</dd></div>
-              <div><dt>Sound and speed</dt><dd>Choose the sound track, and play at 0.5x to 2x.</dd></div>
+              <div><dt>Goes on where you stopped</dt><dd>And plays the next episode by itself, with an equalizer and any speed from 0.5x to 2x.</dd></div>
               <div><dt>Most files</dt><dd>MP4, MKV, WebM, AVI, MOV, MP3, FLAC and WAV.</dd></div>
             </dl>
           </div>

@@ -33,6 +33,10 @@ export default function Privacy() {
         <h2>The app</h2>
         <p>The app keeps your list of downloads and your settings on your computer. It connects to the servers of the files you download and, if you choose one, to your DNS service or proxy. It sends no statistics or crash reports.</p>
         <p><b>Torrents</b> work between the people who have the files. Everyone sharing the same torrent can see your IP address, and so can the trackers and the public network that help them find each other. A SOCKS5 proxy in the settings hides it from them. FlowZip connects to these only when you open or download a torrent.</p>
+        <p><b>Links you copy</b> are looked at only if you turn that on. FlowZip then reads what you copy to see whether it is a link to a file, keeps none of it and sends it nowhere.</p>
+        <p><b>Feeds</b> are asked for every half hour, from the sites whose feeds you added.</p>
+        <p><b>The page for your phone</b> is off until you turn it on. It is served by your own computer, only inside your own network, at an address nobody can guess. It isn’t encrypted, so turn it on only in a network you trust.</p>
+        <p><b>Films you watched</b> are remembered on your computer, to go on where you stopped. You can clear that list.</p>
         <p><b>Videos from web pages</b> are found by yt-dlp, a program FlowZip downloads from its makers the first time you want one, together with ffmpeg and Node.js. It contacts the site the video is on, as your browser would. FlowZip looks for newer versions of these programs now and then.</p>
         <p><b>The Apps page</b> asks your system’s package manager (winget, Homebrew or Flatpak) what is installed and what is new. It contacts its own sources, under its own terms. FlowZip also asks each app’s download server how large the installer is. This happens only when you open that page, and none of it is sent to us.</p>
 
@@ -42,7 +46,7 @@ export default function Privacy() {
 
         <h2>Questions</h2>
         <p>All of FlowZip’s code is <a href={REPO}>public</a>. If something here is unclear, <a href={`${REPO}/issues`}>ask on GitHub</a>.</p>
-        <p className="small">Last changed on 16 December 2026.</p>
+        <p className="small">Last changed on 30 December 2026.</p>
       </main>
       <Foot />
     </>
