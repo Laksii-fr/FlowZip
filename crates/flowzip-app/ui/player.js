@@ -85,6 +85,21 @@ async function look() {
   const tracks = JSON.parse(now["track-list"] ?? "[]"), key = JSON.stringify(tracks.map((t) => [t.id, t.type, t.selected]));
   if (key !== look.key) { look.key = key; choices(tracks); }
   song(tracks);
+  onItsWay(empty);
+}
+
+// ---- A download that is played before it is finished: what is there of it, and that it is waited for
+const WAITS = { paused: "The download is paused. Resume it in FlowZip to go on.", failed: "The download failed. Try it again in FlowZip to go on.", gone: "The download was removed." };
+function onItsWay(empty) {
+  const { download } = now, at = now["time-pos"], way = !!download && download.status !== "done";
+  const there = way ? download.parts.flatMap(([a, b]) => [`transparent ${a * 100}%`, `rgb(255 255 255 / .4) ${a * 100}% ${b * 100}%`, `transparent ${b * 100}%`]).join(", ") : "";
+  if (onItsWay.there !== there) { onItsWay.there = there; if (there) $("at").style.setProperty("--there", `linear-gradient(90deg, ${there})`); else $("at").style.removeProperty("--there"); }
+  // Nothing has moved for a moment, though it is to play.
+  if (at !== onItsWay.at || now.pause || now["eof-reached"]) Object.assign(onItsWay, { at, since: Date.now() });
+  const waits = way && !now.error && Date.now() - (onItsWay.since ?? Date.now()) > 700;
+  $("wait").hidden = !waits;
+  if (waits) $("wait").textContent = WAITS[download.status] ?? "Waiting for the download";
+  if (way && empty) $("wrong").hidden = true;
 }
 function choices(tracks) {
   const name = (t) => t.title || (t.lang ? new Intl.DisplayNames("en", { type: "language" }).of(t.lang) : `Track ${t.id}`);

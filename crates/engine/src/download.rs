@@ -2202,10 +2202,26 @@ impl Download {
     /// Fetch the rest of the file from its start onward (Preview: played while it downloads).
     /// shortcut: not saved in the resume state, so a resumed download goes back to the usual order.
     pub fn set_sequential(&self, on: bool) {
-        self.shared.sequential.store(on, Ordering::Relaxed);
+        *self.shared.sequential.lock().unwrap() = on.then_some(0);
         if let Some(p) = self.shared.planner.lock().unwrap().as_mut() {
             p.set_sequential(on);
         }
+    }
+
+    /// [`Download::set_sequential`] from byte `at` on: a player is there, or waits for it. To be
+    /// said again while it waits.
+    pub fn play_from(&self, at: u64) {
+        *self.shared.sequential.lock().unwrap() = Some(at);
+        if let Some(p) = self.shared.planner.lock().unwrap().as_mut() {
+            p.play_from(at);
+        }
+    }
+
+    /// How many bytes from `at` on are in the part file already, without a gap. None before its
+    /// size is known, and for a file whose server doesn't say it.
+    pub fn there(&self, at: u64) -> Option<u64> {
+        let planner = self.shared.planner.lock().unwrap();
+        planner.as_ref().map(|p| p.there(at))
     }
 
     pub async fn wait(self) -> Result<Outcome, Error> {
@@ -2333,8 +2349,8 @@ struct Shared {
     /// Stopped and still writing (`State::Stopping`): its place waits for it until `run` has
     /// let go of everything (#1328).
     settle: Mutex<Option<naming::Settling>>,
-    /// Fetch from the start onward (Preview), for a planner made after it was asked.
-    sequential: std::sync::atomic::AtomicBool,
+    /// Fetch from this byte onward (Preview), for a planner made after it was asked.
+    sequential: Mutex<Option<u64>>,
     /// [`Download::keep`]: an endless answer ends where it is (`single_stream`).
     keep: CancellationToken,
     /// It did: what arrived is the file, short of whatever a checksum was for.
@@ -3698,7 +3714,9 @@ async fn run_fresh(
     let size = if let Some(size) = size {
         let mut planner = Planner::new(size, opts.min_split);
         planner.set_preempt_after(preempt_after);
-        planner.set_sequential(shared.sequential.load(Ordering::Relaxed));
+        if let Some(at) = *shared.sequential.lock().unwrap() {
+            planner.play_from(at);
+        }
         *shared.planner.lock().unwrap() = Some(planner);
         let mut saved = ResumeState::new(
             req.url.clone(),
@@ -3997,7 +4015,9 @@ async fn run_fresh_ftp(
     let size = if let Some(size) = size {
         let mut planner = Planner::new(size, opts.min_split);
         planner.set_preempt_after(preempt_after);
-        planner.set_sequential(shared.sequential.load(Ordering::Relaxed));
+        if let Some(at) = *shared.sequential.lock().unwrap() {
+            planner.play_from(at);
+        }
         *shared.planner.lock().unwrap() = Some(planner);
         // No password on disk: whoever resumes gives the login again.
         let url = crate::ftp::without_password(&req.url);
@@ -4238,7 +4258,9 @@ async fn run_resume(
         .map_err(|_| bad("segments do not cover the file"))?;
     // Until the first answer says how long the server takes (`Ctx::answered_in`).
     planner.set_preempt_after(PREEMPT_MIN);
-    planner.set_sequential(shared.sequential.load(Ordering::Relaxed));
+    if let Some(at) = *shared.sequential.lock().unwrap() {
+        planner.play_from(at);
+    }
     *shared.planner.lock().unwrap() = Some(planner);
     {
         let mut v = shared.view.lock().unwrap();

@@ -145,6 +145,8 @@ pub fn start(options: &[(&str, &str)]) -> std::io::Result<Handle> {
         ("volume-max", "200"),
         // Without speakers a song goes on in silence; it would be said to be damaged.
         ("audio-fallback-to-null", "yes"),
+        // A download that is played may be paused for as long as the user likes.
+        ("network-timeout", "0"),
         ("sub-auto", "fuzzy"),
         ("reset-on-next-file", "sub-delay"),
     ];
@@ -241,6 +243,17 @@ pub fn run(what: &str, value: &str) {
                 Some(_) => ask(&["stop"]),
                 None => ask(&["loadfile", value]),
             }
+        }
+        // Beside what is opened next.
+        "sound" => {
+            ask(&["change-list", "audio-files", "clr", ""]);
+            if !value.is_empty() {
+                ask(&["change-list", "audio-files", "append", value]);
+            }
+        }
+        "stream" => {
+            *TROUBLE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            ask(&["loadfile", value]);
         }
         "stop" => {
             *TROUBLE.lock().unwrap_or_else(|e| e.into_inner()) = None;

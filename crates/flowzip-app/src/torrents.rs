@@ -129,6 +129,25 @@ impl Swarm {
         })
     }
 
+    /// The torrent `hash`'s file number `file` from byte `at` on, to be read while it downloads.
+    pub async fn read(
+        &self,
+        hash: &str,
+        file: usize,
+        at: u64,
+    ) -> anyhow::Result<impl tokio::io::AsyncRead + Unpin + Send + use<>> {
+        let session = self.session.lock().await.as_ref().map(|s| s.1.clone());
+        let session = session.context("no torrent runs")?;
+        Ok(session.read(hash, file, at).await?)
+    }
+
+    /// The files of the torrent `hash`, kept by [`Swarm::keep`].
+    pub fn files(&self, hash: &str) -> anyhow::Result<Vec<mdm_torrent::FileEntry>> {
+        Ok(mdm_torrent::files_from_bytes(&std::fs::read(
+            self.file(hash),
+        )?)?)
+    }
+
     fn file(&self, hash: &str) -> PathBuf {
         self.dir.join(format!("{hash}.torrent"))
     }

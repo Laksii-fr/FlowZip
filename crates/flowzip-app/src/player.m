@@ -171,7 +171,7 @@ void fz_attach(void *w) {
     if (!engine && find_mpv()) {
         setlocale(LC_NUMERIC, "C");
         engine = mpv.create();
-        const char *options[][2] = {{"vo", "libmpv"}, {"hwdec", "auto-safe"}, {"keep-open", "yes"}, {"osc", "no"}, {"input-default-bindings", "no"}, {"ytdl", "no"}, {"config", "no"}, {"volume-max", "200"}, {"audio-fallback-to-null", "yes"}, {"sub-auto", "fuzzy"}, {"reset-on-next-file", "sub-delay"}, {"sub-font", "Helvetica Neue"}};
+        const char *options[][2] = {{"vo", "libmpv"}, {"hwdec", "auto-safe"}, {"keep-open", "yes"}, {"osc", "no"}, {"input-default-bindings", "no"}, {"ytdl", "no"}, {"config", "no"}, {"volume-max", "200"}, {"audio-fallback-to-null", "yes"}, {"network-timeout", "0"}, {"sub-auto", "fuzzy"}, {"reset-on-next-file", "sub-delay"}, {"sub-font", "Helvetica Neue"}};
         for (size_t i = 0; i < sizeof options / sizeof *options; i++) mpv.set_option_string(engine, options[i][0], options[i][1]);
         if (mpv.initialize(engine) < 0) engine = NULL;
     }
@@ -289,6 +289,7 @@ void fz_do(const char *what_, const char *value) {
         }
     }
     hear();
+    if ([what isEqual:@"stream"]) trouble = nil;
     if ([what isEqual:@"stop"]) {
         trouble = nil;
         if (engine) ask("stop", NULL, NULL);
@@ -296,7 +297,11 @@ void fz_do(const char *what_, const char *value) {
         return;
     }
     if (engine) {
-        if ([what isEqual:@"open"]) ask("loadfile", value, NULL);
+        if ([what isEqual:@"sound"]) {
+            // Beside what is opened next.
+            mpv.command_async(engine, 0, (const char *[]){"change-list", "audio-files", "clr", "", NULL});
+            if (*value) mpv.command_async(engine, 0, (const char *[]){"change-list", "audio-files", "append", value, NULL});
+        } else if ([what isEqual:@"open"] || [what isEqual:@"stream"]) ask("loadfile", value, NULL);
         else if ([what isEqual:@"seek"]) ask("seek", value, "absolute");
         else if ([what isEqual:@"skip"]) ask("seek", value, "relative+exact");
         else if ([what isEqual:@"frame"]) ask("frame-step", NULL, NULL);

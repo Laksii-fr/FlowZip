@@ -10,6 +10,9 @@ export const fileSign = (name, category, kind) => kind === "torrent" ? "torrent"
 const PLAYS = /\.(mp4|m4v|mov|mkv|webm|avi|wmv|mpe?g|m?2?ts|flv|3gp|ogv|mp3|m4a|aac|flac|wav|ogg|opus|wma|aiff?)$/i;
 export const plays = (item) => PLAYS.test(item.path) || (item.kind === "torrent" && ["video", "music"].includes(item.category));
 
+/** Whether the download `item` can be played while it is on its way (`src/stream.rs`). */
+export const watchable = (item) => item.status === "active" && !item.sharing && (item.early || (["file", "torrent"].includes(item.kind) && item.size > 0 && item.downloaded > 0)) && plays(item);
+
 export function bytes(n) {
   if (n == null) return "size unknown";
   let unit = 0;

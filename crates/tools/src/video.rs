@@ -4976,6 +4976,21 @@ impl VideoJob {
         preview_of(&self.progress.lock().unwrap())
     }
 
+    /// What can be played of it now, its sound beside it ([`crate::streams::Watch`]).
+    pub fn watch(&self) -> Option<crate::streams::Watch> {
+        self.current.watch()
+    }
+
+    /// Of that, how many bytes from `at` on are in its part file.
+    pub fn there(&self, at: u64) -> Option<u64> {
+        self.current.there(at)
+    }
+
+    /// It is played, and what is wanted next is at `at`; None: it is played no more.
+    pub fn play_from(&self, at: Option<u64>) {
+        self.current.play_from(at);
+    }
+
     /// The part files a player held as their stream's pieces were all in (copied to the stream's
     /// file instead): Preview's leftovers, to remove once it lets go.
     pub fn preview_kept(&self) -> Vec<PathBuf> {

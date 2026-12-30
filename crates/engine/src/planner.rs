@@ -30,6 +30,15 @@ const SEQ_CHUNK: u64 = 4 << 20;
 const SEQ_SECS: f64 = 4.0;
 /// The longest chunk, so the connections stay near the start of the file.
 const SEQ_CHUNK_MAX: u64 = 64 << 20;
+/// A connection this close before the byte a player waits for ([`Planner::play_from`]) reaches it
+/// sooner than a new request would.
+const SEQ_NEAR: u64 = 256 << 10;
+
+/// While it is played, a connection is given only so much at a time: this at least, or what takes
+/// it `PLAY_SECS`. What the player waits for comes over one of them, at a share of the line's
+/// speed: in long chunks it would wait for all the others' too.
+const PLAY_CHUNK: u64 = 256 << 10;
+const PLAY_SECS: f64 = 1.0;
 
 /// One contiguous part of the file. Positions are byte offsets; ranges are half-open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +134,10 @@ pub struct Planner {
     /// Download from the start onward (Preview): a free connection takes the next `SEQ_CHUNK`
     /// after the first segment that has room, not the upper half of the largest.
     sequential: bool,
+    /// It is being played: in sequential order, by short chunks.
+    playing: bool,
+    /// In sequential order, where a player is: what follows it comes first, then what is before.
+    from: u64,
     /// Sorted by `start`, contiguous, covering `[0, size)`.
     segs: Vec<Segment>,
 }
@@ -150,6 +163,8 @@ impl Planner {
             reconnected_at: None,
             pace: None,
             sequential: false,
+            playing: false,
+            from: 0,
             segs,
         }
     }
@@ -165,29 +180,111 @@ impl Planner {
     /// rest left unassigned) and, free, take the chunks at the start: the head fills first.
     pub fn set_sequential(&mut self, on: bool) {
         self.sequential = on;
-        if !on {
-            return;
+        self.playing = false;
+        self.from = 0;
+        if on {
+            self.gather();
         }
-        let chunk = SEQ_CHUNK.max(self.min_split);
-        let Some(front) = self
+    }
+
+    /// [`set_sequential`](Self::set_sequential) from byte `at` on: a player is there, or waits for
+    /// it. Asked again and again while it waits: the connections only move when none is about to
+    /// bring that byte.
+    pub fn play_from(&mut self, at: u64) {
+        let was = std::mem::replace(&mut self.playing, true);
+        self.sequential = true;
+        // From its block on, where segments are cut.
+        self.from = at / ALIGN * ALIGN;
+        let first = self
             .segs
             .iter()
-            .find(|s| s.unclaimed() > 0)
+            .find(|s| s.end > at && s.unclaimed() > 0)
+            .map(|s| s.worker.is_some() && at <= s.reserved + SEQ_NEAR);
+        if !was || first == Some(false) {
+            self.gather();
+        }
+    }
+
+    /// The bytes from `at` on that are on the disk without a gap.
+    pub fn there(&self, at: u64) -> u64 {
+        let mut to = at;
+        for s in self.segs.iter().filter(|s| s.end > at) {
+            if s.start > to || s.cursor <= to {
+                break;
+            }
+            to = s.cursor;
+            if s.cursor < s.end {
+                break;
+            }
+        }
+        to - at
+    }
+
+    /// How much a connection gets at a time while it is played.
+    fn play_chunk(&self) -> u64 {
+        let least = PLAY_CHUNK.max(self.min_split);
+        let much = (self.pace.unwrap_or(0.0) * PLAY_SECS) as u64 / ALIGN * ALIGN;
+        much.clamp(least, SEQ_CHUNK_MAX.max(least))
+    }
+
+    /// Segment `i` keeps a chunk of what is left of it; the rest is anybody's.
+    fn keep_chunk(&mut self, i: usize) {
+        let (s, chunk) = (self.segs[i], self.play_chunk());
+        // No crumbs.
+        if s.unclaimed() < chunk + chunk / 2 {
+            return;
+        }
+        let cut = (s.reserved + chunk) / ALIGN * ALIGN;
+        self.segs[i].end = cut;
+        self.segs.insert(i + 1, fresh(cut, s.end, None));
+    }
+
+    /// An open segment that `from` is in the middle of is cut there, so that what follows it can
+    /// come first.
+    fn cut_at_from(&mut self) {
+        let at = self.from;
+        let Some(i) = self.segs.iter().position(|s| {
+            let near = if s.worker.is_some() { SEQ_NEAR } else { 0 };
+            s.reserved + near < at && at < s.end
+        }) else {
+            return;
+        };
+        let end = std::mem::replace(&mut self.segs[i].end, at);
+        self.segs.insert(i + 1, fresh(at, end, None));
+    }
+
+    /// Stop the connections that are far from `from`: free, they take what follows it.
+    fn gather(&mut self) {
+        // One connection brings all of it, in order (`make_single`).
+        if self.min_split == u64::MAX {
+            return;
+        }
+        self.cut_at_from();
+        // They are somewhat apart while it is played, as their chunks differ.
+        let chunk = match self.playing {
+            true => 4 * self.play_chunk(),
+            false => SEQ_CHUNK.max(self.min_split),
+        };
+        let missing = |s: &&Segment| s.unclaimed() > 0;
+        let Some(front) = (self.segs.iter().filter(missing))
+            .find(|s| s.end > self.from)
+            .or_else(|| self.segs.iter().find(missing))
             .map(|s| s.reserved)
         else {
             return;
         };
-        // Room at the front for every connection's chunk; the ones past it move there.
-        let window = front + self.active_workers() as u64 * chunk;
+        // Room at the front for every connection's chunk; the ones outside it move there.
+        let window = front..=front + self.active_workers() as u64 * chunk;
         let mut i = 0;
         while i < self.segs.len() {
             let s = self.segs[i];
             // Cut at the next block past what is claimed: the bytes on their way are kept.
             let cut = (s.reserved / ALIGN + 1) * ALIGN;
-            if s.worker.is_some() && s.reserved > window && cut < s.end {
+            if s.worker.is_some() && !window.contains(&s.reserved) && cut < s.end {
                 self.segs[i].end = cut;
                 self.segs.insert(i + 1, fresh(cut, s.end, None));
-                i += 1;
+            } else if s.worker.is_some() && self.playing {
+                self.keep_chunk(i);
             }
             i += 1;
         }
@@ -238,6 +335,8 @@ impl Planner {
             reconnected_at: None,
             pace: None,
             sequential: false,
+            playing: false,
+            from: 0,
             segs,
         })
     }
@@ -287,32 +386,48 @@ impl Planner {
     pub fn assign(&mut self, w: WorkerId, after: Option<u64>) -> Option<Assignment> {
         self.release(w);
 
-        // Sequential (Preview): whichever begins nearer the start, an unassigned segment or what
-        // follows the owner's chunk (`seq_chunk`) in the first segment with room for two; near
-        // the end, where neither is left, the usual rules finish the file.
-        if self.sequential {
+        // Played: the next chunk from where the player is, then what is before that.
+        // Sequential (Preview): whichever begins sooner after `from`, an unassigned segment or
+        // what follows the owner's chunk (`seq_chunk`) in the first segment with room for two;
+        // what is before `from` comes after all that. Near the end, where neither is left, the
+        // usual rules finish the file.
+        if self.playing && self.min_split < u64::MAX {
+            self.cut_at_from();
+            let open = (self.segs.iter().enumerate())
+                .filter(|(_, s)| s.worker.is_none() && s.unclaimed() > 0)
+                .min_by_key(|(_, s)| (s.cursor < self.from, s.cursor))
+                .map(|(i, _)| i);
+            if let Some(i) = open {
+                // What is asked for is what is kept, so its connection is good for the next.
+                self.keep_chunk(i);
+                return Some(self.give(i, w, None));
+            }
+        } else if self.sequential && self.min_split < u64::MAX {
+            self.cut_at_from();
             let base = SEQ_CHUNK.max(self.min_split);
-            let open = self
-                .segs
-                .iter()
-                .position(|s| s.worker.is_none() && s.unclaimed() > 0);
+            let turn = |at: u64| (at < self.from, at);
+            let segs = || self.segs.iter().enumerate();
+            let open = segs()
+                .filter(|(_, s)| s.worker.is_none() && s.unclaimed() > 0)
+                .min_by_key(|(_, s)| turn(s.cursor))
+                .map(|(i, _)| i);
             // Where no owner's whole chunk leaves room, the first with room for two short ones
             // is halved: the order holds to the end of the file.
-            let owned = |s: &&Segment| s.worker.is_some();
-            let split = (self.segs.iter().enumerate())
-                .filter(|(_, s)| owned(s))
-                .find_map(|(i, s)| {
+            let owned = || segs().filter(|(_, s)| s.worker.is_some());
+            let split = owned()
+                .filter_map(|(i, s)| {
                     let chunk = seq_chunk(s, base);
                     (s.unclaimed() >= chunk + base).then_some((i, s.reserved + chunk))
                 })
+                .min_by_key(|(_, mid)| turn(*mid))
                 .or_else(|| {
-                    (self.segs.iter().enumerate())
-                        .filter(|(_, s)| owned(s) && s.unclaimed() >= 2 * base)
+                    owned()
+                        .filter(|(_, s)| s.unclaimed() >= 2 * base)
                         .map(|(i, s)| (i, s.reserved + s.unclaimed() / 2 / ALIGN * ALIGN))
-                        .next()
+                        .min_by_key(|(_, mid)| turn(*mid))
                 });
             match (open, split) {
-                (Some(o), Some((sp, mid))) if self.segs[o].cursor > mid => {
+                (Some(o), Some((sp, mid))) if turn(self.segs[o].cursor) > turn(mid) => {
                     return Some(self.split_at(sp, mid, w));
                 }
                 (Some(o), _) => return Some(self.give(o, w, None)),

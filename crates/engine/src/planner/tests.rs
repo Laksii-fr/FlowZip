@@ -914,3 +914,82 @@ fn spread_leaves_a_split_or_small_download_alone() {
     assert_eq!(p.segments().len(), 3);
     assert!(p.segments().iter().all(|s| s.start % ALIGN == 0));
 }
+
+/// A player skips to 100 MB: every connection goes there, the bytes on their way are kept, and
+/// what was left out comes once the end is reached.
+#[test]
+fn playing_moves_connections_to_where_the_player_is() {
+    const CHUNK: u64 = 256 << 10;
+    let mut p = Planner::new(128 * MB, 16 * 1024);
+    p.play_from(0);
+    for w in 0..4 {
+        let from = u64::from(w) * CHUNK;
+        let a = p.assign(w, None).unwrap();
+        assert_eq!((a.from, a.to), (from, from + CHUNK));
+    }
+    for w in 0..4 {
+        let from = u64::from(w) * CHUNK;
+        assert_eq!(p.claim(w, from, 4096), Claim::Granted(4096));
+        p.commit(w, from + 4096);
+    }
+    assert_eq!((p.there(0), p.there(96), p.there(4096)), (4096, 4000, 0));
+    let at = 100 * MB + 5;
+    p.play_from(at);
+    check_invariants(&p);
+    let mut froms = Vec::new();
+    for w in 0..4 {
+        let (end, had) = (p.end_of(w).unwrap(), u64::from(w) * CHUNK + 4096);
+        assert_eq!(end, had + 4096, "it stops at its next block");
+        p.claim(w, had, MB);
+        assert_eq!(p.commit(w, end), Some(end));
+        froms.push(p.assign(w, Some(end)).unwrap().from);
+        check_invariants(&p);
+    }
+    let first = 100 * MB;
+    let want = [0, 1, 2, 3].map(|n| first + n * CHUNK);
+    assert_eq!(froms, want);
+    // Said again while it waits, nothing moves.
+    let before = p.segments().to_vec();
+    p.play_from(at);
+    assert_eq!(p.segments(), before);
+    // Everything is still given out, what is before it last.
+    let mut wrapped = false;
+    for w in 4.. {
+        let open = p
+            .segments()
+            .iter()
+            .any(|s| s.worker.is_none() && s.cursor < s.end);
+        if !open {
+            break;
+        }
+        let a = p.assign(w, None).unwrap();
+        assert!(a.from >= first || p.there(a.from) == 0);
+        assert!(!wrapped || a.from < first, "{a:?}");
+        wrapped |= a.from < first;
+    }
+    check_invariants(&p);
+    assert!(wrapped);
+}
+
+/// Turned on in the middle of a download, each connection keeps only a chunk of its part.
+#[test]
+fn playing_shortens_what_connections_have() {
+    let mut p = Planner::new(64 * MB, 16 * 1024);
+    p.assign(0, None).unwrap();
+    p.assign(1, None).unwrap();
+    p.play_from(0);
+    check_invariants(&p);
+    assert_eq!(p.end_of(0), Some(256 << 10));
+    assert_eq!(p.end_of(1), Some(32 * MB + 4096));
+}
+
+/// A file that comes over one connection is left to it.
+#[test]
+fn playing_leaves_a_single_connection_alone() {
+    let mut p = Planner::new(64 * MB, 16 * 1024);
+    p.assign(0, None).unwrap();
+    assert!(p.make_single(0));
+    p.play_from(50 * MB);
+    assert_eq!(p.segments().len(), 1);
+    assert!(p.assign(1, None).is_none());
+}

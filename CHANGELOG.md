@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Videos and songs play while they download, from links, from torrents and from web pages such as YouTube:
+  press Play on a download that is on its way, in the list or under it in the small window. Skip ahead and
+  FlowZip fetches that part first; the timeline shows what is there already. A web page's sound is
+  downloaded before its picture, so Play comes up once that is there. Videos that sites send in pieces
+  (HLS) come in order, so skipping ahead in them waits.
+- FlowZip notices a new version within about 10 minutes, and when you come back to its window; it used to
+  look only twice a day, and on a Mac the time asleep didn't count. A notification says so when its window
+  is closed or behind others, once for each version.
+
 ## 0.12.2
 
 - Songs have a screen of their own in the player, which was blank before: the cover, or a note where there is

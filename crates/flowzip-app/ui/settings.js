@@ -67,7 +67,7 @@ const SECTIONS = [
     { key: "open_at_login", name: "Open FlowZip when I log in", hint: "Without its window: it waits by its icon, so what the browser hands over comes up at once." },
     { key: "quit_when_done", name: "Quit when every download has finished", hint: "Stays open if one of them failed." },
     { is: "updates", name: "Updates" },
-    { key: "updates", name: "Look for updates by itself", hint: "Twice a day. Nothing is installed until you say so." },
+    { key: "updates", name: "Look for updates by itself", hint: "Every 10 minutes. FlowZip tells you when there is one, and installs nothing until you say so." },
     { key: "bits", name: "Show speeds in Mbit/s", hint: "As internet providers do." },
     { is: "reset", name: "Restore the default settings", hint: "Your downloads and the main folder stay. Your own categories are removed." },
   ]],

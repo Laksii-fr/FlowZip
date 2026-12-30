@@ -1709,6 +1709,22 @@ impl Torrents {
             .unwrap_or_default()
     }
 
+    /// Its file number `file` (as in `Meta::files`) from byte `at` on, to be read while it
+    /// downloads: a read waits until its piece is there, and the pieces from there on are asked
+    /// for before all others for as long as the reader is kept.
+    pub async fn read(
+        &self,
+        hash: &str,
+        file: usize,
+        at: u64,
+    ) -> Result<impl tokio::io::AsyncRead + Unpin + Send + use<>, TorrentError> {
+        use tokio::io::AsyncSeekExt as _;
+        let h = self.session.get(id(hash)?).ok_or(TorrentError::Unknown)?;
+        let mut stream = h.stream(file).await.map_err(engine)?;
+        (stream.seek(std::io::SeekFrom::Start(at)).await).map_err(engine)?;
+        Ok(stream)
+    }
+
     /// Its librqbit handle as last read: for what doesn't wait on its state (its limits, its
     /// piece order, its metadata). librqbit's own list waits while an add opens the files.
     fn handle(&self, hash: &str) -> Option<Handle> {

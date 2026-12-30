@@ -4,7 +4,7 @@ import { extractPage } from "./extract.js";
 import { modes, queueChoice, THENS } from "./queues.js";
 import { fileIcon, folderOf, icon, make, wear } from "./settings.js";
 import { windowButtons } from "./window.js";
-import { bytes, count, fileSign, from, left, plays, short, speedIn } from "./words.js";
+import { bytes, count, fileSign, from, left, plays, short, speedIn, watchable } from "./words.js";
 
 const { core, event } = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
@@ -252,6 +252,7 @@ function render() {
   $("drag").querySelector(".what-kind").replaceWith(what);
   $("ready-line").hidden = finished || !extract || !item.files || item.local;
   set($("ready-files"), `${count(item.files, "file")} ready to use`);
+  $("watch-line").hidden = finished || many || !watchable(item);
   $("more-facts").hidden = finished;
   $("details").hidden = finished || $("more-facts").getAttribute("aria-expanded") !== "true";
   facts([
@@ -302,6 +303,7 @@ $("cancel").onclick = () => {
   Promise.all(ids.map((id) => call("remove", { id, files: !!view.items.find((i) => i.id === id).local }))).then(() => call("close_small")).catch(said);
 };
 $("hide").onclick = () => finished ? call("open", { id, reveal: true }).catch(said) : call("close_small");
+$("watch-now").onclick = () => call("play", { id }).catch(said);
 $("ready-open").onclick = () => call("open", { id, reveal: false }).catch(said);
 
 // The finished file is dragged out of the window, as from a folder.

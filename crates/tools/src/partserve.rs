@@ -123,6 +123,13 @@ impl Drop for PartServer {
     }
 }
 
+/// A name nobody can guess, for a server's addresses.
+pub fn random_name() -> io::Result<String> {
+    let mut bytes = [0u8; 16];
+    aws_lc_rs::rand::fill(&mut bytes).map_err(|_| io::Error::other("no random numbers"))?;
+    Ok(hex::encode(bytes))
+}
+
 /// A plain HTTP header map of `headers` (the ones that can't be one are left out).
 fn header_map(headers: &[(String, String)]) -> HeaderMap {
     let mut map = HeaderMap::new();
@@ -150,9 +157,7 @@ impl PartServer {
         let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         listener.set_nonblocking(true)?;
         let addr = listener.local_addr()?;
-        let mut bytes = [0u8; 16];
-        aws_lc_rs::rand::fill(&mut bytes).map_err(|_| io::Error::other("no random numbers"))?;
-        let token = hex::encode(bytes);
+        let token = random_name()?;
         let listener = {
             let _in = handle.enter();
             TcpListener::from_std(listener)?
@@ -268,14 +273,14 @@ async fn accept(listener: TcpListener, inner: Arc<Inner>) {
 
 /// A request as ffmpeg sends it: its method, path and the range it asks for.
 #[derive(Debug, PartialEq, Eq)]
-struct Asked {
-    head_only: bool,
-    path: String,
+pub struct Asked {
+    pub head_only: bool,
+    pub path: String,
     /// `bytes=<start>-[<end>]` (the end included).
-    range: Option<(u64, Option<u64>)>,
+    pub range: Option<(u64, Option<u64>)>,
 }
 
-fn parse_request(head: &str) -> Option<Asked> {
+pub fn parse_request(head: &str) -> Option<Asked> {
     let mut lines = head.split("\r\n");
     let mut first = lines.next()?.split(' ');
     let method = first.next()?;
@@ -311,7 +316,7 @@ fn parse_request(head: &str) -> Option<Asked> {
     })
 }
 
-async fn read_head(stream: &mut TcpStream) -> Option<String> {
+pub async fn read_head(stream: &mut TcpStream) -> Option<String> {
     let mut buf = Vec::with_capacity(1024);
     let mut byte = [0u8; 1024];
     loop {
@@ -330,7 +335,7 @@ async fn read_head(stream: &mut TcpStream) -> Option<String> {
     }
 }
 
-async fn reply(stream: &mut TcpStream, status: &str) {
+pub async fn reply(stream: &mut TcpStream, status: &str) {
     let _ = stream
         .write_all(
             format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -718,7 +723,7 @@ async fn pipe_whole(
 
 /// Until ffmpeg closes its side of a read (it sends nothing after its request; what it may send
 /// is read and dropped).
-async fn closed(rd: &mut tokio::net::tcp::ReadHalf<'_>) {
+pub async fn closed(rd: &mut tokio::net::tcp::ReadHalf<'_>) {
     let mut buf = [0u8; 512];
     loop {
         match rd.read(&mut buf).await {

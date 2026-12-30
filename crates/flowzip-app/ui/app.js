@@ -6,7 +6,7 @@ import { fileIcon, folderOf, icon, make, settingsPage, wear } from "./settings.j
 import { inQueue, queueChoice, queueNote, queuesPage, THENS } from "./queues.js";
 import { updates } from "./updates.js";
 import { openDialog, windowButtons } from "./window.js";
-import { bytes, count, fileSign, from, left, plays, short, speedIn } from "./words.js";
+import { bytes, count, fileSign, from, left, plays, short, speedIn, watchable } from "./words.js";
 
 const { core, event } = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
@@ -106,7 +106,7 @@ function makeCard(id) {
   const q = (s) => el.querySelector(s);
   const card = { el, q };
   const ask = (on) => { q(".ask").hidden = !on; q(".acts").hidden = on; if (on) q(".ask .cancel").focus(); };
-  q(".what").ondblclick = () => finished(card.item) && (plays(card.item) ? call("play", { id }) : call("open", { id, reveal: false }));
+  q(".what").ondblclick = () => watchable(card.item) ? call("play", { id }) : finished(card.item) && (plays(card.item) ? call("play", { id }) : call("open", { id, reveal: false }));
   q(".play").onclick = () => call("play", { id });
   q(".toggle").onclick = () => call(["paused", "failed"].includes(card.item.status) || inQueue(view, card.item) ? "resume" : "pause", { id });
   q(".reveal").onclick = () => call("open", { id, reveal: true });
@@ -151,7 +151,7 @@ function offers_of({ q, item }) {
   const { id } = item, there = (name) => !q(name).hidden, press = (name) => () => q(name).click();
   const choose = (text, sign, all, now, run) => ({ text, icon: sign, more: all.map(([value, name]) => ({ text: name, checked: value === now, run: () => run(value) })) });
   return [
-    there(".play") && { text: "Play", icon: "play", run: press(".play") },
+    there(".play") && { text: q(".play").title, icon: "play", run: press(".play") },
     there(".toggle") && { text: q(".toggle").title, icon: q(".toggle use").getAttribute("href").split("#")[1], run: press(".toggle") },
     finished(item) && { text: "Open", icon: "external", run: () => call("open", { id, reveal: false }) },
     there(".reveal") && { text: "Show in folder", icon: "folder-open", run: press(".reveal") },
@@ -262,8 +262,9 @@ function fillCard(card, item) {
   q(".open").hidden = item.status !== "done";
   q(".reveal").hidden = !finished(item) && !(item.kind === "extract" && item.files);
   // Without the pointer on it, a download shows the one button that is most wanted: its last.
-  const play = finished(item) && plays(item);
-  q(".play").hidden = !play;
+  const play = finished(item) && plays(item), early = watchable(item);
+  q(".play").hidden = !play && !early;
+  q(".play").title = early ? "Play while it downloads" : "Play";
   q(".play").classList.toggle("first", play);
   q(".toggle").classList.toggle("first", !play && !!toggle);
   q(".reveal").classList.toggle("first", !play && !toggle);

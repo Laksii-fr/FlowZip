@@ -1,20 +1,30 @@
 //! New versions of FlowZip itself. What a release says of its files (`latest.json`, made by
-//! .github/workflows/release.yml) is looked at now and then; nothing is fetched or installed until
+//! .github/workflows/release.yml) is looked at every few minutes; nothing is fetched or installed until
 //! the user says so, and only what is signed with FlowZip's own key is.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context as _, bail};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter as _, Manager as _};
+use tauri_plugin_notification::NotificationExt as _;
 use tauri_plugin_updater::{Update, UpdaterExt as _};
 
 use crate::manager::Manager;
 use crate::settings::Settings;
 
 const PAGE: &str = "https://github.com/Laksii-fr/FlowZip/releases/latest";
-const EVERY: Duration = Duration::from_secs(12 * 60 * 60);
+/// How long after a look the next one comes: one that failed, as without a connection, is soon
+/// done again, and so is one when the user comes back to the window.
+const EVERY: Duration = Duration::from_secs(10 * 60);
+const SOON: Duration = Duration::from_secs(60);
+
+/// Whether to look again, `ago` after the last time (None: it can't be told).
+fn is_due(ago: Option<Duration>, failed: bool, back: bool) -> bool {
+    ago.is_none_or(|ago| ago >= if failed || back { SOON } else { EVERY })
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -45,20 +55,28 @@ pub struct View {
 struct Inner {
     view: View,
     found: Option<Update>,
-    looked: Option<Instant>,
+    /// When it was last looked, and whether that failed. By the clock on the wall: the other one
+    /// stands still while a Mac sleeps.
+    looked: Option<(SystemTime, bool)>,
 }
 
 pub struct Updates {
     app: AppHandle,
+    /// Where the version the user was told of is kept: each is told once.
+    told: PathBuf,
+    /// The user is back at the window.
+    back: tokio::sync::Notify,
     inner: Mutex<Inner>,
 }
 
 impl Updates {
-    pub fn new(app: AppHandle) -> Updates {
+    pub fn new(app: AppHandle, told: PathBuf) -> Updates {
         let mut inner = Inner::default();
         inner.view.version = app.package_info().version.to_string();
         Updates {
             app,
+            told,
+            back: Default::default(),
             inner: Mutex::new(inner),
         }
     }
@@ -76,38 +94,81 @@ impl Updates {
         let _ = self.app.emit("update", self.view());
     }
 
-    /// Look now and then, if that is wanted. Not being able to is nothing to be told.
-    pub async fn care(&self, settings: &Settings) {
-        let due = self.lock().looked.is_none_or(|at| at.elapsed() > EVERY);
-        if settings.updates && due && self.look(settings).await.is_err() {
-            self.change(|v| v.why = None);
+    /// The user is back at the window: what is new is to be there soon.
+    pub fn is_back(&self) {
+        self.back.notify_one();
+    }
+
+    /// Look every few minutes for as long as FlowZip runs, if that is wanted. Not being able to is
+    /// nothing to be told.
+    pub async fn care(&self, settings: impl Fn() -> Settings) {
+        let mut back = false;
+        loop {
+            let last = self.lock().looked;
+            let ago = last.and_then(|(at, _)| at.elapsed().ok());
+            let settings = settings();
+            if settings.updates && is_due(ago, last.is_some_and(|l| l.1), back) {
+                // Nobody asked: only what it finds is shown.
+                let _ = self.look(&settings, false).await;
+                self.tell();
+            }
+            back = tokio::select! {
+                () = self.back.notified() => true,
+                () = tokio::time::sleep(Duration::from_secs(30)) => false,
+            };
         }
     }
 
-    /// See whether there is a newer one.
-    pub async fn look(&self, settings: &Settings) -> anyhow::Result<()> {
+    /// Say that there is a new version, once, where the button for it isn't being looked at.
+    fn tell(&self) {
+        let Some(new) = self.view().new else { return };
+        let main = self.app.get_webview_window("main");
+        let seen = main
+            .is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false));
+        if seen || std::fs::read_to_string(&self.told).is_ok_and(|told| told == new) {
+            return;
+        }
+        let note = self.app.notification().builder();
+        let note = note
+            .title(format!("FlowZip {new} is here"))
+            .body("Open FlowZip and press Update to install it.");
+        if note.show().is_ok() {
+            let _ = std::fs::write(&self.told, new);
+        }
+    }
+
+    /// See whether there is a newer one. `asked`: by the user, who sees it being looked for.
+    pub async fn look(&self, settings: &Settings, asked: bool) -> anyhow::Result<()> {
         if !matches!(
             self.view().stage,
             Stage::Idle | Stage::Latest | Stage::Found
         ) {
             return Ok(());
         }
-        self.change(|v| (v.stage, v.why) = (Stage::Looking, None));
-        let asked = tokio::time::timeout(Duration::from_secs(30), self.ask(settings)).await;
-        let found = asked.unwrap_or_else(|_| bail!("the server took too long"));
+        if asked {
+            self.change(|v| (v.stage, v.why) = (Stage::Looking, None));
+        }
+        let answer = tokio::time::timeout(Duration::from_secs(30), self.ask(settings)).await;
+        let found = answer.unwrap_or_else(|_| bail!("the server took too long"));
         let mut inner = self.lock();
+        inner.looked = Some((SystemTime::now(), found.is_err()));
+        // The user had the one from before installed meanwhile.
+        if matches!(inner.view.stage, Stage::Getting | Stage::Installing) {
+            return Ok(());
+        }
         let said = match found {
             Ok(found) => {
-                inner.looked = Some(Instant::now());
                 inner.view.stage = match found {
                     Some(_) => Stage::Found,
                     None => Stage::Latest,
                 };
+                inner.view.why = None;
                 inner.view.new = found.as_ref().map(|u| u.version.clone());
                 inner.view.notes = found.as_ref().and_then(|u| u.body.clone());
                 inner.found = found;
                 Ok(())
             }
+            Err(e) if !asked => return Err(e),
             Err(e) => {
                 // One found before is still there.
                 inner.view.stage = match inner.found {
@@ -191,4 +252,17 @@ impl Updates {
         tokio::task::spawn_blocking(move || update.install(bytes)).await??;
         Ok(())
     }
+}
+
+#[test]
+fn updates_are_looked_for_often() {
+    let minutes = |n: u64| Some(Duration::from_secs(n * 60));
+    // At the start, and when the clock was set back.
+    assert!(is_due(None, false, false));
+    assert!(!is_due(minutes(9), false, false));
+    assert!(is_due(minutes(10), false, false));
+    // After a failure, or when the user comes back.
+    assert!(is_due(minutes(1), true, false));
+    assert!(is_due(minutes(1), false, true));
+    assert!(!is_due(minutes(0), true, true));
 }

@@ -4439,6 +4439,8 @@ fn pieces_checks(
             Some(engine(connections)),
         )
         .expect("started");
+        // The connections are told every 200 ms: the few small pieces are to take longer.
+        job.set_speed_limit(Some(400_000));
         let end = Instant::now() + Duration::from_secs(120);
         let mut most = 0;
         let p = loop {

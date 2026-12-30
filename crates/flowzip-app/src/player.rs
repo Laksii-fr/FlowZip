@@ -23,6 +23,11 @@ fn is(path: &Path, kinds: &[&str]) -> bool {
     kinds.iter().any(|k| k.eq_ignore_ascii_case(end))
 }
 
+/// Whether the file at `path` is a video, by its name.
+pub fn is_video(path: &Path) -> bool {
+    is(path, VIDEOS)
+}
+
 /// Whether the file at `path` is a video or a song, by its name.
 pub fn plays(path: &Path) -> bool {
     is(path, VIDEOS) || is(path, SONGS)
@@ -81,13 +86,28 @@ mod window {
     use tauri_plugin_dialog::DialogExt as _;
 
     use super::{APPLES, film, is, system};
+    use crate::manager::Manager;
 
     pub const LABEL: &str = "player";
     const SUBTITLES: [&str; 7] = ["srt", "ass", "ssa", "vtt", "sub", "sup", "txt"];
 
     /// Whether the screen is to stay on, and what keeps it.
     static PLAYS: AtomicBool = AtomicBool::new(false);
+    /// The download that is played while it is on its way.
+    static WATCHED: Mutex<Option<u64>> = Mutex::new(None);
     static AWAKE: Mutex<Option<keepawake::KeepAwake>> = Mutex::new(None);
+
+    fn watched(id: Option<u64>) {
+        *WATCHED.lock().unwrap_or_else(|e| e.into_inner()) = id;
+    }
+
+    /// Nothing on its way is played any more.
+    fn forget(app: &AppHandle) {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            app.state::<crate::stream::Streams>().forget().await;
+        });
+    }
 
     fn said(e: impl std::fmt::Display) -> String {
         e.to_string()
@@ -151,6 +171,8 @@ mod window {
     /// Closed by the user: it is only put away, as the picture stays with its window.
     pub fn put_away(app: &AppHandle) {
         system::run("stop", "");
+        watched(None);
+        forget(app);
         awake(false);
         if let Some(w) = app.get_webview_window(LABEL) {
             let _ = w.hide();
@@ -217,6 +239,21 @@ mod window {
         tauri_plugin_opener::open_path(&film, None::<&str>).map_err(said)
     }
 
+    /// Play the download `id` while it is on its way, from `url` ([`crate::stream`]), with the sound
+    /// at `sound` unless that is empty. Not on the main thread.
+    pub fn play_on_its_way(
+        app: &AppHandle,
+        id: u64,
+        url: &str,
+        sound: String,
+    ) -> Result<(), String> {
+        match start(app, "stream", url, Some((id, sound)))? {
+            true => Ok(()),
+            // What macOS plays by itself wants a finished file.
+            false => Err("FlowZip needs mpv to play it before it is finished.".into()),
+        }
+    }
+
     /// Play the file at `path`, which the system had FlowZip open. If that can't be, the user is told:
     /// asked to open it, the system might only hand it to FlowZip again. Not on the main thread.
     pub fn play_opened(app: &AppHandle, path: &Path) {
@@ -235,9 +272,19 @@ mod window {
 
     /// Play `film` in the player's window. False: there can't be one here.
     fn show(app: &AppHandle, film: &Path) -> Result<bool, String> {
+        start(app, "open", &film.to_string_lossy(), None)
+    }
+
+    /// Have the player's window, and in it `how` ("open" a file, "stream" an address) `film`.
+    fn start(
+        app: &AppHandle,
+        how: &'static str,
+        film: &str,
+        way: Option<(u64, String)>,
+    ) -> Result<bool, String> {
         static ONE: Mutex<()> = Mutex::new(());
         let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-        let alone = cfg!(target_os = "macos") && is(film, APPLES);
+        let alone = cfg!(target_os = "macos") && how == "open" && is(Path::new(film), APPLES);
         if !asked(app, system::has_mpv)? && !alone {
             return Ok(false);
         }
@@ -251,10 +298,16 @@ mod window {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
-        let film = film.to_string_lossy().into_owned();
+        let film = film.to_owned();
+        let (id, sound) = way.unzip();
+        watched(id);
+        if id.is_none() {
+            forget(app);
+        }
         asked(app, move || {
             system::run("pause", "no");
-            system::run("open", &film)
+            system::run("sound", &sound.unwrap_or_default());
+            system::run(how, &film)
         })?;
         Ok(true)
     }
@@ -262,6 +315,16 @@ mod window {
     /// Ask the player for something: "seek" to a second, "pause", "volume" and so on.
     #[tauri::command]
     pub fn player_do(app: AppHandle, what: String, value: String) {
+        // Only FlowZip itself has it play from an address.
+        match what.as_str() {
+            "stream" | "sound" => return,
+            "open" => {
+                watched(None);
+                forget(&app);
+                let _ = app.run_on_main_thread(|| system::run("sound", ""));
+            }
+            _ => {}
+        }
         // One after the other, as they were asked for.
         let _ = app.run_on_main_thread(move || system::run(&what, &value));
     }
@@ -269,7 +332,15 @@ mod window {
     /// How it is.
     #[tauri::command]
     pub async fn player_state(app: AppHandle) -> Result<serde_json::Value, String> {
-        let state = asked(&app, system::state)?;
+        let mut state = asked(&app, system::state)?;
+        let id = *WATCHED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(id) = id {
+            let manager = app.state::<std::sync::Arc<Manager>>();
+            state["download"] = match manager.watched(id) {
+                Some((status, parts)) => serde_json::json!({ "status": status, "parts": parts }),
+                None => serde_json::json!({ "status": "gone", "parts": [] }),
+            };
+        }
         let on = |name: &str| state[name] == true;
         let plays = state["duration"].as_f64().is_some_and(|d| d > 0.0);
         awake(plays && !on("pause") && !on("eof-reached") && is_open(&app));

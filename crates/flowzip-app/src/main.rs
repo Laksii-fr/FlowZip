@@ -14,6 +14,7 @@ mod player;
 mod queues;
 mod settings;
 mod small;
+mod stream;
 #[cfg(test)]
 mod tests;
 mod torrents;
@@ -299,10 +300,19 @@ fn open(manager: Shared, id: u64, reveal: bool) -> Said<()> {
     }
 }
 
-/// Play a finished download: in FlowZip's player where there is one.
+/// Play a download: in FlowZip's player where there is one, and there also before it is finished.
 #[tauri::command]
-async fn play(app: AppHandle, manager: Shared<'_>, id: u64) -> Said<()> {
-    let path = manager.whole(id).ok_or("It isn't finished.")?;
+async fn play(
+    app: AppHandle,
+    manager: Shared<'_>,
+    streams: State<'_, stream::Streams>,
+    id: u64,
+) -> Said<()> {
+    let Some(path) = manager.whole(id) else {
+        let (url, sound) = streams.url(&manager, id).await.map_err(said)?;
+        let sound = sound.map(String::from).unwrap_or_default();
+        return player::play_on_its_way(&app, id, url.as_str(), sound);
+    };
     if !path.exists() {
         return Err(format!("{} was moved or deleted.", path.display()));
     }
@@ -408,7 +418,7 @@ fn update(news: News) -> updates::View {
 
 #[tauri::command]
 async fn look_for_update(news: News<'_>, manager: Shared<'_>) -> Said<()> {
-    news.look(&manager.settings()).await.map_err(said)
+    news.look(&manager.settings(), true).await.map_err(said)
 }
 
 #[tauri::command]
@@ -779,17 +789,15 @@ fn main() {
             extension::refresh(&data);
             app.manage(Data(data.clone(), real));
             app.manage(Ready::default());
-            let news = Arc::new(Updates::new(app.handle().clone()));
+            app.manage(stream::Streams::default());
+            let news = Arc::new(Updates::new(app.handle().clone(), data.join("update-told")));
             app.manage(news.clone());
             if real {
                 let manager = manager.clone();
                 tauri::async_runtime::spawn(async move {
-                    loop {
-                        // Not while everything starts.
-                        tokio::time::sleep(Duration::from_secs(8)).await;
-                        news.care(&manager.settings()).await;
-                        tokio::time::sleep(Duration::from_secs(30 * 60)).await;
-                    }
+                    // Not while everything starts.
+                    tokio::time::sleep(Duration::from_secs(3)).await;
+                    news.care(|| manager.settings()).await;
                 });
             }
             let told = app.handle().clone();
@@ -993,6 +1001,11 @@ fn main() {
                 player::end(app);
             }
         }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Focused(true),
+            ..
+        } if label == "main" => app.state::<Arc<Updates>>().is_back(),
         RunEvent::WindowEvent {
             label,
             event: WindowEvent::Resized(_),

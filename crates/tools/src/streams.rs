@@ -78,6 +78,8 @@ pub struct Stream {
     /// When the site serves it from (yt-dlp's `available_at`, Unix seconds): YouTube's servers
     /// refuse a stream with 403 until the ad it plays before the video would end (#1655).
     pub available_at: Option<u64>,
+    /// Sound alone, without a picture (yt-dlp's `vcodec` is `none`).
+    pub sound: bool,
 }
 
 /// How a stream comes down.
@@ -117,6 +119,14 @@ impl Plan {
     /// yt-dlp's downloader takes it of `requested_formats` before its first request.
     pub fn available_at(&self) -> Option<u64> {
         self.streams.iter().filter_map(|s| s.available_at).max()
+    }
+
+    /// The same streams, those of sound alone first: they are small, and with them there the
+    /// picture can be played as it comes ([`Watch`]).
+    fn sound_first(&self) -> Plan {
+        let mut plan = self.clone();
+        plan.streams.sort_by_key(|s| !s.sound);
+        plan
     }
 }
 
@@ -381,6 +391,7 @@ fn stream(f: &Value, path: PathBuf, duration: Option<f64>) -> Result<Stream, Hel
         headers: headers_of(f),
         kind,
         available_at: number(f, "available_at"),
+        sound: text(f, "vcodec") == Some("none"),
     })
 }
 
@@ -567,12 +578,113 @@ pub struct Current {
     limiter: Arc<mdm_engine::limiter::Limiter>,
     /// An engine download is under way or ending: its resume state isn't saved yet.
     busy: AtomicBool,
+    /// What can be played of it.
+    watch: Mutex<Option<Watched>>,
     /// Part files a program (a player Preview opened) held as their stream's pieces were all
     /// in: copied to the stream's file instead, each left to remove once the program lets go.
     kept: Mutex<Vec<PathBuf>>,
 }
 
+/// The stream with the picture, as [`fetch`] is at it.
+struct Watched {
+    path: PathBuf,
+    sound: Option<PathBuf>,
+    /// It is there, whole.
+    whole: bool,
+    /// Its pieces, when it comes in pieces, and how many there are.
+    pieces: Option<(Arc<crate::pieces::Shared>, usize, Option<u64>)>,
+}
+
+/// What can be played of a video while it downloads: the stream with its picture, once that is
+/// under way.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Watch {
+    /// The file it is saved to; until `whole`, its part file.
+    pub path: PathBuf,
+    /// The file of its sound, when that isn't in it. All of it is there.
+    pub sound: Option<PathBuf>,
+    pub whole: bool,
+    /// None: it comes in pieces, joined from its start, and only the end will tell.
+    pub size: Option<u64>,
+    /// What is there of it: ranges from 0 to 1.
+    pub parts: Vec<(f64, f64)>,
+}
+
 impl Current {
+    /// What can be played now.
+    pub fn watch(&self) -> Option<Watch> {
+        let watch = self.watch.lock().unwrap();
+        let w = watch.as_ref()?;
+        let (mut size, mut parts) = (None, vec![(0.0, 1.0)]);
+        if w.whole {
+            size = std::fs::metadata(&w.path).ok().map(|m| m.len());
+        } else if let Some((pieces, n, estimate)) = &w.pieces {
+            let there = pieces.growing().filter(|g| g.bytes > 0)?.bytes;
+            let all = pieces.total(*n, *estimate).unwrap_or(0).max(there);
+            parts = vec![(0.0, there as f64 / all as f64)];
+        } else {
+            let snap = self.dl.lock().unwrap().as_ref()?.snapshot();
+            let all = snap.size.filter(|n| *n > 0 && snap.downloaded > 0)?;
+            let share = |n: u64| n as f64 / all as f64;
+            let there = snap.segments.iter().filter(|s| s.cursor > s.start);
+            parts = there.map(|s| (share(s.start), share(s.cursor))).collect();
+            size = Some(all);
+        }
+        Some(Watch {
+            path: w.path.clone(),
+            sound: w.sound.clone(),
+            whole: w.whole,
+            size,
+            parts,
+        })
+    }
+
+    /// Of the stream [`Watch`] tells of, while it isn't whole: how many bytes from `at` on are in
+    /// its part file.
+    pub fn there(&self, at: u64) -> Option<u64> {
+        let watch = self.watch.lock().unwrap();
+        match watch.as_ref().filter(|w| !w.whole)?.pieces.as_ref() {
+            Some((pieces, ..)) => Some(pieces.growing()?.bytes.saturating_sub(at)),
+            None => self.dl.lock().unwrap().as_ref()?.there(at),
+        }
+    }
+
+    /// It is played, and what is wanted next is at `at` (None: it is played no more). What comes
+    /// in pieces comes in their order anyway.
+    pub fn play_from(&self, at: Option<u64>) {
+        let watch = self.watch.lock().unwrap();
+        if watch
+            .as_ref()
+            .is_some_and(|w| !w.whole && w.pieces.is_none())
+            && let Some(dl) = self.dl.lock().unwrap().as_ref()
+        {
+            match at {
+                Some(at) => dl.play_from(at),
+                None => dl.set_sequential(false),
+            }
+        }
+    }
+
+    /// [`fetch`] is at stream `i` of `plan`.
+    fn at(&self, plan: &Plan, i: usize) {
+        // Of sound alone, the sound is what is played.
+        let main = plan.streams.iter().position(|s| !s.sound).unwrap_or(0);
+        let sound = plan.streams[..main].last().map(|s| s.path.clone());
+        *self.watch.lock().unwrap() = (i == main).then(|| Watched {
+            path: plan.streams[i].path.clone(),
+            sound,
+            whole: false,
+            pieces: None,
+        });
+    }
+
+    /// The stream [`fetch`] was at is there.
+    fn is_whole(&self) {
+        if let Some(w) = self.watch.lock().unwrap().as_mut() {
+            (w.whole, w.pieces) = (true, None);
+        }
+    }
+
     pub fn new(limit: Option<u64>) -> Current {
         Current {
             dl: Mutex::new(None),
@@ -580,6 +692,7 @@ impl Current {
             limit: Mutex::new(limit),
             limiter: Arc::new(mdm_engine::limiter::Limiter::new(limit)),
             busy: AtomicBool::new(false),
+            watch: Mutex::new(None),
             kept: Mutex::new(Vec::new()),
         }
     }
@@ -728,16 +841,23 @@ pub fn fetch(
     current: &Current,
     report: &dyn Report,
 ) -> Fetched {
+    let plan = &plan.sound_first();
     let mut known: Vec<Option<u64>> = vec![None; plan.streams.len()];
     let mut waited = false;
     for (i, s) in plan.streams.iter().enumerate() {
         if report.stopped() {
             return Fetched::Stopped;
         }
+        // A picture after the first is none to play; the first stays.
+        let first = plan.streams[..i].iter().all(|s| s.sound);
+        if first {
+            current.at(plan, i);
+        }
         let state = mdm_engine::state::state_path(&s.path);
         // Whole already (an earlier run's, its merge not done): yt-dlp takes it as it is.
         if !state.exists() && s.path.is_file() {
             known[i] = std::fs::metadata(&s.path).ok().map(|m| m.len());
+            current.is_whole();
             continue;
         }
         // Before the first request: the site refuses its streams until then (#1655). A run that
@@ -757,7 +877,10 @@ pub fn fetch(
             Kind::File { chunk } => *chunk,
             Kind::Hls { .. } | Kind::Dash(_) => {
                 match fetch_pieces(plan, i, &mut known, engine, relink, current, report) {
-                    Fetched::Done => continue,
+                    Fetched::Done => {
+                        current.is_whole();
+                        continue;
+                    }
                     other => return other,
                 }
             }
@@ -810,7 +933,10 @@ pub fn fetch(
         let out = dl.map(|dl| engine.handle.block_on(dl.wait()));
         current.busy.store(false, Ordering::Release);
         match (ended, out) {
-            (DlState::Done, Some(Ok(o))) if o.path == s.path => known[i] = Some(o.size),
+            (DlState::Done, Some(Ok(o))) if o.path == s.path => {
+                known[i] = Some(o.size);
+                current.is_whole();
+            }
             (DlState::Done, Some(Ok(o))) => {
                 return Fetched::Failed(format!(
                     "the stream was saved as {} instead of {}",
@@ -940,6 +1066,11 @@ fn fetch_pieces(
     *current.pieces.lock().unwrap() = Some(token.clone());
     current.busy.store(true, Ordering::Release);
     let shared = Arc::new(crate::pieces::Shared::default());
+    if let Some(w) = current.watch.lock().unwrap().as_mut()
+        && w.path == s.path
+    {
+        w.pieces = Some((shared.clone(), n, s.size));
+    }
     let task = engine.handle.spawn(crate::pieces::download(
         list,
         crate::pieces::Target::Join(s.path.clone(), s.format_id.clone()),

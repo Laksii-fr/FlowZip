@@ -23,6 +23,7 @@ use url::Url;
 
 use crate::browser::Ask;
 use crate::peek::Peeks;
+use crate::player;
 use crate::queues::{self, Mode, Queue, Then};
 use crate::settings::{Settings, is_junk};
 use crate::torrents::{self, Swarm, Transfer};
@@ -156,6 +157,8 @@ pub struct Row<'a> {
     sharing: bool,
     /// What a video does besides downloading.
     doing: Option<&'static str>,
+    /// A web page's video that can be played already.
+    early: bool,
 }
 
 #[derive(Serialize)]
@@ -402,6 +405,52 @@ fn plain(
     }
 }
 
+/// What is played of a download on its way.
+#[derive(Clone, Debug)]
+pub struct Film {
+    pub name: String,
+    /// None: only its end tells.
+    pub size: Option<u64>,
+    /// Where it is once it is finished; for a web page's video, before its picture and sound are
+    /// joined.
+    pub path: PathBuf,
+    of: Of,
+}
+
+impl Film {
+    /// It is the sound beside a picture.
+    pub fn is_sound(&self) -> bool {
+        self.of == Of::Sound
+    }
+}
+
+/// What a [`Film`] is of its download.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Of {
+    All,
+    /// This file of a torrent.
+    Torrent(usize),
+    /// A web page's video, before it is made into its file.
+    Picture,
+    /// The sound beside that, which is there already.
+    Sound,
+}
+
+/// Where the bytes of a [`Film`] from some place on are to be had.
+pub enum Place {
+    /// In the file that is to be at this path, or is already: this many.
+    Disk(PathBuf, u64),
+    /// In the file that was opened when it was begun to be played: the tools for videos remove it
+    /// once they are done with it. All of it is there.
+    Kept,
+    /// In the running torrent of this name, its file of this number.
+    Torrent(String, usize),
+    /// Nowhere until the download goes on.
+    Nowhere,
+    /// It was taken off the list.
+    Gone,
+}
+
 struct Job {
     work: Work,
     snap: Snapshot,
@@ -430,6 +479,8 @@ struct Inner {
     changed: bool,
     free: Option<u64>,
     queues: Vec<Queue>,
+    /// What the film that was last begun to be played is of its torrent, from 0 to 1.
+    span: (f64, f64),
     /// What is done once nothing is downloading any more.
     after: Then,
     /// What is about to be done with the computer, and when.
@@ -1582,6 +1633,143 @@ impl Manager {
         (own && (item.status == Status::Done || sharing)).then(|| item.path.clone())
     }
 
+    /// What can be played of the download `id`, which is on its way, and the sound to play with it
+    /// when that isn't in it.
+    pub fn film(&self, id: u64) -> anyhow::Result<(Film, Option<Film>)> {
+        const NONE: &str = "There is no video or song in it.";
+        let mut inner = self.lock();
+        let item = inner.items.iter().find(|i| i.id == id);
+        let item = item.context("It is no longer in the list.")?;
+        if item.status != Status::Active {
+            bail!("Resume the download first.");
+        }
+        let mut span = (0.0, 1.0);
+        let film = match (&item.torrent, item.kind) {
+            (Some((hash, folder)), Kind::Torrent) => {
+                let files = self.swarm.files(hash)?;
+                let picked = |name: &String| item.picked.as_ref().is_none_or(|p| p.contains(name));
+                let all: u64 = files.iter().map(|f| f.size).sum();
+                let mut from = 0;
+                let mut films = Vec::new();
+                for (number, f) in files.iter().enumerate() {
+                    let share = |n: u64| n as f64 / all.max(1) as f64;
+                    let its = (share(from), share(from + f.size));
+                    from += f.size;
+                    let name = torrents::name_of(&f.path);
+                    if !f.padding && f.size > 0 && picked(&name) {
+                        films.push((number, name, f, its));
+                    }
+                }
+                // As of a finished one: the largest video, else the first song by its name.
+                let video = films.iter().filter(|f| player::is_video(&f.2.path));
+                let song = films.iter().filter(|f| player::plays(&f.2.path));
+                let film = video.max_by_key(|f| f.2.size);
+                let (number, _, f, its) =
+                    film.or_else(|| song.min_by_key(|f| &f.1)).context(NONE)?;
+                span = *its;
+                Film {
+                    name: torrents::name_of(Path::new(f.path.file_name().unwrap_or_default())),
+                    size: Some(f.size),
+                    path: folder.join(&f.path),
+                    of: Of::Torrent(*number),
+                }
+            }
+            (_, Kind::File) if player::plays(&item.path) => Film {
+                name: item.name.clone(),
+                size: Some(item.size.filter(|size| *size > 0).context(
+                    "Its server doesn't say how large it is, so it only plays once it is finished.",
+                )?),
+                path: item.path.clone(),
+                of: Of::All,
+            },
+            (_, Kind::File) => bail!(NONE),
+            (_, Kind::Video) => {
+                let watch = match inner.jobs.get(&id).map(|j| &j.work) {
+                    Some(Work::Video(v, _)) => v.watch(),
+                    _ => None,
+                };
+                let watch = watch.context(
+                    "It can't be played yet: its picture comes once its sound is there.",
+                )?;
+                let name = item.path.file_name().unwrap_or_default();
+                let picture = Film {
+                    name: torrents::name_of(Path::new(name)),
+                    size: watch.size,
+                    path: watch.path,
+                    of: Of::Picture,
+                };
+                let sound = watch.sound.map(|path| {
+                    anyhow::Ok(Film {
+                        name: "sound".into(),
+                        size: Some(std::fs::metadata(&path)?.len()),
+                        path,
+                        of: Of::Sound,
+                    })
+                });
+                return Ok((picture, sound.transpose()?));
+            }
+            _ => bail!("It only plays once it is finished."),
+        };
+        inner.span = span;
+        Ok((film, None))
+    }
+
+    /// Where `film`, which is what is played of the download `id`, has its bytes from `at` on.
+    pub fn place(&self, id: u64, film: &Film, at: u64) -> Place {
+        let inner = self.lock();
+        let Some(item) = inner.items.iter().find(|i| i.id == id) else {
+            return Place::Gone;
+        };
+        let job = inner.jobs.get(&id).map(|j| &j.work);
+        let whole = item.status == Status::Done || job.is_some_and(Work::sharing);
+        match (job, &item.torrent, film.of) {
+            (_, _, Of::Sound) => Place::Kept,
+            _ if whole && film.of == Of::Picture => Place::Kept,
+            _ if whole => Place::Disk(film.path.clone(), film.size.unwrap_or(at) - at),
+            (Some(Work::Video(v, _)), ..) => match (v.there(at), v.watch()) {
+                (Some(there), _) => Place::Disk(film.path.clone(), there),
+                (None, Some(watch)) if watch.whole => Place::Kept,
+                _ => Place::Nowhere,
+            },
+            (Some(Work::File(d)), ..) => Place::Disk(film.path.clone(), d.there(at).unwrap_or(0)),
+            (Some(Work::Torrent(..)), Some((hash, _)), Of::Torrent(number)) => {
+                Place::Torrent(hash.clone(), number)
+            }
+            _ => Place::Nowhere,
+        }
+    }
+
+    /// The download `id` is played, and what is wanted next of it is at `at`. A torrent knows by
+    /// who reads it.
+    pub fn watch_from(&self, id: u64, at: u64) {
+        match self.lock().jobs.get(&id).map(|j| &j.work) {
+            Some(Work::File(d)) => d.play_from(at),
+            Some(Work::Video(v, _)) => v.play_from(Some(at)),
+            _ => {}
+        }
+    }
+
+    /// The download `id` is played no more.
+    pub fn unwatch(&self, id: u64) {
+        match self.lock().jobs.get(&id).map(|j| &j.work) {
+            Some(Work::File(d)) => d.set_sequential(false),
+            Some(Work::Video(v, _)) => v.play_from(None),
+            _ => {}
+        }
+    }
+
+    /// How the download `id`, which is played, is: what the player shows of it.
+    pub fn watched(&self, id: u64) -> Option<(Status, Vec<(f64, f64)>)> {
+        let inner = self.lock();
+        let item = inner.items.iter().find(|i| i.id == id)?;
+        let parts = match inner.jobs.get(&id).map(|j| &j.work) {
+            Some(Work::Video(v, _)) => v.watch().map_or_else(Vec::new, |w| w.parts),
+            Some(Work::Torrent(..)) => within(&inner.parts(item), inner.span),
+            _ => inner.parts(item),
+        };
+        Some((item.status, parts))
+    }
+
     /// The folder of a ZIP that is extracted as it downloads, when all there is in it is this
     /// one's: its finished files can be told then, also without the server ([`flowzip::ready`]).
     pub fn ready_in(&self, id: u64) -> Option<PathBuf> {
@@ -1851,31 +2039,39 @@ impl Inner {
         ended_now
     }
 
+    /// What is there of `item`: ranges from 0 to 1.
+    fn parts(&self, item: &Item) -> Vec<(f64, f64)> {
+        let share = |n: u64| n as f64 / item.size.unwrap_or(0).max(1) as f64;
+        match self.jobs.get(&item.id) {
+            Some(Job {
+                work: Work::Torrent(t, _),
+                ..
+            }) if !t.now().parts.is_empty() => t.now().parts,
+            Some(j) if matches!(j.work, Work::File(_)) && j.snap.segments.len() > 1 => {
+                let there = j.snap.segments.iter().filter(|s| s.cursor > s.start);
+                there.map(|s| (share(s.start), share(s.cursor))).collect()
+            }
+            _ if item.status == Status::Done => vec![(0.0, 1.0)],
+            _ => vec![(0.0, share(item.downloaded).min(1.0))],
+        }
+    }
+
     fn view(&self) -> View<'_> {
         let items = self.items.iter().map(|item| {
             let job = self.jobs.get(&item.id);
-            let share = |n: u64| n as f64 / item.size.unwrap_or(0).max(1) as f64;
             let torrent = job.and_then(|j| match &j.work {
                 Work::Torrent(t, _) => Some(t.now()),
                 _ => None,
             });
-            let parts = match job {
-                _ if torrent.as_ref().is_some_and(|t| !t.parts.is_empty()) => torrent
-                    .as_ref()
-                    .map(|t| t.parts.clone())
-                    .unwrap_or_default(),
-                Some(j) if matches!(j.work, Work::File(_)) && j.snap.segments.len() > 1 => {
-                    let there = j.snap.segments.iter().filter(|s| s.cursor > s.start);
-                    there.map(|s| (share(s.start), share(s.cursor))).collect()
-                }
-                _ if item.status == Status::Done => vec![(0.0, 1.0)],
-                _ => vec![(0.0, share(item.downloaded).min(1.0))],
-            };
             Row {
                 item,
                 speed: job.map_or(0, |j| j.speed as u64),
                 up: torrent.as_ref().map_or(0, |t| t.up),
                 uploaded: torrent.as_ref().map_or(0, |t| t.uploaded),
+                early: job.is_some_and(|j| match &j.work {
+                    Work::Video(v, _) => v.watch().is_some(),
+                    _ => false,
+                }),
                 // Not before its numbers are in the item too ([`Inner::update`]).
                 doing: match job.map(|j| &j.work) {
                     Some(Work::Video(v, _)) => videos::doing(v),
@@ -1890,7 +2086,7 @@ impl Inner {
                         open.filter(|c| matches!(c.status, Receiving)).count()
                     })
                 }),
-                parts,
+                parts: self.parts(item),
             }
         });
         View {
@@ -1904,6 +2100,21 @@ impl Inner {
             }),
         }
     }
+}
+
+/// Of `parts`, what is in `from..to`, as ranges of that from 0 to 1.
+fn within(parts: &[(f64, f64)], (from, to): (f64, f64)) -> Vec<(f64, f64)> {
+    let its = |at: f64| ((at - from) / (to - from)).clamp(0.0, 1.0);
+    let parts = parts.iter().map(|(a, b)| (its(*a), its(*b)));
+    parts.filter(|(a, b)| a < b).collect()
+}
+
+#[test]
+fn a_films_parts_are_those_of_it_alone() {
+    let parts = [(0.0, 0.375), (0.5, 0.625), (0.75, 1.0)];
+    assert_eq!(within(&parts, (0.25, 0.75)), [(0.0, 0.25), (0.5, 0.75)]);
+    assert_eq!(within(&parts, (0.0, 1.0)), parts);
+    assert!(within(&parts, (0.375, 0.5)).is_empty());
 }
 
 fn ended(state: State) -> bool {

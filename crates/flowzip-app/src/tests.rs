@@ -943,6 +943,8 @@ async fn a_real_video() {
     order.size = small.size;
     let id = m.add(order).unwrap();
     let began = Instant::now();
+    let streams = crate::stream::Streams::default();
+    let mut played = None;
     loop {
         m.tick();
         let i = items(&m).into_iter().find(|i| i["id"] == id).unwrap();
@@ -950,6 +952,14 @@ async fn a_real_video() {
             "{} {} of {} {} {}",
             i["status"], i["downloaded"], i["size"], i["doing"], i["error"]
         );
+        // Played from when it can be, to its end.
+        if played.is_none() && i["early"] == true {
+            let (url, sound) = streams.url(&m, id).await.unwrap();
+            println!("plays, its sound beside it: {}", sound.is_some());
+            let all = url.clone();
+            let picture = tokio::spawn(async move { reqwest::get(all).await?.bytes().await });
+            played = Some((url, sound, picture));
+        }
         if i["status"] == "done" || i["status"] == "failed" {
             assert_eq!(i["status"], "done");
             println!("{} after {:.1?}", i["path"], began.elapsed());
@@ -957,6 +967,17 @@ async fn a_real_video() {
         }
         assert!(began.elapsed() < Duration::from_secs(180));
         tokio::time::sleep(Duration::from_millis(700)).await;
+    }
+    // Its picture and sound were joined and removed; whoever plays them still has them.
+    let (url, sound, picture) = played.expect("it could be played before it was done");
+    let picture = picture.await.unwrap().unwrap();
+    println!("{} bytes of picture", picture.len());
+    let again = async |url| reqwest::get(url).await.unwrap().bytes().await.unwrap();
+    assert!(picture.len() > 10_000 && again(url).await == picture);
+    if let Some(sound) = sound {
+        assert!(again(sound.clone()).await.len() > 1000);
+        streams.forget().await;
+        assert_eq!(part(&sound, 0, "").await.0, 404);
     }
 }
 
@@ -1108,4 +1129,108 @@ async fn what_comes_after_waits_for_the_others_and_can_be_stopped() {
     assert_eq!(m.tick().then, Then::Nothing, "only once");
     add("/gen/20K/f.bin", "f.bin", None, Then::Quit);
     watch(&|_, t| t.then == Then::Quit).await;
+}
+
+/// Bytes `from..=to` of what is at `url`, asked for as a player does; the status with them.
+async fn part(url: &url::Url, from: u64, to: &str) -> (u16, Vec<u8>) {
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let asked = client.get(url.clone());
+    let answer = asked.header("range", format!("bytes={from}-{to}")).send();
+    let answer = answer.await.unwrap();
+    let status = answer.status().as_u16();
+    (status, answer.bytes().await.unwrap().to_vec())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_film_is_played_while_it_downloads() {
+    const SIZE: usize = 48 << 20;
+    let s = LabServer::start(Config::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let streams = crate::stream::Streams::default();
+    let path = "/gen/48M/film.mkv?seed=5&link_rate=6M";
+    let id = m.add(order(&s, path, "film.mkv", Kind::File)).unwrap();
+    until(&m, |i| i[0]["downloaded"].as_u64() > Some(0)).await;
+    let want = bytes(5, SIZE);
+    let (url, sound) = streams.url(&m, id).await.unwrap();
+    assert!(sound.is_none());
+    assert!(url.path().ends_with("/film.mkv"));
+
+    // Its last bytes, where an MP4 may have its index, come long before the rest.
+    let began = Instant::now();
+    let (status, tail) = part(&url, SIZE as u64 - 70_000, "").await;
+    assert_eq!(status, 206);
+    assert!(tail == want[SIZE - 70_000..]);
+    // Then from the middle, and from the start again.
+    for from in [30usize << 20, 0] {
+        let to = from + (1 << 20);
+        let (_, some) = part(&url, from as u64, &to.to_string()).await;
+        assert!(some == want[from..=to]);
+    }
+    m.tick();
+    let now = items(&m);
+    let got = now[0]["downloaded"].as_u64().unwrap();
+    assert_eq!(now[0]["status"], "active", "{:?}", began.elapsed());
+    assert!(got < SIZE as u64 * 3 / 4, "{got} bytes came first");
+
+    // Paused, the player waits, and goes on when the download does, to the file's end.
+    let whole = tokio::spawn({
+        let url = url.clone();
+        async move { part(&url, 0, "").await.1 }
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    m.pause(id);
+    until(&m, |i| i[0]["status"] == "paused").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!whole.is_finished());
+    assert!(streams.url(&m, id).await.is_err());
+    m.resume(id);
+    until(&m, |i| i[0]["status"] == "done").await;
+    assert!(whole.await.unwrap() == want);
+    assert!(std::fs::read(tmp.path().join("saved/film.mkv")).unwrap() == want);
+    // Also once it has its name.
+    assert!(part(&url, 5, "9").await.1 == want[5..=9]);
+
+    // Nothing else is given, and nothing once it is off the list.
+    let mut other = url.clone();
+    other.set_path(&url.path().replacen('/', "/0", 1));
+    assert_eq!(part(&other, 0, "").await.0, 404);
+    assert_eq!(part(&url, SIZE as u64, "").await.0, 416);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_torrents_film_is_played_while_it_downloads() {
+    let tmp = tempfile::tempdir().unwrap();
+    let film = bytes(1, 12 << 20);
+    let files = vec![
+        ("sample.mkv", bytes(2, 1 << 20)),
+        ("the film.mkv", film.clone()),
+    ];
+    let seeder = seeder(tmp.path(), "Films", files).await;
+    let m = open_lab(tmp.path(), seeder.at);
+    let mut settings = m.settings();
+    settings.limit = 2048;
+    m.set(settings).unwrap();
+    let file = tmp.path().join("films.torrent");
+    std::fs::write(&file, &seeder.torrent).unwrap();
+    let look = m.look_at_file(&file).await.unwrap();
+    let id = m.add(m.usual(&look)).unwrap();
+    until(&m, |i| i[0]["downloaded"].as_u64() > Some(0)).await;
+    let streams = crate::stream::Streams::default();
+    let (url, sound) = streams.url(&m, id).await.unwrap();
+    assert!(sound.is_none());
+    assert!(url.path().ends_with("/the%20film.mkv"), "{url}");
+    let from = film.len() - 200_000;
+    assert!(part(&url, from as u64, "").await.1 == film[from..]);
+    m.tick();
+    assert_eq!(items(&m)[0]["status"], "active");
+    assert_eq!(items(&m)[0]["sharing"], false, "its end came first");
+    let mut settings = m.settings();
+    settings.limit = 0;
+    m.set(settings).unwrap();
+    let whole = part(&url, 0, "");
+    let done = until(&m, |i| i[0]["sharing"] == true);
+    let (whole, _) = tokio::join!(whole, done);
+    assert!(whole.1 == film);
+    seeder.session.stop().await;
 }
