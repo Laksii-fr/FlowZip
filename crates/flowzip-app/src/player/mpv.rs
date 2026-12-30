@@ -143,6 +143,8 @@ pub fn start(options: &[(&str, &str)]) -> std::io::Result<Handle> {
         ("ytdl", "no"),
         ("config", "no"),
         ("volume-max", "200"),
+        // Without speakers a song goes on in silence; it would be said to be damaged.
+        ("audio-fallback-to-null", "yes"),
         ("sub-auto", "fuzzy"),
         ("reset-on-next-file", "sub-delay"),
     ];

@@ -4,6 +4,7 @@
 
 - Songs have a screen of their own in the player, which was blank before: the cover, or a note where there is
   none, with the title, the artist and the album. The controls stay there while a song plays.
+- On a computer without speakers or headphones, songs play on in silence. They were said to be damaged.
 
 ## 0.12.1
 

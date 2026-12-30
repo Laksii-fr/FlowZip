@@ -171,7 +171,7 @@ void fz_attach(void *w) {
     if (!engine && find_mpv()) {
         setlocale(LC_NUMERIC, "C");
         engine = mpv.create();
-        const char *options[][2] = {{"vo", "libmpv"}, {"hwdec", "auto-safe"}, {"keep-open", "yes"}, {"osc", "no"}, {"input-default-bindings", "no"}, {"ytdl", "no"}, {"config", "no"}, {"volume-max", "200"}, {"sub-auto", "fuzzy"}, {"reset-on-next-file", "sub-delay"}, {"sub-font", "Helvetica Neue"}};
+        const char *options[][2] = {{"vo", "libmpv"}, {"hwdec", "auto-safe"}, {"keep-open", "yes"}, {"osc", "no"}, {"input-default-bindings", "no"}, {"ytdl", "no"}, {"config", "no"}, {"volume-max", "200"}, {"audio-fallback-to-null", "yes"}, {"sub-auto", "fuzzy"}, {"reset-on-next-file", "sub-delay"}, {"sub-font", "Helvetica Neue"}};
         for (size_t i = 0; i < sizeof options / sizeof *options; i++) mpv.set_option_string(engine, options[i][0], options[i][1]);
         if (mpv.initialize(engine) < 0) engine = NULL;
     }
