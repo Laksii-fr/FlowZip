@@ -310,7 +310,7 @@ async fn downloads_wait_their_turn_and_failures_say_why() {
     let now = until(&m, |i| i[2]["status"] == "failed").await;
     assert!(now[2]["error"].as_str().unwrap().contains("404"), "{now:?}");
 
-    for bad in ["", "ftp://a/b", "not a link", "file:///etc/passwd"] {
+    for bad in ["", "sftp://a/b", "not a link", "file:///etc/passwd"] {
         assert!(m.look(bad, None).await.is_err(), "{bad}");
     }
 }
@@ -1780,4 +1780,24 @@ async fn a_zip_is_changed_by_one_at_a_time_and_stays_locked() {
             .len(),
         1
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_file_on_an_ftp_server_is_downloaded() {
+    use mdm_labserver::ftp::{FtpConfig, FtpServer};
+    let s = FtpServer::start(([127, 0, 0, 1], 0).into(), FtpConfig::default())
+        .await
+        .unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let look = m.look(&s.url("/gen/2M/s3/a.bin"), None).await.unwrap();
+    assert_eq!((look.name.as_str(), look.size), ("a.bin", Some(2 << 20)));
+    m.add(m.usual(&look)).unwrap();
+    let now = until(&m, |i| {
+        i[0]["status"] == "done" || i[0]["status"] == "failed"
+    })
+    .await;
+    assert_eq!(now[0]["status"], "done", "{now:#?}");
+    let path = now[0]["path"].as_str().unwrap();
+    assert_eq!(std::fs::metadata(path).unwrap().len(), 2 << 20);
 }

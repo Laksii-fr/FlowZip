@@ -1292,7 +1292,9 @@ impl Manager {
             local: false,
             locked: false,
             video: None,
-            zip: info.file_name.to_lowercase().ends_with(".zip"),
+            // Only the web gives parts of a file as they are asked for.
+            zip: url.scheme().starts_with("http")
+                && info.file_name.to_lowercase().ends_with(".zip"),
             later: can_unpack(&info.file_name),
             category: settings.category(&info.file_name, &url).to_owned(),
             again,
@@ -2869,7 +2871,7 @@ fn address(text: &str) -> anyhow::Result<Url> {
     let text = text.trim();
     let url = Url::parse(text).or_else(|_| Url::parse(&format!("https://{text}")));
     match url {
-        Ok(u) if matches!(u.scheme(), "http" | "https") && u.has_host() => Ok(u),
+        Ok(u) if matches!(u.scheme(), "http" | "https" | "ftp" | "ftps") && u.has_host() => Ok(u),
         _ => bail!("That isn't a web address. It should start with http:// or https://"),
     }
 }

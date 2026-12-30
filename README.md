@@ -68,6 +68,9 @@ Videos and music open in FlowZip's own player: MP4, MKV, WebM, AVI, MP3, FLAC an
 subtitles, the sound track and the speed. Add a subtitle file of your own, and set its timing, size
 and font.
 
+It goes on where you stopped, plays the next episode by itself, and has an equalizer. A right click
+shows everything it can do, each with its key.
+
 It plays what you already have, too: right-click a video, choose **Open with → FlowZip**, or make it
 your default player.
 
@@ -100,8 +103,15 @@ FlowZip updates and removes them too.
 |---|---|
 | 📦 **Opens almost any archive** | ZIP, RAR, 7z, tar and more. Passwords work for ZIP and 7z, and one file opens without extracting the rest |
 | 🧹 **Frees the space** | Tick *Remove the archive once extracted*, and it goes once every file in it is out, with all of its parts. A 7z gives its room back while it is extracted |
-| 🗜️ **Makes ZIPs** | Drop your files in, and lock them with AES-256 if you like |
-| 🧲 **Torrents** | Magnet links and .torrent files, all of one or only some files |
+| 🗜️ **Makes ZIP and 7z** | Drop your files in, lock them with AES-256 if you like, and cut them into parts |
+| 🩹 **Tests and rescues** | See whether an archive is whole, change what is in a ZIP, and get the good files out of a damaged one |
+| 🧲 **Torrents** | Magnet links and .torrent files: priorities, limits, trackers, peers, encryption, a blocklist, and torrents of your own files |
+| 📡 **Feeds** | Downloads what is new in an RSS or Atom feed by itself |
+| 🕐 **Schedules** | Queues that start and stop by themselves, and another speed limit at certain hours |
+| 🎞️ **Whole playlists** | Tick the videos you want, and all links on a page work the same way |
+| ✂️ **Converts** | A video to MP3, to a smaller one, or a part of it |
+| 🧽 **Frees up space** | Finds old installers, extracted archives and files you have twice |
+| 📱 **From your phone** | A page in your own network to add and pause downloads |
 | 🎬 **Videos from web pages** | The extension finds what a page plays, streams too. Choose the quality, or only the sound. For videos you are allowed to save |
 | 🚀 **Fast** | Several connections for each download, even for one large file inside a ZIP |
 | ⏸️ **Pause and resume** | Also after a restart |

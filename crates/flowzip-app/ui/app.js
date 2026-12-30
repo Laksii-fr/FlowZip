@@ -369,7 +369,7 @@ $("all").onclick = () => {
 /** A file on this computer, as the system or a drop names it. */
 const isPath = (text) => /^(\/|[a-z]:\\|\\\\)/i.test(text);
 const OPENS = /\.(zip|rar|7z|tar|t?gz|t?xz|t?bz2|t?zst|torrent|[rz]\d+|(7z|zip)\.\d+)$/i;
-const LINK = /^(https?:\/\/|magnet:\?)\S+$/i;
+const LINK = /^((?:https?|ftps?):\/\/|magnet:\?)\S+$/i;
 
 let found = null, looks = 0, left_out = new Set(), folder = null, typing;
 const FILES_SHOWN = 300;
@@ -686,7 +686,7 @@ $("link").addEventListener("paste", (e) => {
   const text = e.clipboardData.getData("text").trim();
   if (LINK.test(text)) { e.preventDefault(); openAdd(text); }
 });
-$("url").oninput = () => { forget(); clearTimeout(typing); typing = setTimeout(() => /^(https?:\/\/\S+\.\S+|magnet:\?\S+)/i.test($("url").value.trim()) && lookAt(), 600); };
+$("url").oninput = () => { forget(); clearTimeout(typing); typing = setTimeout(() => /^((?:https?|ftps?):\/\/\S+\.\S+|magnet:\?\S+)/i.test($("url").value.trim()) && lookAt(), 600); };
 $("open-torrent").onclick = $("open-file").onclick = async () => { const path = await call("choose_file"); if (path) openAdd(path); };
 $("unlock-it").onclick = unlock;
 $("password").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); unlock(); } };

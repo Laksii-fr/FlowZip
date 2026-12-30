@@ -21,6 +21,7 @@
   video shows the files it links to instead.
 - A queue starts and stops by itself at the hours and days you choose, and there can be another speed limit
   at certain hours.
+- Links to files on FTP servers can be downloaded.
 - FlowZip can offer to download links you copy. Off until you turn it on in Settings, under Downloads.
 - Create 7z archives, which hide even the names with a password, and cut a ZIP or a 7z into parts.
 - Open an archive of your own to test it, or to add files to a ZIP and delete some from it. From a damaged
