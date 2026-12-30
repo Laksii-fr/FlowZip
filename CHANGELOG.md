@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.2
+
+- Songs have a screen of their own in the player, which was blank before: the cover, or a note where there is
+  none, with the title, the artist and the album. The controls stay there while a song plays.
+
 ## 0.12.1
 
 - FlowZip's player opens videos and music from outside FlowZip too: it is under "Open with" for MP4, MKV,

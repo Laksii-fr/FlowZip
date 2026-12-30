@@ -2,6 +2,10 @@
 <html lang="en"><head><meta charset="utf-8"><title>FlowZip player</title><link rel="stylesheet" href="player.css"><script type="module" src="player.js"></script></head>
 <body>
 <header data-tauri-drag-region><h1 id="title" data-tauri-drag-region></h1></header>
+<div id="song" hidden>
+  <div id="art"><svg id="note" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+  <div class="about"><p id="song-title"></p><p id="song-by"></p><p id="song-album"></p><div class="beats" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div>
+</div>
 <div id="bar" data-glass="18">
   <div class="line">
     <div class="side"><button id="mute" aria-label="Mute"></button><input id="volume" type="range" min="0" max="100" value="100" aria-label="Volume"></div>

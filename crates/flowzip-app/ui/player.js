@@ -39,7 +39,34 @@ function lift() {
   const to = document.body.classList.contains("idle") ? 98 : Math.round(((innerHeight - 134) / innerHeight) * 100);
   if (lift.to !== to) call("sub-pos", (lift.to = to));
 }
-addEventListener("resize", glass);
+addEventListener("resize", () => { glass(); song.key = null; });
+
+// ---- A song: its cover, or a note, and what it is called, where a film has its picture
+const SONGS = /\.(mp3|m4a|aac|flac|wav|ogg|opus|wma|aiff?)$/i;
+function song(tracks) {
+  const pictures = tracks.filter((t) => t.type === "video"), cover = pictures.some((t) => t.selected && (t.albumart || t.image));
+  // Without mpv, on a Mac, only its name says what it is.
+  const is = !now.error && !!now.duration && (tracks.length ? tracks.some((t) => t.type === "audio") && pictures.every((t) => t.albumart || t.image) : SONGS.test(now["media-title"] ?? ""));
+  document.body.classList.toggle("plays", is && !now.pause && !now["eof-reached"]);
+  const key = JSON.stringify([is, cover, now["media-title"], now.metadata]);
+  if (key === song.key) return;
+  song.key = key; song.is = is;
+  $("song").hidden = !is;
+  document.body.classList.toggle("is-song", is);
+  document.body.classList.toggle("bare", is && !cover);
+  let tags = {};
+  try { tags = Object.fromEntries(Object.entries(JSON.parse(now.metadata ?? "{}")).map(([k, v]) => [k.toLowerCase(), v])); } catch { /* it has none */ }
+  $("song-title").textContent = tags.title || (now["media-title"] ?? "").replace(/\.\w{2,4}$/, "");
+  $("song-by").textContent = tags.artist || tags.album_artist || "";
+  $("song-album").textContent = tags.album || "";
+  // mpv draws the cover into the hole, and a film over all of the window.
+  const r = $("art").getBoundingClientRect(), hole = is && cover;
+  const sides = { left: r.left / innerWidth, right: 1 - r.right / innerWidth, top: r.top / innerHeight, bottom: 1 - r.bottom / innerHeight };
+  if (hole || song.hole) for (const [side, much] of Object.entries(sides)) call(`video-margin-ratio-${side}`, hole ? Math.max(0, much).toFixed(4) : 0);
+  if (hole !== !!song.hole) call("panscan", hole ? 1 : 0);
+  song.hole = hole;
+  if (is) awake();
+}
 
 let now = {}, holding = false, idle;
 const fill = (el) => el.style.setProperty("--at", `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
@@ -57,6 +84,7 @@ async function look() {
   $("add-subs").hidden = $("timing").hidden = now.engine !== "mpv";
   const tracks = JSON.parse(now["track-list"] ?? "[]"), key = JSON.stringify(tracks.map((t) => [t.id, t.type, t.selected]));
   if (key !== look.key) { look.key = key; choices(tracks); }
+  song(tracks);
 }
 function choices(tracks) {
   const name = (t) => t.title || (t.lang ? new Intl.DisplayNames("en", { type: "language" }).of(t.lang) : `Track ${t.id}`);
@@ -143,7 +171,7 @@ $("open-tracks").onclick = () => pop("tracks");
 $("open-speed").onclick = () => pop("speed");
 function awake() {
   document.body.classList.remove("idle"); glass(); clearTimeout(idle);
-  idle = setTimeout(() => { if (now.pause || holding || !$("tracks").hidden || !$("speed").hidden || document.querySelector("#bar:hover")) return awake(); document.body.classList.add("idle"); glass(); }, 2600);
+  idle = setTimeout(() => { if (now.pause || song.is || holding || !$("tracks").hidden || !$("speed").hidden || document.querySelector("#bar:hover")) return awake(); document.body.classList.add("idle"); glass(); }, 2600);
 }
 for (const what of ["pointermove", "pointerdown", "keydown"]) addEventListener(what, awake);
 document.body.onclick = (e) => { if (e.target === document.body || e.target === document.documentElement) $("tracks").hidden && $("speed").hidden ? toggle() : pop(null); };

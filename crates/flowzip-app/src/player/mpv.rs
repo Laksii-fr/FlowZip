@@ -26,8 +26,9 @@ const NUMBERS: [&str; 10] = [
     "frame-drop-count",
 ];
 const FLAGS: [&str; 3] = ["pause", "eof-reached", "seeking"];
-const TEXTS: [&str; 11] = [
+const TEXTS: [&str; 12] = [
     "media-title",
+    "metadata",
     "track-list",
     "sub-text",
     "sub-font",

@@ -334,7 +334,7 @@ char *fz_state(void) {
             if (mpv.get_property(engine, name.UTF8String, FORMAT_DOUBLE, &d) >= 0 && isfinite(d)) now[name] = @(d);
         for (NSString *name in @[@"pause", @"eof-reached", @"seeking"])
             if (mpv.get_property(engine, name.UTF8String, FORMAT_FLAG, &flag) >= 0) now[name] = flag == 1 ? @YES : @NO;
-        for (NSString *name in @[@"media-title", @"track-list", @"sub-text", @"sub-font", @"sub-ass-override", @"hwdec-current", @"video-codec", @"audio-codec-name", @"file-format", @"width", @"height"]) {
+        for (NSString *name in @[@"media-title", @"metadata", @"track-list", @"sub-text", @"sub-font", @"sub-ass-override", @"hwdec-current", @"video-codec", @"audio-codec-name", @"file-format", @"width", @"height"]) {
             char *said = mpv.get_property_string(engine, name.UTF8String);
             if (said) now[name] = @(said);
             mpv.free(said);

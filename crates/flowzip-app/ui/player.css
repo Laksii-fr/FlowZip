@@ -8,6 +8,27 @@ header { position: fixed; inset: 0 0 auto; height: 52px; display: grid; place-it
 h1 { font-size: 14px; font-weight: 600; text-shadow: 0 1px 4px rgb(0 0 0 / .6); }
 #bar { position: fixed; left: 50%; bottom: 26px; width: min(700px, calc(100vw - 40px)); padding: 10px 18px 14px; transform: translateX(-50%); border-radius: 18px; background: rgb(24 25 28 / .5); transition: opacity .3s; }
 .idle header, .idle #bar { opacity: 0; pointer-events: none; }
+/* A song has no picture: this is there instead. Its cover is mpv's, seen through the hole that #art is
+   in the ground around it (`song` in player.js). */
+#song { position: fixed; inset: 40px 0 132px; display: flex; align-items: center; justify-content: center; gap: clamp(24px, 4vw, 52px); padding: 0 48px; pointer-events: none; }
+#art { position: relative; flex: none; display: grid; place-items: center; width: clamp(150px, 100vh - 250px, 380px); aspect-ratio: 1; border-radius: 22px; box-shadow: 0 0 0 300vmax #1a1b1e; }
+#art::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12), 0 18px 50px rgb(0 0 0 / .45); }
+.bare #art { background: #7a3fb0; }
+#note { width: 46%; height: 46%; stroke-width: 1.5; filter: none; }
+body:not(.bare) #note { display: none; }
+.about { position: relative; min-width: 0; max-width: 460px; }
+.about p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.about p:empty { display: none; }
+#song-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: clamp(22px, 3.4vw, 34px); line-height: 1.2; font-weight: 650; letter-spacing: -.02em; }
+#song-by { margin-top: 8px; font-size: 17px; color: rgb(255 255 255 / .86); }
+#song-album { margin-top: 2px; font-size: 14px; color: rgb(255 255 255 / .62); }
+.beats { display: flex; align-items: flex-end; gap: 4px; height: 26px; margin-top: 20px; }
+.beats i { width: 5px; height: 100%; border-radius: 3px; background: #6f9ff0; transform: scaleY(.2); transform-origin: bottom; transition: transform .25s; }
+.plays .beats i { animation: beat .9s ease-in-out infinite alternate; }
+.beats i:nth-child(2) { animation-duration: .62s !important; } .beats i:nth-child(3) { animation-duration: .78s !important; } .beats i:nth-child(4) { animation-duration: .54s !important; } .beats i:nth-child(5) { animation-duration: .84s !important; }
+@keyframes beat { from { transform: scaleY(.2); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .plays .beats i { animation: none; transform: scaleY(.6); } }
+.is-song h1 { visibility: hidden; }
 .line { display: flex; align-items: center; justify-content: space-between; }
 .side { display: flex; align-items: center; gap: 6px; width: 170px; }
 .end { justify-content: flex-end; }

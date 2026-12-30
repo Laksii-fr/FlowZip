@@ -23,9 +23,16 @@ closeSync(f);
 const subs = join(dir, "words.srt");
 writeFileSync(subs, "1\n00:00:00,000 --> 00:00:59,000\nHello\n");
 writeFileSync(join(dir, "bad.mp4"), "this is no film");
+// Half a minute of silence, with a name of its own in it.
+const tag = Buffer.from("INFOINAM\x06\0\0\0Waves\0", "latin1"), quiet = Buffer.alloc(8000 * 30, 128), song = join(dir, "song.wav");
+const chunk = (id, data) => { const head = Buffer.alloc(8); head.write(id, "latin1"); head.writeUInt32LE(data.length, 4); return Buffer.concat([head, data]); };
+const format = Buffer.alloc(16);
+[[1, 0], [1, 2], [1, 12], [8, 14]].forEach(([v, at]) => format.writeUInt16LE(v, at));
+[[8000, 4], [8000, 8]].forEach(([v, at]) => format.writeUInt32LE(v, at));
+writeFileSync(song, chunk("RIFF", Buffer.concat([Buffer.from("WAVE"), chunk("fmt ", format), chunk("LIST", tag), chunk("data", quiet)])));
 mkdirSync(data);
 const item = (id, path) => ({ id, url: "https://a.test/f", name: path.split("\\").pop(), kind: "file", status: "done", path, size: 1, downloaded: 1, picked: null, files: 0, skipped: [], error: null, added: 1, finished: 2, category: "video" });
-writeFileSync(join(data, "downloads.json"), JSON.stringify({ items: [item(1, film), item(2, join(dir, "bad.mp4"))], settings: { folder: dir }, queues: [] }));
+writeFileSync(join(data, "downloads.json"), JSON.stringify({ items: [item(1, film), item(2, join(dir, "bad.mp4")), item(3, song)], settings: { folder: dir }, queues: [] }));
 
 // See menu.mjs: only its own settings open the port.
 const { app: { windows: [window] } } = JSON.parse(readFileSync(join(root, "crates/flowzip-app/tauri.conf.json"), "utf8"));
@@ -51,7 +58,7 @@ ConvertTo-Json -Compress @(${points.map(([x, y]) => `$b.GetPixel(${Math.round(x)
 
 try {
   const main = await look(await page("main"));
-  await until("Play buttons", () => main("[...document.querySelectorAll('.play')].filter((b) => !b.hidden).length === 2"));
+  await until("Play buttons", () => main("[...document.querySelectorAll('.play')].filter((b) => !b.hidden).length === 3"));
   await main("window.__TAURI__.core.invoke('play', { id: 1 })");
   const player = await look(await page("player")), ask = (what, more = "") => player(`window.__TAURI__.core.invoke('${what}'${more})`);
   const state = () => ask("player_state"), run = (what, value = "") => ask("player_do", `, { what: '${what}', value: '${value}' }`);
@@ -75,8 +82,11 @@ try {
   is("the controls are over it", bar[1] < 110, { at, middle, bar });
   await main("window.__TAURI__.core.invoke('play', { id: 2 })");
   await until("what is wrong with a bad file", async () => /can't be played/.test((await state()).error ?? ""));
+  await main("window.__TAURI__.core.invoke('play', { id: 3 })");
+  await until("a song's own screen", () => player("!document.getElementById('song').hidden && document.getElementById('song-title').textContent === 'Waves'"));
   await main("window.__TAURI__.core.invoke('play', { id: 1 })");
   await until("the film again", async () => { const s = await state(); return !s.error && s["time-pos"] > 0.3 && !s.pause; });
+  await until("the film without the song's screen", () => player("document.getElementById('song').hidden"));
   await main("window.__TAURI__.core.invoke('plugin:window|close', { label: 'player' })");
   await wait(1500);
   is("closed, it plays no more, and FlowZip goes on", app.exitCode === null && !(await main("window.__TAURI__.core.invoke('player_state')")).duration);
