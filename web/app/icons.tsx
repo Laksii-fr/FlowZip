@@ -26,8 +26,9 @@ export const Icon = ({ name }: { name: IconName }) => (
 /** The logo: a dark tile being unzipped (crates/flowzip-app/icons/icon.svg). */
 export const Mark = () => (
   <svg className="mark" viewBox="0 0 96 96" aria-hidden="true">
-    <rect width="96" height="96" rx="22" fill="#24272e" />
-    <path d="M27 0C28 24 41 36 48 52C55 36 68 24 69 0Z" fill="#ffb938" />
+    <defs><linearGradient id="mark-tile" x2="0" y2="1"><stop stopColor="#3b3f49" /><stop offset="1" stopColor="#17191f" /></linearGradient><linearGradient id="mark-in" x2="0" y2="1"><stop stopColor="#ffcf5c" /><stop offset="1" stopColor="#ffa51f" /></linearGradient></defs>
+    <rect width="96" height="96" rx="22" fill="url(#mark-tile)" stroke="#50535c" strokeWidth="1.5" />
+    <path d="M27 0C28 24 41 36 48 52C55 36 68 24 69 0Z" fill="url(#mark-in)" />
     <rect x="41" y="48" width="14" height="13" rx="4" fill="#fff" /><rect x="44" y="58" width="8" height="24" rx="4" fill="#fff" />
   </svg>
 );

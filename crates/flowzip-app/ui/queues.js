@@ -68,7 +68,7 @@ export function queuesPage({ $, call, get, shown, choose }) {
     const own = make("input", { type: "checkbox", className: "toggle-box", checked: !!q.hours, "aria-label": "Start and stop by itself", onchange: (e) => set({ hours: e.target.checked ? { from: 60, to: 420, days: Array(7).fill(true) } : null }) });
     const [times, days] = q.hours ? hoursFields(q.hours, (hours) => set({ hours })) : [];
     return [
-      make("div", { className: "queue-top" }, make("div", { className: "named-so" }, name, make("p", { textContent: `${queueNote(get(), q)}${q.running ? ", running now" : ""}` })),
+      make("div", { className: "queue-top" }, make("div", { className: "named-so" }, name, make("p", { className: "first-up", textContent: `${queueNote(get(), q)}${q.running ? ", running now" : ""}` })),
         make("button", { type: "button", className: "act", title: "Delete the queue. Its downloads stay in the list.", "aria-label": "Delete the queue", onclick: () => { call("queue_remove", { id: q.id }); choose(null); } }, icon("trash-2")),
         make("button", { type: "button", className: q.running ? "button" : "button blue", onclick: () => call("queue_run", { id: q.id, on: !q.running }) }, icon(q.running ? "pause" : "play"), q.running ? "Stop queue" : "Start queue")),
       make("div", { className: "grp" },

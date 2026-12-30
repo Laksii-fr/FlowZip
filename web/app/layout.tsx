@@ -3,7 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { SITE } from "./site";
 
-const inter = localFont({ src: "./fonts/inter-latin-wght-normal.woff2", weight: "100 900" });
+const inter = localFont({ src: "./fonts/inter-latin-wght-normal.woff2", weight: "100 900", variable: "--inter" });
 
 const title = "FlowZip: free download manager, ZIP and RAR opener";
 const description =
@@ -19,11 +19,11 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
-export const viewport: Viewport = { themeColor: "#ffb938", colorScheme: "light" };
+export const viewport: Viewport = { themeColor: "#08090d", colorScheme: "light" };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={inter.className}>
+    <html lang="en" className={inter.variable}>
       <body>{children}</body>
     </html>
   );

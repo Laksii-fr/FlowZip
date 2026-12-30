@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://www.flowzip.site"><img src=".github/media/hero.png" alt="A zipper opening. Everything else waits for the second half, FlowZip doesn’t. Open the ZIP while it’s still downloading. Free and open source, for Windows, Mac and Linux." width="100%"></a>
+<a href="https://www.flowzip.site"><img src=".github/media/hero.png" alt="Fireworks over a bay. Press Play. It’s still downloading. FlowZip is free and open source, for Windows, Mac and Linux." width="100%"></a>
 
 <br><br>
 
@@ -31,7 +31,7 @@ Normally you download a ZIP, then wait again while it unpacks, with your disk ho
 Finished files are ready while the rest still downloads. WiFi dropped halfway? Whatever is ready
 stays ready, and FlowZip fetches only the rest.
 
-<img src=".github/media/app.gif" alt="FlowZip downloading a ZIP, a torrent and a program. The ZIP's finished files are listed while the rest still downloads." width="100%">
+<img src=".github/media/app.png" alt="FlowZip's list: a film, a ZIP and a torrent on their way. The film has a Play button, and 4,182 files of the ZIP are ready." width="100%">
 
 <br>
 
@@ -45,7 +45,7 @@ stays ready, and FlowZip fetches only the rest.
 <p>Going to bed? Have it <b>shut down your PC when it's done</b>.</p>
 <p><a href="extension/README.md">Get the browser extension →</a></p>
 </td>
-<td width="54%"><img src=".github/media/small-window.gif" alt="The small window: Shut down the computer is chosen for when it is done, then the ZIP downloads and is extracted." width="100%"></td>
+<td width="54%"><img src=".github/media/small-window.png" alt="The small window once a film is downloaded: drag it into a folder or another app, or press Play." width="100%"></td>
 </tr>
 <tr>
 <td width="46%"><img src=".github/media/pick-files.png" alt="Choosing which files of a ZIP to download." width="100%"></td>
@@ -83,7 +83,7 @@ your default player.
 Line downloads up **one by one** or run them **all at once**. When the queue is done, FlowZip can
 close, or your computer can sleep, restart or shut down.
 
-<img src=".github/media/queue.png" alt="A queue called Tonight, with three episodes, that shuts the computer down when it is done." width="100%">
+<img src=".github/media/queue.png" alt="A queue called Tonight, with two downloads, that starts at one in the morning and shuts the computer down when it is done." width="100%">
 
 <br>
 

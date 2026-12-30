@@ -1,16 +1,15 @@
 import Link from "next/link";
-import { MainWindow, SmallWindow } from "./AppWindow";
+import { SmallWindow } from "./AppWindow";
 import { APPS } from "./apps";
 import { DownloadButton, DownloadNote } from "./DownloadButton";
 import { Player, Showing, Strip } from "./Film";
-import { FileIcon, Icon } from "./icons";
+import { FileIcon, Icon, Mark } from "./icons";
 import { Picker } from "./Picker";
-import { latestRelease, REPO, totalDownloads } from "./release";
+import { latestRelease, REPO } from "./release";
 import { Said } from "./Said";
-import { EXTENSION, Foot, Nav, Teeth } from "./Shell";
+import { EXTENSION, Foot, Nav } from "./Shell";
 import { Data, questions, SITE, software } from "./site";
 import { presenting, testimonials } from "./testimonials";
-import { ZipCard } from "./ZipCard";
 import { Zipper } from "./Zipper";
 import "./home.css";
 
@@ -46,73 +45,63 @@ const PIECES = Array.from({ length: 140 }, (_, i) => {
 });
 const pieces = (of: boolean) => PIECES.filter(([here]) => here === of).map(([, d]) => d).join("");
 
-/** The cover, open from the side: a wide one, and one for phones, whose zipper opens downwards. */
-const Opening = () => (
-  <svg className="opening wide" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">
-    <path className="inside" d="M735 0C690 330 640 660 400 806C700 742 1090 846 1440 838V0Z" />
-    <path className="teeth" d="M735 0C690 330 640 660 400 806" /><path className="teeth" d="M400 806C700 742 1090 846 1440 838" /><path className="teeth" d="M400 806C290 868 150 874 0 862" />
-  </svg>
-);
-const SmallOpening = () => (
-  <svg className="opening narrow" viewBox="0 0 390 560" preserveAspectRatio="none" aria-hidden="true">
-    <path className="inside" d="M195 40C170 150 0 130 -14 290V560H404V290C390 130 220 150 195 40Z" />
-    <path className="teeth" d="M195 40C170 150 0 130 -14 290" /><path className="teeth" d="M195 40C220 150 390 130 404 290" />
-  </svg>
-);
-const Pull = () => <svg className="pull" viewBox="-27 -22 54 146" fill="#fff" aria-hidden="true"><rect x="-27" y="-22" width="54" height="52" rx="15" /><rect x="-15" y="20" width="30" height="104" rx="15" /><rect className="hole" x="-6" y="92" width="12" height="18" rx="6" /></svg>;
+/** What to know before it is installed, each with a sign. */
+const KNOW: [sign: React.ReactNode, what: string, text: React.ReactNode][] = [
+  [<><path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z" /><path d="m9 12 2.2 2.2 4-4.2" /></>, "Your system asks first", <>FlowZip isn’t signed with a paid certificate yet. <a href={REPO}>All of its code is public</a>.</>],
+  [<path key="p" d="M9 4.5a2 2 0 0 1 4 0V6h4a1 1 0 0 1 1 1v4h1.5a2 2 0 0 1 0 4H18v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4z" />, "The extension goes in by hand", "It isn’t in the browsers’ stores yet. A button in the settings shows you the three steps."],
+  [<><circle cx="12" cy="12" r="9" /><path d="M10 8.5v7l5.5-3.5z" /></>, "Linux needs mpv to play", "The .deb and .rpm normally bring it along. With the AppImage, install it yourself."],
+  [<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></>, "Some things still wait", "RAR and 7z come out once they are fully downloaded. A few sites send videos in small pieces, and those can’t skip ahead."],
+];
 
-/** A number whose digits roll to their place when the page opens. */
-const Rolling = ({ n }: { n: string }) => (
-  <strong>
-    <span className="unseen">{n}</span>
-    <span className="rolling" aria-hidden="true">{[...n].map((c, i) => /\d/.test(c) ? <span key={i}><i style={{ "--to": c, "--i": i } as React.CSSProperties}>{"0123456789".split("").map((d) => <b key={d}>{d}</b>)}</i></span> : c)}</span>
-  </strong>
-);
-
-/** Two lengths, FlowZip's and the usual way's, true to each other. */
-const Bars = ({ ours, theirs, unit }: { ours: number; theirs: number; unit: string }) => (
-  <ul className="bars">
-    <li><i style={{ width: `calc((100% - 130px) * ${ours / theirs})` }} />FlowZip, {ours} {unit}</li>
-    <li><i style={{ width: "calc(100% - 130px)" }} />Usual, {theirs} {unit}</li>
-  </ul>
+/** One way of doing it, as a line: what it takes, and what of. */
+const Lane = ({ name, sum, parts }: { name: string; sum: string; parts: [share: number, what: string, kind: string][] }) => (
+  <div className="lane"><p><span>{name}</span><span>{sum}</span></p><div>{parts.map(([share, what, kind]) => <i key={what} className={kind} style={{ width: `${share}%` }}>{what}</i>)}</div></div>
 );
 
 export default async function Page() {
-  const [{ version, files }, said, downloads] = await Promise.all([latestRelease(), testimonials(), totalDownloads()]);
+  const [{ version, files }, said] = await Promise.all([latestRelease(), testimonials()]);
   const sizes = Object.fromEntries(Object.entries(files).map(([end, f]) => [end, f.size]));
   return (
     <div className="home">
+      <Nav />
       <Showing>
-        <div className="cover" id="top">
-          <Opening /><Pull />
-          <Nav />
-          <div className="wrap cover-copy">
-            <h1>Press Play. <br />It’s still <br /><span>downloading.</span></h1>
-            <p>FlowZip plays your videos and opens your ZIPs while the rest is still on its way. Free and open source.</p>
-            <div><DownloadButton /><a href="#download">All systems</a></div>
-            {downloads ? <p className="count"><Rolling n={downloads.toLocaleString("en-US")} /> downloads and counting</p> : <p className="small">No ads, no account.</p>}
-          </div>
-          <div className="inside-it" id="player"><SmallOpening /><Pull /><Player /><ZipCard /></div>
-        </div>
-
         <main>
           <Data of={{ "@graph": [software(version), { "@type": "WebSite", "@id": `${SITE}/#site`, url: SITE, name: "FlowZip", inLanguage: "en" }, questions([...QUESTIONS, ...MORE])] }} />
 
-          <section className="wrap skipping">
-            <h2>Skip to the finale. It comes first.</h2>
-            <p>Jump anywhere in a film and FlowZip fetches that part before the rest. From a link, a torrent or a web page.</p>
+          <section className="night cover" id="player">
+            <div className="wrap">
+              <h1>Press Play. <br />It’s still downloading.</h1>
+              <p className="lead">FlowZip plays your videos and opens your ZIPs while the rest is still on its way.</p>
+              <div className="do"><DownloadButton /><a href="#download">All systems</a></div>
+            </div>
+            <Player />
+          </section>
+
+          <section className="night skipping">
+            <div className="wrap"><h2>Skip to the finale. <br />It comes first.</h2><p className="lead">Jump anywhere in a film and FlowZip fetches that part before the rest. From a link, a torrent or a web page.</p></div>
             <Strip />
           </section>
 
-          <section className="dark" id="try">
-            <Zipper><p>Pull the zipper. Every file it has passed is out and ready. The ZIP itself is never saved.</p></Zipper>
+          <section className="opening" id="try">
+            <div className="wrap"><h2>The ZIP is already open.</h2><p className="lead">Every file is unpacked the moment it lands. The ZIP itself is never saved, so you don’t need room for both.</p></div>
+            <Zipper />
           </section>
 
-          <section className="amber" aria-label="Time and space saved">
-            <div className="wrap saved">
-              <div><p className="huge">25 s</p><h2>of your life back, on one ZIP</h2><Bars ours={54} theirs={79} unit="s" /></div>
-              <div><p className="huge">5.4<small> GB</small></p><h2>less disk space needed for it</h2><Bars ours={7.2} theirs={12.6} unit="GB" /></div>
-              <p>Measured on a Mac: a 5.4 GB ZIP at 100 MB/s, against curl and then unzip. Yours will differ with your computer and what is in the ZIP.</p>
+          <section className="wrap race-of" aria-label="Time and space saved">
+            <div className="race">
+              <div>
+                <h2>When it’s downloaded, it’s done.</h2>
+                <p>Others download the ZIP first and unpack it after, with both on your disk. FlowZip does the two at once.</p>
+                <p className="small">Measured on a Mac: a 5.4 GB ZIP at 100 MB/s, against curl and then unzip. Yours will differ with your computer and what is in the ZIP.</p>
+              </div>
+              <div>
+                <h3>25 seconds sooner</h3>
+                <Lane name="FlowZip" sum="54 s" parts={[[68.4, "Download and unpack", "ours"]]} />
+                <Lane name="The usual way" sum="79 s" parts={[[68.4, "Download", "same"], [31.6, "Unpack", "more"]]} />
+                <h3>5.4 GB less space</h3>
+                <Lane name="FlowZip" sum="7.2 GB" parts={[[57.1, "Your files", "ours"]]} />
+                <Lane name="The usual way" sum="12.6 GB" parts={[[57.1, "Your files", "same"], [42.9, "The ZIP", "more"]]} />
+              </div>
             </div>
           </section>
 
@@ -120,10 +109,10 @@ export default async function Page() {
             <div className="wrap">
               <h2>One app for the rest of it</h2>
               <div className="tiles">
-                <article className="list dark"><h3>Everything in one quiet list</h3><p>What is coming, how fast, and what is done. Paste a link and it joins the list.</p><MainWindow /><SmallWindow /></article>
-                <article className="subtitles dark"><h3>Subtitles, put right</h3><p>Add your own, move them by a tenth of a second, choose the size and font. It remembers where you stopped.</p><img src="/pictures/player.webp" alt="FlowZip’s player, with its panel for subtitles and sound." width={1800} height={1013} loading="lazy" /></article>
-                <article className="pick"><h3>Take three files, not a thousand</h3><p>Look inside a ZIP or a torrent before you download it.</p><img src="/pictures/pick-files.webp" alt="A ZIP’s files, some of them ticked to be downloaded." width={1000} height={732} loading="lazy" /></article>
-                <article className="night"><h3>Downloads while you sleep</h3><p>Queues start at the hour you choose, then shut the computer down.</p>
+                <article className="list dark"><h3>Everything in one quiet list</h3><p>What is coming, how fast, and what is done. Paste a link and it joins the list.</p><img src="/pictures/app.webp" alt="FlowZip’s window: a list of downloads, each with how far it is, its speed and what can be done with it." width={2240} height={1480} loading="lazy" /><SmallWindow /></article>
+                <article className="subtitles dark"><h3>Subtitles, put right</h3><p>Add your own, move them by a tenth of a second, choose the size and font. It remembers where you stopped.</p><img src="/pictures/player.webp" alt="FlowZip’s player, with its panel for subtitles and sound." width={1840} height={1036} loading="lazy" /></article>
+                <article className="pick"><h3>Take three files, not a thousand</h3><p>Look inside a ZIP or a torrent before you download it.</p><img src="/pictures/pick-files.webp" alt="A ZIP’s files, some of them ticked to be downloaded." width={1060} height={768} loading="lazy" /></article>
+                <article className="sleep"><h3>Downloads while you sleep</h3><p>Queues start at the hour you choose, then shut the computer down.</p>
                   <svg viewBox="12 12 276 276" aria-hidden="true"><circle cx="150" cy="150" r="138" fill="#24272e" /><path d="M150 150L205 54.7A110 110 0 0 1 95 245.3Z" fill="#ffb938" /><path d="M150 26v14M150 260v14M26 150h14M260 150h14" stroke="#c6c9d1" strokeWidth="7" strokeLinecap="round" /><path d="M150 150L205 54.7" stroke="#fff" strokeWidth="9" strokeLinecap="round" /><circle cx="150" cy="150" r="12" fill="#fff" /></svg></article>
                 <article><h3>A new PC in one go</h3><p>Tick what you need from {APPS.length} well-known apps and press Install. They come from their official sources.</p><Logos of={["Chrome", "VS Code", "Discord", "Spotify", "Steam", "Firefox", "Brave", "Opera"]} /></article>
                 <article><h3>Opens almost any archive</h3><p>Makes ZIP and 7z too, and gets the good files out of a damaged ZIP.</p><div className="kinds" aria-hidden="true">{(["ZIP", "RAR", "7Z", "TAR", "GZ"] as const).map((k) => <FileIcon key={k} kind={k} />)}</div></article>
@@ -136,12 +125,9 @@ export default async function Page() {
           {said && <section className="wrap people" id="people"><Said said={said} sample={presenting} /></section>}
 
           <section className="wrap asked" id="questions">
-            <div className="know dark" id="know">
-              <h2>Good to know before you install</h2>
-              <h3>Your system will ask if you trust it</h3><p>FlowZip isn’t signed with a paid certificate yet. <a href={REPO}>All of its code is public</a>.</p>
-              <h3>The extension goes in by hand</h3><p>It isn’t in the browsers’ stores yet. A button in the settings shows you the three steps.</p>
-              <h3>Linux needs mpv to play</h3><p>The .deb and .rpm normally bring it along. With the AppImage, install it yourself.</p>
-              <h3>Some things still wait</h3><p>RAR and 7z come out once they are fully downloaded. A few sites send videos in small pieces, and those can’t skip ahead.</p>
+            <div className="know" id="know">
+              <h2>Good to know first</h2>
+              {KNOW.map(([sign, what, text]) => <div key={what}><svg viewBox="0 0 24 24" aria-hidden="true">{sign}</svg><div><h3>{what}</h3><p>{text}</p></div></div>)}
             </div>
             <div>
               <h2>Questions</h2>
@@ -150,9 +136,10 @@ export default async function Page() {
             </div>
           </section>
 
-          <section className="dark get" id="download">
+          <section className="night get" id="download">
             <div className="wrap">
-              <h2>Don’t wait for it</h2>
+              <Mark />
+              <h2>Don’t wait for it.</h2>
               <Picker sizes={sizes} />
               <p className="version">{version && <>This is version {version}: <Link href="/patch-notes">see what’s new</Link>. </>}Checksums and earlier versions are <a href={`${REPO}/releases`}>on GitHub</a>.</p>
             </div>

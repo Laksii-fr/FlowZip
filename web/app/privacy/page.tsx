@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { REPO } from "../release";
-import { Foot, Top } from "../Shell";
+import { Foot, Nav } from "../Shell";
 import "./privacy.css";
 
 export const metadata: Metadata = {
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function Privacy() {
   return (
     <>
-      <Top />
+      <Nav />
       <main className="wrap prose">
         <h1>Privacy</h1>
         <p className="lead">FlowZip has no account, no ads and no tracking. What you download is between you and the server it comes from.</p>

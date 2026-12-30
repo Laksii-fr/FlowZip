@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { DownloadButton, DownloadNote } from "../DownloadButton";
 import { GUIDES } from "../guides";
 import { latestRelease } from "../release";
-import { Foot, Top } from "../Shell";
+import { Foot, Nav } from "../Shell";
 import { Data, questions, SITE, software } from "../site";
 import "./guide.css";
 
@@ -27,7 +27,7 @@ export default async function Page(props: Props) {
   const { version } = await latestRelease(), url = `${SITE}/${g.slug}`;
   return (
     <>
-      <Top />
+      <Nav />
       <main className="wrap guide">
         <Data of={{ "@graph": [
           { "@type": "WebPage", "@id": url, url, name: g.title, description: g.description, inLanguage: "en", about: { "@id": `${SITE}/#app` } },

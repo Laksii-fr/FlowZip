@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { type Notes, patchNotes } from "../changelog";
 import { type Area, COMING } from "../coming";
 import { REPO } from "../release";
-import { Foot, Teeth, Top } from "../Shell";
+import { Foot, Nav } from "../Shell";
 import "./patch-notes.css";
 
 export const metadata: Metadata = {
@@ -41,7 +41,6 @@ const Areas = ({ areas }: { areas: Area[] }) => areas.map(({ name, features }) =
 /** The next version, until it is out. */
 const Next = () => (
   <section className="next" id="next" aria-labelledby="next-name">
-    <Teeth />
     <div className="wrap">
       <header>
         <p className="tag">Coming next, not released yet</p>
@@ -52,13 +51,11 @@ const Next = () => (
       <Areas areas={COMING.done} />
     </div>
     <div className="building">
-      <Teeth />
       <div className="wrap">
         <div className="part"><h3>Still being built</h3><p>This is the plan. Some of it may change or come later.</p></div>
         <Areas areas={COMING.building} />
       </div>
     </div>
-    <Teeth />
   </section>
 );
 
@@ -67,7 +64,7 @@ export default async function PatchNotes() {
   const isOut = released.some((n) => n.version!.localeCompare(COMING.version, "en", { numeric: true }) >= 0);
   return (
     <>
-      <Top />
+      <Nav />
       <main className="notes">
         <div className="wrap head-of-notes">
           <h1>Patch notes</h1>

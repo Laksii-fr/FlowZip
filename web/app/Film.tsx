@@ -12,6 +12,8 @@ const STILL: Film = { t: 8.5, there: [[0, 4.2], [7.4, 11]], waits: false, skippe
 /** What is there at the start, in seconds of the film, how much comes in a second, and how much of a
  * part has to be there before it plays. */
 const START: Film = { t: 0, there: [[0, 2.5]], waits: false, skipped: false }, RATE = 1.35, ENOUGH = 1.2;
+/** The first time it begins where the sky is full. */
+const FIRST: Film = { t: 8.2, there: [[0, 10.4]], waits: false, skipped: false };
 const FINALE = 7.6;
 
 const clock = (s: number) => `0:${String(Math.floor(s)).padStart(2, "0")}`;
@@ -50,7 +52,7 @@ export function Showing({ children }: { children: ReactNode }) {
   const watch = useRef((part: Element, on: boolean) => { seen.current[on ? "add" : "delete"](part); setInView(seen.current.size > 0); }).current;
 
   useEffect(() => {
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) { setFilm(START); setPlaying(true); }
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) { setFilm(FIRST); setPlaying(true); }
   }, []);
   useEffect(() => {
     if (!playing || !inView) return;
@@ -87,65 +89,39 @@ function useSeen() {
   return [part, seen] as const;
 }
 
-/** The app's own signs (crates/flowzip-app/ui, the player). */
-const Ten = ({ back }: { back?: boolean }) => (
-  <svg viewBox="0 0 28 28" aria-hidden="true">
-    {back ? <><path d="M14 5.5A9.5 9.5 0 1 1 5.77 10.25" /><path d="M14.6 1.9v7.2L9 5.5z" fill="currentColor" strokeWidth="1" /></> : <><path d="M14 5.5A9.5 9.5 0 1 0 22.23 10.25" /><path d="M13.4 1.9v7.2L19 5.5z" fill="currentColor" strokeWidth="1" /></>}
-    <text x="14" y="18.1" textAnchor="middle" fontSize="8.6" fontWeight="700" fill="currentColor" stroke="none">10</text>
-  </svg>
-);
-
-/** FlowZip's player, small and without sound, with a film that is still downloading. */
+/** The film in the page's own night sky, with FlowZip's player under it, small and without sound: it is still downloading. */
 export function Player() {
   const { film: { t, there, waits }, playing, toggle, seek } = useContext(Context);
   const [stage, seen] = useSeen();
-  // The bar goes away when nobody has moved for a while, and `woken` counts the moves.
-  const [idle, setIdle] = useState(false);
-  const [woken, setWoken] = useState(0);
-  const wake = () => { setIdle(false); setWoken((n) => n + 1); };
-  useEffect(() => {
-    if (!playing || !seen) return;
-    const timer = setTimeout(() => { if (!stage.current?.querySelector(":focus-visible")) setIdle(true); }, 2600);
-    return () => clearTimeout(timer);
-  }, [playing, seen, woken, stage]);
   // Out of view, its picture isn't painted.
   const shown = useRef(t);
   useEffect(() => { if (seen) shown.current = t; });
 
-  const hidden = idle && playing, line = LINES.find(([from, to]) => t >= from && t < to)?.[2];
-  const parts = there.map(([a, b]) => `transparent ${share(a)}, #ffffff66 ${share(a)} ${share(b)}, transparent ${share(b)}`).join(", ");
-  // With a finger, the first tap brings the bar back and only the next one stops the film.
-  const awake = useRef(true);
+  const line = LINES.find(([from, to]) => t >= from && t < to)?.[2], got = there.reduce((n, [a, b]) => n + b - a, 0) / LENGTH;
+  const parts = there.map(([a, b]) => `transparent ${share(a)}, #ffffff73 ${share(a)} ${share(b)}, transparent ${share(b)}`).join(", ");
   // Only reached while something in here has the focus: the page keeps its keys otherwise.
   const key = (e: KeyboardEvent) => {
-    const on = e.target as HTMLElement;
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === " " && !(on instanceof HTMLButtonElement)) toggle();
-    else if (e.key.startsWith("Arrow") && /Left|Right/.test(e.key) && !(on instanceof HTMLInputElement)) seek(t + (e.key === "ArrowLeft" ? -10 : 10));
-    else return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.key !== " " || e.target instanceof HTMLButtonElement) return;
+    toggle();
     e.preventDefault();
-    wake();
   };
   return (
-    <div className={hidden ? "player idle" : "player"} ref={stage} role="group" aria-label="FlowZip’s player, to try" onKeyDown={key} onFocus={wake}
-      onPointerMove={(e) => { if (e.pointerType === "mouse") wake(); }} onPointerDown={(e) => { awake.current = !hidden || e.pointerType === "mouse"; wake(); }}>
-      <Fireworks t={seen ? t : shown.current} />
-      <div className="film" onClick={() => { if (awake.current) toggle(); }} />
-      {waits && <p className="film-waits">Fetching this part first</p>}
-      {line && <p className="subtitle"><span>{line}</span></p>}
+    <div className="stage" ref={stage} role="group" aria-label="FlowZip’s player, to try" onKeyDown={key}>
+      <div className="sky" onClick={toggle}>
+        <img src="/pictures/film.webp" alt="Two people on a jetty watch fireworks over a bay." width={2400} height={1270} fetchPriority="high" />
+        <Fireworks t={seen ? t : shown.current} />
+      </div>
+      {waits && <p className="film-waits">Getting this part first</p>}
+      {line && <p className="subtitle">{line}</p>}
       <div className="film-bar">
+        <button type="button" aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">{playing ? <><rect x="6" y="4.5" width="4.4" height="15" rx="1.4" /><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.4" /></> : <path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2z" />}</svg>
+        </button>
         <div>
-          <button type="button" className="ten" aria-label="Back 10 seconds" onClick={() => seek(t - 10)}><Ten back /></button>
-          <button type="button" className="big" aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none">{playing ? <><rect x="6" y="4.5" width="4.4" height="15" rx="1.4" /><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.4" /></> : <path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2z" />}</svg>
-          </button>
-          <button type="button" className="ten" aria-label="Forward 10 seconds" onClick={() => seek(t + 10)}><Ten /></button>
-        </div>
-        <div className="film-time">
-          <span>{clock(t)}</span>
+          <p><b>Lights over the Bay</b><span>{got > 0.995 ? "Downloaded" : `${Math.round(got * 100)}% downloaded`}</span></p>
           <input type="range" min={0} max={LENGTH} step={0.1} value={Math.round(t * 10) / 10} aria-label="Position" aria-valuetext={`${Math.floor(t)} of ${LENGTH} seconds`}
             style={{ "--at": share(t), "--there": `linear-gradient(90deg, ${parts})` } as React.CSSProperties} onChange={(e) => seek(+e.target.value)} />
-          <span>-{clock(Math.ceil(LENGTH - t))}</span>
+          <p><span>{clock(t)}</span><span>{clock(LENGTH)}</span></p>
         </div>
       </div>
     </div>
@@ -175,7 +151,7 @@ export function Strip() {
         })}
       </div>
       <div className="strip-says">
-        <p role="status">{waits ? "Fetching this part first." : skipped ? "You skipped ahead, and that part came first." : "It plays while it downloads. Skip ahead."}</p>
+        <p role="status">{waits ? "Getting this part first." : skipped ? "You skipped ahead, and that part came first." : "It plays while it downloads. Skip ahead."}</p>
         <button type="button" className="button" onClick={() => seek(FINALE, true)}>Skip to the finale</button>
       </div>
     </>

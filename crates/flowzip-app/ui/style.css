@@ -7,7 +7,7 @@
   color-scheme: light dark;
   --ground: #ffffff;
   --panel: #f3f4f7;
-  --field: #ffffff;
+  --field: #ffffff; --thumb: #ffffff;
   --raised: #e9ebf0;
   --chosen: #e2e4ea;
   --line: #e3e4e9;
@@ -34,7 +34,7 @@
   :root {
     --ground: #1b1c20;
     --panel: #26272c;
-    --field: #2f3037;
+    --field: #2f3037; --thumb: #5b5d68;
     --raised: #34353c;
     --chosen: #3b3c45;
     --line: #36373e;
@@ -198,7 +198,7 @@ body:not(.folded) #unfold { display: none; }
 main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; }
 .tabs { display: inline-flex; padding: 3px; border-radius: 99px; background: var(--raised); }
 .tabs button { height: 28px; padding: 0 15px; border: 0; border-radius: 99px; background: none; font-size: 13px; font-weight: 500; white-space: nowrap; }
-.tabs button[aria-pressed=true] { background: var(--field); box-shadow: 0 1px 4px rgb(0 0 0 / .15); }
+.tabs button[aria-pressed=true] { background: var(--thumb); box-shadow: 0 1px 4px rgb(0 0 0 / .15); }
 .tabs .mono { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--text-3); }
 
 /* Downloads: a list, in three parts */
@@ -320,10 +320,11 @@ h3 { font-size: 14.5px; font-weight: 600; line-height: 1.35; letter-spacing: -.0
 .queue-top { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 14px; }
 .queue-top input { display: block; width: 100%; margin-left: -8px; padding: 0 8px; border: 0; border-radius: 10px; background: none; user-select: text; }
 .queue-top input:hover { background: var(--panel); }
+.first-up::first-letter { text-transform: uppercase; }
 .modes { display: inline-flex; padding: 3px; border-radius: 99px; background: var(--raised); }
 .field > .modes { justify-self: start; }
 .modes label { position: relative; display: grid; place-items: center; height: 28px; padding: 0 15px; border-radius: 99px; font-size: 13px; font-weight: 500; white-space: nowrap; }
-.modes label:has(:checked) { background: var(--field); box-shadow: 0 1px 4px rgb(0 0 0 / .15); }
+.modes label:has(:checked) { background: var(--thumb); box-shadow: 0 1px 4px rgb(0 0 0 / .15); }
 .modes label:has(:focus-visible), .kinds label:has(:focus-visible), .looks label:has(:focus-visible) .look { outline: 3px solid color-mix(in srgb, var(--bar) 65%, transparent); outline-offset: 1px; }
 .modes input, .kinds input, .looks input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 /* One of two, each said in full */
@@ -349,7 +350,7 @@ h3 { font-size: 14.5px; font-weight: 600; line-height: 1.35; letter-spacing: -.0
 #apps-list .nothing { padding: 20px 0; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 12px; }
 .cards:first-child { padding-top: 10px; }
-.app { position: relative; display: grid; grid-template-rows: auto auto 1fr; gap: 12px; height: 100%; padding: 16px; border-radius: 20px; background: var(--panel); }
+.app { position: relative; display: grid; grid-template: auto auto 1fr / minmax(0, 1fr); gap: 12px; height: 100%; padding: 16px; border-radius: 20px; background: var(--panel); }
 label.app:hover { background: var(--raised); }
 label.app:has(:focus-visible) { outline: 3px solid color-mix(in srgb, var(--bar) 65%, transparent); outline-offset: 2px; }
 .app input[type=checkbox] { position: absolute; top: 16px; right: 16px; width: 22px; height: 22px; border-radius: 50%; outline: 0; }
