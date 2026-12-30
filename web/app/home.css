@@ -64,7 +64,7 @@
 .tiles .dark > p { color: var(--light); }
 .tiles .list { grid-column: 1 / -1; height: 470px; }
 .tiles .list > :is(h3, p) { max-width: 290px; }
-.tiles .list > img { position: absolute; left: 400px; top: 56px; width: calc(100% - 400px); height: auto; border-radius: 14px 0 0; }
+.tiles .list > img { position: absolute; left: 400px; top: 56px; width: max(720px, 100% - 400px); height: auto; border-radius: 14px 0 0; }
 .tiles .subtitles { grid-column: span 7; height: 560px; background: #0a0c12; }
 .tiles .subtitles > p { max-width: 440px; }
 .tiles .subtitles img { position: absolute; left: 36px; top: 218px; width: 900px; height: auto; border-radius: 14px 0 0; }
@@ -176,7 +176,7 @@ details p { padding: 0 40px 24px 0; color: var(--grey); }
   .tiles { gap: 14px; margin-top: 36px; }
   .tiles article { padding: 28px 24px; }
   .tiles .pick { height: 430px; }
-  .tiles .pick img { left: 24px; width: calc(100% - 48px); height: 230px; }
+  .tiles .pick img { left: 24px; width: calc(100% - 48px); height: 230px; object-position: left top; }
   .tiles .subtitles { height: 520px; }
   .tiles .subtitles img { left: 24px; top: 250px; width: 620px; }
   .tiles .torrents svg { left: 24px; bottom: 28px; width: calc(100% - 48px); }
