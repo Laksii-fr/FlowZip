@@ -54,6 +54,7 @@ fn order(s: &LabServer, path: &str, name: &str, kind: Kind) -> Order {
         queue: None,
         start: None,
         then: Then::Nothing,
+        rescue: false,
     }
 }
 
@@ -765,6 +766,8 @@ async fn a_file_is_opened_from_inside_an_archive() {
         folder: tmp.path().to_owned(),
         press: Press::Normal,
         password: Some("right".into()),
+        seven: false,
+        split: None,
     };
     m.pack(order).unwrap();
     until(&m, |i| i[0]["status"] == "done").await;
@@ -849,6 +852,8 @@ async fn a_zip_is_made_and_opened_again() {
         folder: got.folder,
         press: Press::Normal,
         password: Some("sesame".into()),
+        seven: false,
+        split: None,
     };
     let id = m.pack(order.clone()).unwrap();
     let now = until(&m, |i| i[0]["status"] == "done").await;
@@ -893,6 +898,8 @@ async fn a_zip_is_never_made_without_the_password_it_was_to_have() {
             folder: tmp.path().into(),
             press: Press::Normal,
             password: Some("sesame".into()),
+            seven: false,
+            split: None,
         })
         .unwrap();
     until(&m, |i| i[0]["downloaded"].as_u64() > Some(0)).await;
@@ -1524,4 +1531,64 @@ fn mdm_tools_there() -> bool {
             .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
     };
     has("yt-dlp") && has("ffmpeg")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn archives_are_made_changed_tested_and_rescued() {
+    let tmp = tempfile::tempdir().unwrap();
+    let m = open(tmp.path());
+    let dir = tmp.path().join("mine");
+    std::fs::create_dir(&dir).unwrap();
+    for n in 1..5u8 {
+        std::fs::write(dir.join(format!("{n}.bin")), bytes(n.into(), 700_000)).unwrap();
+    }
+    let order = |seven, split| PackOrder {
+        sources: vec![dir.clone()],
+        name: "Mine".into(),
+        folder: tmp.path().into(),
+        press: Press::Fast,
+        password: None,
+        seven,
+        split,
+    };
+    // In parts, which are its size together and go together.
+    let id = m.pack(order(true, Some(1))).unwrap();
+    let now = until(&m, |i| i[0]["status"] == "done").await;
+    let first = tmp.path().join("Mine.7z.001");
+    assert_eq!(now[0]["path"], first.to_str().unwrap());
+    assert!(
+        now[0]["size"].as_u64().unwrap() > 2_700_000 && tmp.path().join("Mine.7z.003").exists()
+    );
+    let look = m.look(first.to_str().unwrap(), None).await.unwrap();
+    assert_eq!(look.files.unwrap().len(), 4);
+    assert_eq!(m.whole(id), Some(first));
+
+    m.pack(order(false, None)).unwrap();
+    until(&m, |i| i[1]["status"] == "done").await;
+    let zip = tmp.path().join("Mine.zip");
+    m.change_zip(zip.clone(), vec!["mine/1.bin".into()], vec![], None)
+        .unwrap();
+    let now = until(&m, |i| i[2]["status"] == "done").await;
+    assert_eq!(
+        (&now[2]["own"], &now[2]["files"]),
+        (&false.into(), &3.into())
+    );
+    assert!(m.change_zip(zip.clone(), vec![], vec![], None).is_err());
+
+    // Cut off in its last file.
+    let whole = std::fs::read(&zip).unwrap();
+    std::fs::write(&zip, &whole[..whole.len() - 300_000]).unwrap();
+    m.rescue(&zip).unwrap();
+    let now = until(&m, |i| i[3]["status"] == "done").await;
+    assert_eq!(
+        (
+            &now[3]["files"],
+            now[3]["skipped"].as_array().unwrap().len()
+        ),
+        (&2.into(), 1)
+    );
+    let out = std::path::PathBuf::from(now[3]["path"].as_str().unwrap());
+    assert!(out.ends_with("Mine (rescued)"));
+    assert!(std::fs::read(out.join("mine/2.bin")).unwrap() == bytes(2, 700_000));
+    assert!(zip.exists(), "the damaged one stays");
 }

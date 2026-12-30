@@ -12,6 +12,7 @@ fn main() {
         },
         password: Some(args[2].clone()).filter(|p| !p.is_empty()),
         skip: None,
+        ..How::default()
     };
     let began = std::time::Instant::now();
     let made = start(

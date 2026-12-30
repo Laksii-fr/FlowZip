@@ -88,6 +88,69 @@ async fn gather(manager: Shared<'_>, paths: Vec<PathBuf>) -> Said<Gathered> {
     manager.gather(paths).await.map_err(said)
 }
 
+/// Take files out of the user's own ZIP, and put others in.
+#[tauri::command]
+fn change_zip(
+    manager: Shared,
+    path: PathBuf,
+    without: Vec<String>,
+    sources: Vec<PathBuf>,
+    password: Option<String>,
+) -> Said<u64> {
+    manager
+        .change_zip(path, without, sources, password)
+        .map_err(said)
+}
+
+#[tauri::command]
+fn rescue(manager: Shared, path: PathBuf) -> Said<u64> {
+    manager.rescue(&path).map_err(said)
+}
+
+/// The archive that is being tested.
+#[derive(Default)]
+struct Testing(Mutex<Option<Arc<flowzip::unpack::Unpacking>>>);
+
+/// Read all of an archive: how many files are whole, and which aren't. How far it is, is said as
+/// "tested". None: it was stopped.
+#[tauri::command]
+async fn test_archive(
+    app: AppHandle,
+    testing: State<'_, Testing>,
+    path: PathBuf,
+    password: Option<String>,
+) -> Said<Option<(u64, Vec<String>)>> {
+    use flowzip::unpack::End;
+    let test = Arc::new(flowzip::care::test(path, password));
+    let one = |new| {
+        std::mem::replace(
+            &mut *testing.0.lock().unwrap_or_else(|e| e.into_inner()),
+            new,
+        )
+    };
+    if let Some(before) = one(Some(test.clone())) {
+        before.stop();
+    }
+    loop {
+        match test.end() {
+            Some(End::Done(bad)) => return Ok(Some((test.files(), bad))),
+            Some(End::Stopped) => return Ok(None),
+            Some(End::Failed(why)) => return Err(why),
+            None => {}
+        }
+        let (done, all) = test.progress();
+        let _ = app.emit("tested", done as f64 / all.unwrap_or(0).max(1) as f64);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    }
+}
+
+#[tauri::command]
+fn stop_test(testing: State<Testing>) {
+    if let Some(test) = testing.0.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        test.stop();
+    }
+}
+
 #[tauri::command]
 fn pack(manager: Shared, order: PackOrder) -> Said<u64> {
     manager.pack(order).map_err(said)
@@ -917,6 +980,7 @@ fn main() {
             app.manage(Data(data.clone(), real));
             app.manage(Ready::default());
             app.manage(stream::Streams::default());
+            app.manage(Testing::default());
             app.manage(history::History::open(&data));
             let feeds = Arc::new(feeds::Feeds::open(&data));
             app.manage(feeds.clone());
@@ -1114,6 +1178,10 @@ fn main() {
             ban,
             make_torrent,
             choose_blocklist,
+            change_zip,
+            rescue,
+            test_archive,
+            stop_test,
             add_videos,
             add_links,
             feeds,

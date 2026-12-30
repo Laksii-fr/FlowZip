@@ -391,7 +391,10 @@ function forget() {
   found = null;
   $("open-torrent").hidden = false;
   $("fetch-tools").hidden = true;
-  $("found").hidden = $("looking").hidden = $("add-error").hidden = true;
+  $("found").hidden = $("looking").hidden = $("add-error").hidden = $("care-rescue").hidden = $("care-rescue-too").hidden = true;
+  care.sure = 0;
+  careSays("");
+  if (care.testing) call("stop_test");
   fillStart();
 }
 
@@ -411,6 +414,7 @@ async function lookAt() {
     const text = String(e);
     if (text === "video-tools") return offerTools();
     $("add-error").textContent = `${text[0].toUpperCase()}${text.slice(1)}`;
+    $("care-rescue-too").hidden = !isPath(url) || !/\.zip(\.001)?$/i.test(url);
     $("add-error").hidden = false;
   } finally {
     if (mine === looks) $("looking").hidden = true;
@@ -660,6 +664,11 @@ function fillStart() {
   const tight = need != null && !folder && view.free != null && need > view.free;
   // The user's own archive can go, once all of it is out.
   const removable = !!found?.local && !(picking() && left_out.size > 0);
+  $("care").hidden = !found?.local || !found.files || found.locked;
+  const zip = /\.zip$/i.test($("url").value) && !/^\/.*\/data\/opened\//.test($("url").value), some = picking() ? picked().length : 0;
+  $("care-add").hidden = $("care-delete").hidden = !zip;
+  $("care-delete").disabled = !some || some === found?.files?.length;
+  $("care-delete").textContent = Date.now() < care.sure ? `Really delete ${count(some, "file")}?` : "Delete the ticked ones from it";
   $("remove-field").hidden = !removable;
   $("start").textContent = !found ? "Check link" : found.local ? (removable && $("remove").checked ? "Extract and remove" : "Extract") : $("add-queue").value ? "Add to queue" : extract ? "Download and extract" : "Download";
   $("start").disabled = none || !!found?.locked || (!found && isPath($("url").value)) || !!(found?.torrent && found.again);
@@ -711,7 +720,40 @@ $("add-form").onsubmit = async (e) => {
   $("start").disabled = false;
 };
 
-// ---- Create a ZIP
+// ---- An archive of the user's own: whether it is whole, what is in it, and what can be rescued of it
+const care = { sure: 0, testing: false };
+const careSays = (text) => { $("care-said").textContent = text; $("care-said").hidden = !text; };
+$("care-test").onclick = async () => {
+  if (care.testing) return call("stop_test");
+  const mine = looks;
+  care.testing = true;
+  $("care-test").textContent = "Stop the test";
+  careSays("Reading all of it…");
+  try {
+    const got = await call("test_archive", { path: $("url").value, password: found.password ?? null }, true);
+    if (mine !== looks) return;
+    const [good, bad] = got ?? [];
+    careSays(!got ? "" : !bad.length ? `${good === 1 ? "Its file is" : `All ${good.toLocaleString("en")} files are`} whole.` : `Damaged: ${bad.slice(0, 5).join(", ")}${bad.length > 5 ? ` and ${bad.length - 5} more` : ""}. ${count(good, "file")} whole.`);
+    $("care-rescue").hidden = !bad?.length || !/\.zip(\.001)?$/i.test($("url").value);
+  } catch (e) { if (mine === looks) careSays(`${e}.`); }
+  finally { care.testing = false; $("care-test").textContent = "Test the archive"; }
+};
+event.listen("tested", (e) => { if (care.testing) careSays(`Reading all of it: ${Math.floor(e.payload * 100)}%`); });
+const changed = async (without, from) => {
+  const id = await call("change_zip", { path: $("url").value, without, sources: from, password: found.password ?? null });
+  if (id != null) { $("add").close(); showSettings(false); }
+};
+$("care-add").onclick = async () => { const from = await call("choose_sources", { folders: false }); if (from?.length) changed([], from); };
+$("care-delete").onclick = () => {
+  if (Date.now() < care.sure) { care.sure = 0; return changed(picked().map((f) => f[0]), []); }
+  care.sure = Date.now() + 4000;
+  setTimeout(fillStart, 4050);
+  fillStart();
+};
+$("care-rescue").onclick = async () => { if ((await call("rescue", { path: $("url").value })) != null) { $("add").close(); showSettings(false); } };
+$("care-rescue-too").onclick = $("care-rescue").onclick;
+
+// ---- Create a ZIP or a 7z
 
 /** What goes in: path, whether it is a folder, bytes, files. */
 let sources = [], into = null, named = false, gathers = 0, leftOut = 0;
@@ -777,6 +819,7 @@ function fillPack() {
   document.querySelector("#pack-folder span").textContent = into ? short(into) : "Beside your files";
   $("pack-need").textContent = sources.length ? `${bytes(size)} before compressing` : "";
   $("pack-sealed").hidden = !$("pack-password").value;
+  $("pack-names").textContent = $("pack-type").value === "7z" ? "Their names are hidden too. The 7z opens in FlowZip, 7-Zip or WinRAR." : "Their names stay readable. The ZIP opens in FlowZip, 7-Zip or WinRAR, but not in Windows' own folder view.";
   $("pack-start").disabled = !sources.length;
 }
 
@@ -790,14 +833,14 @@ $("open-pack").onclick = $("make-zip").onclick = () => openPack();
 for (const [id, folders] of [["pack-files", false], ["pack-folders", true]]) $(id).onclick = async () => { const paths = await call("choose_sources", { folders }); if (paths?.length) gather(paths); };
 $("pack-folder").onclick = async () => { into = (await call("choose_folder")) ?? into; fillPack(); };
 $("pack-name").oninput = () => (named = true);
-$("pack-password").oninput = fillPack;
+$("pack-password").oninput = $("pack-type").onchange = fillPack;
 $("pack-show").onclick = () => reveal($("pack-password").type === "password");
 $("pack-form").onsubmit = async (e) => {
   e.preventDefault();
   if (!sources.length) return;
   $("pack-start").disabled = true;
   try {
-    await call("pack", { order: { sources: sources.map((s) => s[0]), name: $("pack-name").value, folder: into, press: $("pack-press").value, password: $("pack-password").value || null } }, true);
+    await call("pack", { order: { sources: sources.map((s) => s[0]), name: $("pack-name").value, folder: into, press: $("pack-press").value, password: $("pack-password").value || null, seven: $("pack-type").value === "7z", split: $("pack-split").value ? Number($("pack-split").value) : null } }, true);
     $("pack-password").value = "";
     $("pack").close();
     showSettings(false);

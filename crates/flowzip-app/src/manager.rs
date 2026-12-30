@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context as _, bail};
 use flowzip::Extraction;
+use flowzip::care;
 use flowzip::pack;
 use flowzip::unpack::{self, End, How, Unpacking, can_unpack, is_archive};
 use mdm_engine::download::{FileHook, Snapshot, State, download_retry_wait};
@@ -107,6 +108,17 @@ pub struct Item {
     pub sources: Vec<PathBuf>,
     #[serde(default)]
     pub press: Press,
+    /// What it is made of is made into a 7z, not a ZIP; and in files of at most so many bytes.
+    #[serde(default)]
+    pub seven: bool,
+    #[serde(default)]
+    pub split: Option<u64>,
+    /// The ZIP is there: `sources` are put into it, and these files and folders taken out.
+    #[serde(default)]
+    pub without: Option<Vec<String>>,
+    /// The archive is a damaged ZIP: what can still be had of it.
+    #[serde(default)]
+    pub rescue: bool,
     /// How a video is to be had ([`Quality::selector`]).
     #[serde(default)]
     pub quality: Option<String>,
@@ -246,6 +258,9 @@ pub struct Order {
     pub start: Option<bool>,
     #[serde(default)]
     pub then: Then,
+    /// [`Order::local`]: a damaged ZIP, of which what is whole is to be had.
+    #[serde(default)]
+    pub rescue: bool,
 }
 
 /// [`pack::Press`], as the window says it.
@@ -278,6 +293,11 @@ pub struct PackOrder {
     pub folder: PathBuf,
     pub press: Press,
     pub password: Option<String>,
+    #[serde(default)]
+    pub seven: bool,
+    /// MB each of its files has at most; None: all in one.
+    #[serde(default)]
+    pub split: Option<u64>,
 }
 
 /// What happened since the last [`Manager::tick`].
@@ -699,7 +719,7 @@ impl Manager {
         let headers = as_the_browser(inner.asks.get(&id), &mut opts);
         let _in = self.rt.enter();
         let work = match (item.kind, &item.archive) {
-            (Kind::Extract, Some(archive)) if item.unpack => Ok(Work::Unpack(
+            (Kind::Extract, Some(archive)) if item.unpack && !item.rescue => Ok(Work::Unpack(
                 {
                     let how = How {
                         keep,
@@ -719,6 +739,22 @@ impl Manager {
                 },
                 item.url.clone(),
             )),
+            (Kind::Pack, _) if item.without.is_some() => {
+                let how = pack::How {
+                    password: inner.passwords.get(&id).cloned(),
+                    skip: skip_junk.then_some(is_junk),
+                    ..pack::How::default()
+                };
+                item.downloaded = 0;
+                let without = item.without.clone().unwrap_or_default();
+                let changing = pack::change(item.path.clone(), without, item.sources.clone(), how);
+                Ok(Work::Unpack(changing, item.url.clone()))
+            }
+            (Kind::Extract, Some(archive)) if item.rescue => {
+                item.downloaded = 0;
+                let rescuing = care::rescue(archive.clone(), item.path.clone());
+                Ok(Work::Unpack(rescuing, item.url.clone()))
+            }
             (Kind::Pack, _) if item.sealed && !inner.passwords.contains_key(&id) => {
                 item.status = Status::Failed;
                 item.error = Some(
@@ -729,6 +765,8 @@ impl Manager {
             }
             (Kind::Pack, _) => {
                 let how = pack::How {
+                    seven: item.seven,
+                    split: item.split,
                     press: match item.press {
                         Press::Store => pack::Press::Store,
                         Press::Fast => pack::Press::Fast,
@@ -911,6 +949,7 @@ impl Manager {
                 queue,
                 start: None,
                 then: Then::Nothing,
+                rescue: false,
             })?;
             added += 1;
         }
@@ -1012,6 +1051,7 @@ impl Manager {
             queue: None,
             start: None,
             then: Then::Nothing,
+            rescue: false,
         }
     }
 
@@ -1379,6 +1419,10 @@ impl Manager {
             remove: order.remove && local.is_some() && order.picked.is_none(),
             sources: Vec::new(),
             press: Press::default(),
+            seven: false,
+            split: None,
+            without: None,
+            rescue: order.rescue && local.is_some(),
             sealed: false,
             quality: order.quality.map(|q| q.selector),
             tries: 0,
@@ -1457,6 +1501,11 @@ impl Manager {
 
     /// Make a ZIP. Returns the number it has in the list.
     pub fn pack(&self, order: PackOrder) -> anyhow::Result<u64> {
+        self.pack_as(order, |_| {})
+    }
+
+    /// [`Manager::pack`], what is added to the list being changed by `as_it_is` first.
+    fn pack_as(&self, order: PackOrder, as_it_is: impl FnOnce(&mut Item)) -> anyhow::Result<u64> {
         if order.sources.is_empty() {
             bail!("Choose some files first.");
         }
@@ -1464,14 +1513,16 @@ impl Manager {
             bail!("{} was moved or deleted.", gone.display());
         }
         let name = naming::sanitize(order.name.trim());
-        let name = match name.to_lowercase().strip_suffix(".zip") {
+        let end = if order.seven { ".7z" } else { ".zip" };
+        let split = order.split.filter(|mb| *mb > 0).map(|mb| mb << 20);
+        let name = match name.to_lowercase().strip_suffix(end) {
             Some(stem) => name[..stem.len()].to_owned(),
             None => name,
         };
         let name = if name.is_empty() { "Archive" } else { &name };
         let mut inner = self.lock();
-        let path = free_name(&order.folder, &format!("{name}.zip"), |p| {
-            inner.items.iter().any(|i| i.path == p)
+        let path = free_name(&order.folder, &format!("{name}{end}"), |p| {
+            inner.items.iter().any(|i| i.path == p) || pack::volume(p, 1).exists()
         });
         let url = Url::from_file_path(&path)
             .map_err(|()| anyhow::anyhow!("It can't be saved in {}", order.folder.display()))?;
@@ -1483,7 +1534,7 @@ impl Manager {
         }
         let name = torrents::name_of(Path::new(path.file_name().unwrap_or_default()));
         let category = inner.settings.category(&name, &url).to_owned();
-        inner.items.push(Item {
+        let mut item = Item {
             id,
             category,
             url,
@@ -1508,6 +1559,10 @@ impl Manager {
             remove: false,
             sources: order.sources,
             press: order.press,
+            seven: order.seven,
+            split,
+            without: None,
+            rescue: false,
             sealed,
             quality: None,
             torrent: None,
@@ -1516,9 +1571,74 @@ impl Manager {
             then: Then::Nothing,
             tune: Tune::default(),
             mine: false,
-        });
+        };
+        as_it_is(&mut item);
+        inner.items.push(item);
         inner.changed = true;
         Ok(id)
+    }
+
+    /// Take the files and folders `without` out of the user's own ZIP at `path`, and put `sources`
+    /// in. Returns the number it has in the list.
+    pub fn change_zip(
+        &self,
+        path: PathBuf,
+        without: Vec<String>,
+        sources: Vec<PathBuf>,
+        password: Option<String>,
+    ) -> anyhow::Result<u64> {
+        if !path.is_file() {
+            bail!("The archive was moved or deleted.");
+        }
+        let folder = path.parent().unwrap_or(Path::new("/")).to_owned();
+        let name = torrents::name_of(Path::new(path.file_name().unwrap_or_default()));
+        if sources.is_empty() && without.is_empty() {
+            bail!("Nothing would be changed.");
+        }
+        // As one that is made, but where the ZIP is.
+        let order = PackOrder {
+            sources: vec![path.clone()],
+            name: name.clone(),
+            folder,
+            press: Press::Normal,
+            password,
+            seven: false,
+            split: None,
+        };
+        let url = Url::from_file_path(&path).ok();
+        self.pack_as(order, move |item| {
+            (item.path, item.name, item.sources) = (path, name, sources);
+            (item.without, item.sealed) = (Some(without), false);
+            item.url = url.unwrap_or(item.url.clone());
+            // It is the user's: off the list, it isn't deleted.
+            item.own = false;
+        })
+    }
+
+    /// Get out of the damaged ZIP at `path` what can still be had. Returns its number in the list.
+    pub fn rescue(&self, path: &Path) -> anyhow::Result<u64> {
+        let url = Url::from_file_path(path).map_err(|()| anyhow::anyhow!("It can't be opened"))?;
+        let name = format!("{} (rescued)", mdm_extract::base_name(path));
+        self.add(Order {
+            url,
+            name,
+            size: None,
+            kind: Kind::Extract,
+            category: "archive".into(),
+            folder: None,
+            picked: None,
+            offer: None,
+            local: true,
+            here: false,
+            remove: false,
+            password: None,
+            quality: None,
+            torrent: None,
+            queue: None,
+            start: None,
+            then: Then::Nothing,
+            rescue: true,
+        })
     }
 
     pub fn pause(&self, id: u64) {
@@ -1817,6 +1937,10 @@ impl Manager {
             remove: false,
             sources: Vec::new(),
             press: Press::default(),
+            seven: false,
+            split: None,
+            without: None,
+            rescue: false,
             quality: None,
             sealed: false,
             torrent: Some((meta.info_hash.clone(), inside.to_owned())),
@@ -1888,7 +2012,9 @@ impl Manager {
                 let _ = std::fs::remove_file(naming::part_path(file));
                 let _ = std::fs::remove_file(state::state_path(file));
             } else if files && item.own && item.path.exists() {
-                trash::delete(&item.path)?;
+                for file in its_files(&item) {
+                    trash::delete(file)?;
+                }
             }
             // An archive that is there but not extracted to its end goes with its files.
             if let Some(archive) = item
@@ -2370,7 +2496,13 @@ impl Inner {
                                 item.skipped = left_out;
                             }
                             if item.kind == Kind::Pack {
-                                item.size = std::fs::metadata(&item.path).ok().map(|m| m.len());
+                                let first = pack::volume(&item.path, 1);
+                                if item.split.is_some() && !item.path.exists() && first.exists() {
+                                    item.path = first;
+                                }
+                                let parts = its_files(item);
+                                let sizes = parts.iter().filter_map(|p| std::fs::metadata(p).ok());
+                                item.size = Some(sizes.map(|m| m.len()).sum());
                                 item.downloaded = item.size.unwrap_or(0);
                             }
                             (item.archive, item.unpack) = (None, false);
@@ -2497,6 +2629,14 @@ fn a_films_parts_are_those_of_it_alone() {
     assert_eq!(within(&parts, (0.25, 0.75)), [(0.0, 0.25), (0.5, 0.75)]);
     assert_eq!(within(&parts, (0.0, 1.0)), parts);
     assert!(within(&parts, (0.375, 0.5)).is_empty());
+}
+
+/// What the finished `item` left: all the parts of an archive that was cut up.
+fn its_files(item: &Item) -> Vec<PathBuf> {
+    match item.kind == Kind::Pack && item.split.is_some() {
+        true => unpack::volumes(&item.path),
+        false => vec![item.path.clone()],
+    }
 }
 
 fn ended(state: State) -> bool {

@@ -687,7 +687,7 @@ impl<E: Into<anyhow::Error>> From<E> for RarEnd {
     }
 }
 
-fn rar_limits() -> rar_reader::Limits {
+pub(crate) fn rar_limits() -> rar_reader::Limits {
     // Each file's own size is kept to, and all of them together to the disk's room.
     let mut limits = rar_reader::Limits::default();
     limits.max_memory = 1088 << 20;

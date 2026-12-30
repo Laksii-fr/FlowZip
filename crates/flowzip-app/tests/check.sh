@@ -1,9 +1,12 @@
-#!/bin/sh
+#!/bin/bash
 # What has to hold before a commit: formatted, no warnings, every script parses, the app's tests.
-set -e
+set -eo pipefail
 cd "$(dirname "$0")/../../.."
 for f in crates/flowzip-app/ui/*.js; do node --check "$f"; done
 cargo fmt --all --check
-cargo clippy -q -p flowzip-app -p flowzip --tests -- -D warnings
-cargo test -q -p flowzip-app -p flowzip 2>&1 | grep -E '^test result|FAILED|panicked|error' -A4 | tee /tmp/flowzip-check.$$
-! grep -qE 'FAILED|panicked|^error' /tmp/flowzip-check.$$; rm -f /tmp/flowzip-check.$$
+cargo clippy -q -p flowzip-app -p flowzip --all-targets -- -D warnings
+if ! out=$(cargo test -q -p flowzip-app -p flowzip 2>&1); then
+  echo "$out" | grep -E 'FAILED|panicked|^error|^test result' -A6
+  exit 1
+fi
+echo "$out" | grep '^test result: ok. [1-9]'

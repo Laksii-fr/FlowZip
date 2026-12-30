@@ -1,9 +1,10 @@
-//! Making a ZIP of files and folders. Nothing of theirs is changed, and the ZIP has its name only
-//! once it is whole: until then it is a temporary file beside it.
+//! Making a ZIP or a 7z of files and folders, in one file or in several, and changing what is in a
+//! ZIP. Nothing of theirs is changed, and the archive has its name only once it is whole: until then
+//! it is a temporary file beside it.
 
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::{self, BufWriter, Read, Write as _};
+use std::io::{self, BufWriter, Read, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
@@ -33,11 +34,15 @@ pub enum Press {
     Normal,
 }
 
-/// How to make a ZIP.
+/// How to make an archive.
 #[derive(Default)]
 pub struct How {
+    /// A 7z, not a ZIP: smaller, and slower to make.
+    pub seven: bool,
+    /// Cut it into files of at most so many bytes: `a.zip.001`, `a.zip.002`...
+    pub split: Option<u64>,
     pub press: Press,
-    /// Encrypts the files with AES-256. Their names stay readable.
+    /// Encrypts the files with AES-256. In a ZIP their names stay readable.
     pub password: Option<String>,
     /// Leaves files and folders of these names out.
     pub skip: Option<fn(&str) -> bool>,
@@ -213,6 +218,14 @@ fn make(
         );
     }
     let file = File::create(part).with_context(|| format!("{}", folder.display()))?;
+    if how.seven {
+        let entries = entries
+            .iter()
+            .filter(|e| e.path != part && e.path != archive);
+        seven(entries.collect(), file, how, shared, &mut left_out, &room)?;
+        put(part, archive, how, shared)?;
+        return Ok(left_out);
+    }
     let mut zip = ZipWriter::new(BufWriter::with_capacity(1 << 20, file));
     let mut buffer = vec![0; 256 * 1024];
     let mut files = 0;
@@ -273,10 +286,328 @@ fn make(
     let file = zip.finish()?.into_inner().map_err(|e| e.into_error())?;
     file.sync_all()?;
     drop(file);
+    put(part, archive, how, shared)?;
+    Ok(left_out)
+}
+
+/// The archive at `part` is whole: give it its name, or cut it up.
+fn put(part: &Path, archive: &Path, how: &How, shared: &Shared) -> anyhow::Result<()> {
+    if let Some(most) = how.split.filter(|n| *n > 0)
+        && std::fs::metadata(part)?.len() > most
+    {
+        return cut(part, archive, most, shared);
+    }
     if archive.exists() {
         bail!("{} is there already", archive.display());
     }
-    std::fs::rename(part, archive).context("the ZIP can't be given its name")?;
+    std::fs::rename(part, archive).context("the archive can't be given its name")
+}
+
+/// The name of the archive's volume `n`, from 1 on.
+pub fn volume(archive: &Path, n: u64) -> PathBuf {
+    let mut name = archive.as_os_str().to_owned();
+    name.push(format!(".{n:03}"));
+    PathBuf::from(name)
+}
+
+/// Cut `part` into volumes of `most` bytes. From its end on, each cut off once it is copied: there
+/// need only be room for one of them more.
+fn cut(part: &Path, archive: &Path, most: u64, shared: &Shared) -> anyhow::Result<()> {
+    let mut from = File::options().read(true).write(true).open(part)?;
+    let mut left = from.metadata()?.len();
+    let count = left.div_ceil(most);
+    if count > 999 {
+        bail!("that would be {count} parts: choose larger ones");
+    }
+    if let Some(there) = (1..=count).map(|n| volume(archive, n)).find(|p| p.exists()) {
+        bail!("{} is there already", there.display());
+    }
+    let mut made = Vec::new();
+    let mut all = || -> anyhow::Result<()> {
+        for n in (1..=count).rev() {
+            if shared.stop.load(Relaxed) {
+                bail!("stopped");
+            }
+            let at = (n - 1) * most;
+            let path = volume(archive, n);
+            from.seek(io::SeekFrom::Start(at))?;
+            let mut to = File::create_new(&path)?;
+            made.push(path);
+            io::copy(&mut (&from).take(left - at), &mut to)?;
+            to.sync_all()?;
+            from.set_len(at)?;
+            left = at;
+        }
+        Ok(())
+    };
+    let out = all().context("it can't be cut into parts");
+    if out.is_err() {
+        for path in made {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    let _ = std::fs::remove_file(part);
+    out
+}
+
+/// A file on its way into an archive: counted, and at its end when the user wants no more.
+struct Counted<'a> {
+    from: File,
+    shared: &'a Shared,
+    /// Whether there is still room.
+    room: &'a dyn Fn() -> bool,
+    unasked: u64,
+}
+
+impl Read for Counted<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.shared.stop.load(Relaxed) {
+            return Err(io::Error::other("stopped"));
+        }
+        let n = self.from.read(buf)?;
+        self.shared.done.fetch_add(n as u64, Relaxed);
+        self.unasked += n as u64;
+        if self.unasked >= LOOK_EVERY {
+            self.unasked = 0;
+            if !(self.room)() {
+                return Err(io::Error::other("not enough disk space for the archive"));
+            }
+        }
+        Ok(n)
+    }
+}
+
+/// So many bytes of files are pressed together, which makes many small ones much smaller.
+const TOGETHER: u64 = 64 << 20;
+
+/// Write a 7z of `entries` into `file`.
+fn seven(
+    entries: Vec<&Entry>,
+    file: File,
+    how: &How,
+    shared: &Shared,
+    left_out: &mut Vec<String>,
+    room: &dyn Fn() -> bool,
+) -> anyhow::Result<()> {
+    use sevenz_rust2::encoder_options::{AesEncoderOptions, Lzma2Options};
+    use sevenz_rust2::{
+        ArchiveEntry, ArchiveWriter, EncoderConfiguration, EncoderMethod, SourceReader,
+    };
+    let mut to = ArchiveWriter::new(BufWriter::with_capacity(1 << 20, file))?;
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8)) as u32;
+    let set = |to: &mut ArchiveWriter<_>, store: bool| {
+        let mut methods: Vec<EncoderConfiguration> = Vec::new();
+        if let Some(p) = &how.password {
+            methods.push(AesEncoderOptions::new(p.as_str().into()).into());
+        }
+        methods.push(match store {
+            true => EncoderMethod::COPY.into(),
+            false => {
+                let level = if how.press == Press::Fast { 2 } else { 6 };
+                Lzma2Options::from_level_mt(level, threads, 32 << 20).into()
+            }
+        });
+        to.set_content_methods(methods);
+    };
+    // Without the password not even the names are to be seen.
+    to.set_encrypt_header(how.password.is_some());
+    let mut files = 0;
+    let mut bundle: Vec<&Entry> = Vec::new();
+    let mut size = 0;
+    let mut write =
+        |to: &mut ArchiveWriter<_>, bundle: &mut Vec<&Entry>, store: bool| -> anyhow::Result<()> {
+            let (mut heads, mut readers) = (Vec::new(), Vec::new());
+            for e in bundle.drain(..) {
+                match File::open(&e.path) {
+                    Ok(from) => {
+                        heads.push(ArchiveEntry::from_path(&e.path, e.name.clone()));
+                        readers.push(SourceReader::from(Counted {
+                            from,
+                            shared,
+                            room,
+                            unasked: 0,
+                        }));
+                    }
+                    Err(why) => {
+                        left_out.push(format!("{}: {why}", e.name));
+                        shared.done.fetch_add(e.size.unwrap_or(0), Relaxed);
+                    }
+                }
+            }
+            files += heads.len() as u64;
+            if !heads.is_empty() {
+                set(to, store);
+                to.push_archive_entries(heads, readers)
+                    .map_err(|e| anyhow!("the 7z can't be written: {e}"))?;
+            }
+            shared.files.store(files, Relaxed);
+            Ok(())
+        };
+    let store = |e: &&&Entry| how.press == Press::Store || pressed(&e.name);
+    for e in &entries {
+        match e.size {
+            // One that is empty is only a name, and doesn't go with others.
+            Some(0) => {
+                to.push_archive_entry::<&[u8]>(
+                    ArchiveEntry::from_path(&e.path, e.name.clone()),
+                    None,
+                )?;
+            }
+            None => {
+                to.push_archive_entry::<&[u8]>(ArchiveEntry::new_directory(&e.name), None)?;
+            }
+            Some(_) => {}
+        }
+    }
+    let empty = entries.iter().filter(|e| e.size == Some(0)).count() as u64;
+    for wanted in [true, false] {
+        for e in entries
+            .iter()
+            .filter(|e| e.size.is_some_and(|n| n > 0) && store(e) == wanted)
+        {
+            bundle.push(e);
+            size += e.size.unwrap_or(0);
+            if size >= TOGETHER || wanted {
+                write(&mut to, &mut bundle, wanted)?;
+                size = 0;
+            }
+        }
+        write(&mut to, &mut bundle, wanted)?;
+        size = 0;
+    }
+    if files + empty == 0 && !entries.iter().any(|e| e.size.is_none()) {
+        match left_out.first() {
+            Some(why) => bail!("none of the files could be put into a 7z ({why})"),
+            None => bail!("there is nothing to put into a 7z"),
+        }
+    }
+    shared.files.store(files + empty, Relaxed);
+    let file = to.finish()?.into_inner().map_err(|e| e.into_error())?;
+    file.sync_all()?;
+    Ok(())
+}
+
+/// Change the ZIP `archive`: take the files and folders `without` out of it, and put `sources` in.
+/// One that is there already is replaced. What stays is copied as it is, not pressed again, and the
+/// ZIP is only replaced once the new one is whole.
+pub fn change(
+    archive: PathBuf,
+    without: Vec<String>,
+    sources: Vec<PathBuf>,
+    how: How,
+) -> Unpacking {
+    let shared = Arc::new(Shared::default());
+    let s = shared.clone();
+    std::thread::spawn(move || {
+        let mut part = archive.as_os_str().to_owned();
+        part.push(PART);
+        let part = PathBuf::from(part);
+        let run =
+            std::panic::AssertUnwindSafe(|| changed(&archive, &part, &without, &sources, &how, &s));
+        let out = std::panic::catch_unwind(run)
+            .unwrap_or_else(|_| Err(anyhow!("the ZIP couldn't be changed")));
+        let end = match out {
+            Ok(left_out) => End::Done(left_out),
+            Err(e) => {
+                let _ = std::fs::remove_file(&part);
+                match s.stop.load(Relaxed) {
+                    true => End::Stopped,
+                    false => End::Failed(format!("{e:#}. It is as it was")),
+                }
+            }
+        };
+        *s.end.lock().unwrap_or_else(|e| e.into_inner()) = Some(end);
+    });
+    Unpacking(shared)
+}
+
+fn changed(
+    archive: &Path,
+    part: &Path,
+    without: &[String],
+    sources: &[PathBuf],
+    how: &How,
+    shared: &Shared,
+) -> anyhow::Result<Vec<String>> {
+    let Survey {
+        entries,
+        bytes,
+        mut left_out,
+        ..
+    } = survey(sources, how.skip)?;
+    let mut old = zip::ZipArchive::new(io::BufReader::new(File::open(archive)?))
+        .context("only a ZIP in one file can be changed")?;
+    let size = std::fs::metadata(archive)?.len();
+    shared.total.store(size + bytes, Relaxed);
+    let folder = archive.parent().unwrap_or(Path::new("."));
+    if let Some(volume) = disk::volume_of(folder)
+        && volume.free < (size + bytes).saturating_add(disk::MARGIN)
+    {
+        bail!(
+            "not enough disk space: {} needed",
+            disk::human(size + bytes + disk::MARGIN)
+        );
+    }
+    let new: HashSet<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+    let mut to = ZipWriter::new(BufWriter::with_capacity(1 << 20, File::create(part)?));
+    to.set_raw_comment(old.comment().into())?;
+    let mut files = 0;
+    for n in 0..old.len() {
+        if shared.stop.load(Relaxed) {
+            bail!("stopped");
+        }
+        let e = old.by_index_raw(n)?;
+        let name = e.name()?.replace('\\', "/");
+        let plain = name.trim_end_matches('/');
+        let is_out = without.iter().any(|w| {
+            plain == w
+                || plain
+                    .strip_prefix(w.as_str())
+                    .is_some_and(|rest| rest.starts_with('/'))
+        });
+        shared.done.fetch_add(e.compressed_size(), Relaxed);
+        if is_out || new.contains(plain) {
+            continue;
+        }
+        files += u64::from(!e.is_dir());
+        to.raw_copy_file(e)?;
+    }
+    let mut buffer = vec![0; 256 * 1024];
+    for e in &entries {
+        let Some(size) = e.size else {
+            to.add_directory(e.name.as_str(), SimpleFileOptions::default())?;
+            continue;
+        };
+        let mut from = match File::open(&e.path) {
+            Ok(from) => from,
+            Err(why) => {
+                left_out.push(format!("{}: {why}", e.name));
+                continue;
+            }
+        };
+        to.start_file(e.name.as_str(), options(e, size, &from, how))?;
+        loop {
+            if shared.stop.load(Relaxed) {
+                bail!("stopped");
+            }
+            let n = from.read(&mut buffer)?;
+            if n == 0 {
+                break;
+            }
+            to.write_all(&buffer[..n])?;
+            shared.done.fetch_add(n as u64, Relaxed);
+        }
+        files += 1;
+    }
+    if files == 0 {
+        bail!("nothing would be left in it");
+    }
+    shared.files.store(files, Relaxed);
+    let file = to.finish()?.into_inner().map_err(|e| e.into_error())?;
+    file.sync_all()?;
+    drop(file);
+    drop(old);
+    std::fs::rename(part, archive).context("the ZIP can't be replaced")?;
     Ok(left_out)
 }
 
@@ -423,6 +754,7 @@ mod tests {
                 press,
                 password: password.map(Into::into),
                 skip: Some(junk),
+                ..How::default()
             };
             let u = start(sources.to_vec(), zip.clone(), how);
             let end = wait(&u);
@@ -490,5 +822,116 @@ mod tests {
         u.stop();
         assert!(matches!(wait(&u), End::Stopped));
         assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
+    }
+
+    /// Bytes that can't be made smaller.
+    fn noise(n: usize) -> Vec<u8> {
+        let mut x = 1u32;
+        std::iter::repeat_with(|| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            x as u8
+        })
+        .take(n)
+        .collect()
+    }
+
+    #[test]
+    fn a_7z_and_its_parts_come_back_as_they_were() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        write(dir, &FILES);
+        let noise = noise(700_000);
+        write(
+            dir,
+            &[("trip/noise.bin", &noise), ("trip/nothing.txt", b"")],
+        );
+        let sources: Vec<_> = ["trip", "notes.txt"].map(|s| dir.join(s)).into();
+        for (n, (password, split, seven)) in [
+            (None, None, true),
+            (Some("sesame"), None, true),
+            (Some("sesame"), Some(200_000), true),
+            (None, Some(300_000), false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let archive = dir.join(format!("{n}.{}", if seven { "7z" } else { "zip" }));
+            let how = How {
+                seven,
+                split,
+                password: password.map(Into::into),
+                ..How::default()
+            };
+            let u = start(sources.clone(), archive.clone(), how);
+            let end = wait(&u);
+            assert!(matches!(&end, End::Done(l) if l.is_empty()), "{n}: {end:?}");
+            let first = if split.is_some() {
+                volume(&archive, 1)
+            } else {
+                archive.clone()
+            };
+            assert_eq!(archive.exists(), split.is_none());
+            if let Some(most) = split {
+                assert_eq!(std::fs::metadata(&first).unwrap().len(), most);
+                assert!(volume(&archive, 3).exists());
+            }
+            let got = back(&first, password);
+            let find = |name: &str| got.iter().find(|f| f.0 == name).map(|f| f.1.as_slice());
+            assert_eq!(find("trip/noise.bin"), Some(noise.as_slice()), "{n}");
+            assert_eq!(find("trip/plan é.txt").map(<[u8]>::len), Some(200_000));
+            assert_eq!(find("trip/nothing.txt").map(<[u8]>::len), Some(0));
+            assert_eq!(find("notes.txt"), Some(&b"hello"[..]));
+            if password.is_some() && seven {
+                assert!(unpack::list(&first, None).unwrap().locked);
+            }
+        }
+        let left: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(PART))
+            .collect();
+        assert!(left.is_empty());
+    }
+
+    #[test]
+    fn a_zip_is_changed_in_place() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        write(dir, &FILES);
+        let zip = dir.join("a.zip");
+        wait(&start(
+            vec![dir.join("trip"), dir.join("notes.txt")],
+            zip.clone(),
+            How::default(),
+        ));
+        // Another file of a name that is there, one that is new, and a folder gone.
+        write(
+            dir,
+            &[("new/notes.txt", b"changed"), ("new/more.txt", b"more")],
+        );
+        let u = change(
+            zip.clone(),
+            vec!["trip/photos".into()],
+            vec![dir.join("new/notes.txt"), dir.join("new/more.txt")],
+            How::default(),
+        );
+        assert!(matches!(wait(&u), End::Done(l) if l.is_empty()));
+        let got = back(&zip, None);
+        let names: Vec<_> = got.iter().map(|f| f.0.as_str()).collect();
+        assert_eq!(
+            names,
+            ["more.txt", "notes.txt", "trip/.DS_Store", "trip/plan é.txt"]
+        );
+        assert_eq!(got[1].1, b"changed");
+        // It isn't emptied, nor harmed when something goes wrong.
+        let before = std::fs::read(&zip).unwrap();
+        let all = names.iter().map(|n| n.to_string()).collect();
+        assert!(matches!(
+            wait(&change(zip.clone(), all, vec![], How::default())),
+            End::Failed(_)
+        ));
+        assert!(std::fs::read(&zip).unwrap() == before);
     }
 }

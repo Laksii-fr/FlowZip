@@ -65,7 +65,7 @@
       <input id="link" type="text" inputmode="url" placeholder="Paste a link to download" title="You can also drop an archive on the window to open it" aria-label="Link to download" autocomplete="off" spellcheck="false">
       <button class="button blue">Download</button>
     </form>
-    <button class="button" id="open-pack">Create ZIP</button>
+    <button class="button" id="open-pack">Create archive</button>
   </div>
   <div class="strip" id="queue-strip" hidden></div>
   <div class="bar" id="bar">
@@ -107,6 +107,7 @@
       </label>
       <button type="button" class="link" id="open-torrent">Open an archive or torrent file</button>
       <p class="error" id="add-error" role="alert" hidden></p>
+      <button type="button" class="link" id="care-rescue-too" hidden>Rescue what can still be had of it</button>
       <div class="fetch" id="fetch-tools" hidden>
         <p><b>This is a web page.</b> FlowZip can look for a video on it, with three free tools: yt-dlp, ffmpeg and Node.js. They are fetched once, take up to 300 MB, and are checked before they run.</p>
         <div class="meter" id="tools-meter" role="progressbar" aria-label="Getting the tools" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
@@ -157,12 +158,19 @@
           <button type="button" class="button" id="unlock-it">Unlock</button>
         </div>
         <p class="error" id="unlock-error" role="alert" hidden></p>
+        <button type="button" class="link" id="care-rescue" hidden>Rescue what can still be had of it</button>
         <div id="inside">
           <div class="inside-head">
             <label class="check"><input type="checkbox" id="pick-all"><span id="picked"></span></label>
             <input id="pick-search" type="search" placeholder="Find a file" aria-label="Find a file" autocomplete="off" spellcheck="false">
           </div>
           <ul id="files" class="files"></ul>
+          <div class="pair" id="care" hidden>
+            <button type="button" class="button" id="care-test">Test the archive</button>
+            <button type="button" class="button" id="care-add">Add files to it</button>
+            <button type="button" class="button danger" id="care-delete">Delete the ticked ones from it</button>
+          </div>
+          <p class="note" id="care-said" role="status" hidden></p>
           <p class="note" id="more" hidden></p>
         </div>
       </div>
@@ -191,7 +199,7 @@
 
 <dialog id="pack" class="sheet" aria-labelledby="pack-title">
   <form id="pack-form">
-    <header><h2 id="pack-title">Create ZIP</h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
+    <header><h2 id="pack-title">Create an archive</h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
     <div class="scroll">
       <div class="inside-head">
         <button type="button" class="button" id="pack-files"><svg class="icon"><use href="icons.svg#plus"/></svg>Add files</button>
@@ -201,7 +209,7 @@
       <ul class="files sources" id="pack-sources" aria-label="What goes into the ZIP"></ul>
       <p class="note" id="pack-note" hidden></p>
       <label class="field">Name
-        <span class="named"><input id="pack-name" type="text" autocomplete="off" spellcheck="false" required><span class="mono">.zip</span></span>
+        <span class="named"><input id="pack-name" type="text" autocomplete="off" spellcheck="false" required><span class="select"><select id="pack-type" aria-label="Type"><option value="zip">.zip</option><option value="7z">.7z</option></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span></span>
       </label>
       <div class="where-to even">
         <div class="field">Save in
@@ -211,13 +219,16 @@
           <span class="select"><select id="pack-press"><option value="normal">Normal</option><option value="fast">Fastest</option><option value="store">None, only bundle</option></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
         </label>
       </div>
+      <label class="field">Cut into parts
+        <span class="select"><select id="pack-split"><option value="">No, all in one file</option><option value="24">24 MB, for email</option><option value="100">100 MB</option><option value="700">700 MB</option><option value="2000">2 GB</option><option value="4000">4 GB, for FAT32 drives</option></select><svg class="icon"><use href="icons.svg#chevron-down"/></svg></span>
+      </label>
       <label class="field">Password, if you want one
         <span class="named"><input id="pack-password" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="button" id="pack-show" aria-pressed="false">Show</button></span>
       </label>
-      <p class="note" id="pack-sealed" hidden>Keep it safe: without it nobody can open the files, FlowZip included. Their names stay readable. The ZIP opens in FlowZip, 7-Zip or WinRAR, but not in Windows' own folder view.</p>
+      <p class="note" id="pack-sealed" hidden>Keep it safe: without it nobody can open the files, FlowZip included. <span id="pack-names"></span></p>
       <p class="error" id="pack-error" role="alert" hidden></p>
     </div>
-    <footer><p class="mono" id="pack-need"></p><button class="button blue" id="pack-start">Create ZIP</button></footer>
+    <footer><p class="mono" id="pack-need"></p><button class="button blue" id="pack-start">Create</button></footer>
   </form>
 </dialog>
 
