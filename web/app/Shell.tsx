@@ -24,7 +24,7 @@ const LINKS: [string, [string, string][]][] = [
   ["FlowZip", [["Pull it open", "/#try"], ["Player", "/#player"], ["What it does", "/#what"], ["Questions", "/#questions"], ["Download", "/#download"]]],
   ["Guides", GUIDES.filter((g) => !compare.includes(g)).map((g) => [g.name, `/${g.slug}`])],
   ["Compare", compare.map((g) => [g.name, `/${g.slug}`])],
-  ["Project", [["GitHub", REPO], ["Releases", `${REPO}/releases`], ["Browser extension", EXTENSION], ["Report a problem", `${REPO}/issues`], ["Code signing policy", `${REPO}#code-signing-policy`], ["Credits", `${REPO}/blob/master/ATTRIBUTION.md`], ["Privacy", "/privacy"]]],
+  ["Project", [["Patch notes", "/patch-notes"], ["GitHub", REPO], ["Releases", `${REPO}/releases`], ["Browser extension", EXTENSION], ["Report a problem", `${REPO}/issues`], ["Code signing policy", `${REPO}#code-signing-policy`], ["Credits", `${REPO}/blob/master/ATTRIBUTION.md`], ["Privacy", "/privacy"]]],
 ];
 
 export const Foot = () => (

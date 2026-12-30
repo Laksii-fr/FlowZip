@@ -28,5 +28,5 @@ export const software = (version: string | null) => ({
   downloadUrl: `${SITE}/#download`,
   image: `${SITE}/opengraph-image.png`,
   sameAs: [REPO],
-  featureList: ["Download manager", "Opens ZIP, RAR, 7z and tar archives", "Creates ZIP files with AES-256 passwords", "Extracts ZIPs while they download", "Torrent client", "Plays videos and music, also while they download", "Downloads videos from web pages", "Installs and updates other apps", "Browser extension"],
+  featureList: ["Download manager", "Opens ZIP, RAR, 7z and tar archives", "Creates ZIP files with AES-256 passwords", "Extracts ZIPs while they download", "Torrent client", "Plays videos and music", "Downloads videos from web pages", "Installs and updates other apps", "Browser extension"],
 });

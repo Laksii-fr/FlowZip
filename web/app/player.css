@@ -1,7 +1,10 @@
 /* The player on the page (Player.tsx). Its look is the app's: the picture edge to edge, one frosted bar over it.
    The room around it is dark, and the picture's light falls into it. */
 .dark.cinema { background: #0a0c12; overflow: clip; }
-.cinema .head { position: relative; z-index: 1; }
+.cinema :is(.head, .soon) { position: relative; z-index: 1; }
+.soon { margin-bottom: 20px; }
+.cinema .soon a { display: inline-block; padding: 5px 12px; border-radius: 8px; background: var(--amber); color: var(--on-amber); font-size: 15px; font-weight: 600; text-decoration: none; }
+.soon a:hover { text-decoration: underline; }
 .player { display: grid; margin-top: 64px; outline: 0; }
 /* The download, as the app's list has it: the film above is played out of it. */
 .on-its-way { position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) 62px; align-items: center; gap: 20px; margin-bottom: 20px; font-size: 16px; color: var(--light); font-variant-numeric: tabular-nums; }

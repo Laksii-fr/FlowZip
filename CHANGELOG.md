@@ -10,6 +10,8 @@
 - FlowZip notices a new version within about 10 minutes, and when you come back to its window; it used to
   look only twice a day, and on a Mac the time asleep didn't count. A notification says so when its window
   is closed or behind others, once for each version.
+- After an update, a button in the sidebar opens the patch notes: what is new, with those of every version
+  before, on [flowzip.site](https://flowzip.site/patch-notes). They are in Settings too, under Updates.
 
 ## 0.12.2
 
