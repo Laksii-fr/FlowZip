@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 use std::ffi::{CStr, c_char, c_int, c_void};
-use std::ptr::null_mut;
+use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
 
 use gtk::glib;
@@ -26,6 +26,8 @@ struct Param {
 struct GlInit {
     get_proc_address: unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void,
     ctx: *mut c_void,
+    /// Only libmpv.so.1 looks at it.
+    extra_extensions: *const c_char,
 }
 #[repr(C)]
 struct GlFbo {
@@ -201,6 +203,7 @@ pub fn attach(window: &WebviewWindow) -> tauri::Result<()> {
         let mut gl = GlInit {
             get_proc_address: address,
             ctx: null_mut(),
+            extra_extensions: null(),
         };
         let mut params = [
             param(API_TYPE, c"opengl".as_ptr().cast_mut()),
