@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { SmallWindow } from "./AppWindow";
 import { APPS } from "./apps";
-import { DownloadButton, DownloadNote } from "./DownloadButton";
+import { DownloadButton } from "./DownloadButton";
 import { Player, Showing } from "./Film";
 import { FileIcon, Icon, Mark } from "./icons";
 import { Picker } from "./Picker";
@@ -132,7 +132,6 @@ export default async function Page() {
         </main>
       </Showing>
       <Foot />
-      <DownloadNote />
     </div>
   );
 }

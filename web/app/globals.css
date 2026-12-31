@@ -58,14 +58,6 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .92em; 
 .foot li a { display: flex; align-items: center; min-height: 30px; color: #424245; text-decoration: none; }
 .foot-end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 40px; padding-top: 20px; border-top: 1px solid var(--rule); }
 
-/* "Your download is starting" */
-.note { position: fixed; right: 24px; bottom: 24px; z-index: 6; display: flex; gap: 12px; width: min(400px, 100% - 32px); padding: 20px 12px 22px 22px; border-radius: 22px; background: #fff; box-shadow: 0 0 0 1px #17191f1f, 0 20px 50px -10px #17191f66; }
-.note > div { flex: 1; }
-.note h2 { font-size: 18px; line-height: 1.3; letter-spacing: -.015em; }
-.note p { margin-top: 6px; color: var(--grey); font-size: 15px; }
-.note b, .note code { color: var(--ink); }
-.note button { display: grid; place-items: center; width: 44px; height: 44px; margin-top: -10px; border: 0; background: none; cursor: pointer; }
-
 /* The form for a testimonial */
 .write { width: min(560px, 100vw - 32px); margin: auto; padding: 0; border: 0; border-radius: 26px; color: var(--ink); }
 .write::backdrop { background: #1b1d23b3; }
@@ -94,7 +86,6 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .92em; 
   :root { --edge: 20px; --section: 64px; }
   h2 { font-size: 36px; }
   h3 { font-size: 25px; }
-  .note { right: 16px; bottom: 16px; }
   .write .two { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }

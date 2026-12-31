@@ -1,43 +1,12 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { Icon } from "./icons";
-import { fileFor, FIRST_OPEN, type System } from "./systems";
+import { useSyncExternalStore } from "react";
+import { fileFor, here } from "./systems";
 
-// An iPad says it is a Mac, but Macs have no touch screen.
-const here = () => (navigator.maxTouchPoints > 1 && navigator.userAgent.includes("Macintosh") ? "none" : fileFor(navigator.userAgent)?.system ?? "none");
 const never = () => () => {};
 
-/** Downloads the installer for this system. Elsewhere, such as on a phone, it leads to all of them. */
+/** Leads to the page that downloads the installer for this system; on a phone that page says what to do instead. */
 export function DownloadButton() {
-  const system = useSyncExternalStore(never, here, () => null);
-  return <a className="button" href={system === "none" ? "/#download" : "/download"}>{system && system !== "none" ? `Download for ${system}` : "Download FlowZip"}</a>;
-}
-
-/** Says that a download began, and what to do with it, whichever link on the page it came from. */
-export function DownloadNote() {
-  const [system, setSystem] = useState<System | null>(null);
-  useEffect(() => {
-    const clicked = (e: MouseEvent) => {
-      const path = (e.target as Element).closest?.("a")?.getAttribute("href");
-      if (!path?.startsWith("/download") || path.includes("/cli-")) return;
-      const found = path.includes("windows") ? "Windows" : path.includes("macos") ? "Mac" : path.includes("linux") ? "Linux" : here();
-      if (found !== "none") setSystem(found);
-    };
-    document.addEventListener("click", clicked);
-    return () => document.removeEventListener("click", clicked);
-  }, []);
-  return (
-    <div role="status">
-      {system && (
-        <div className="note">
-          <div>
-            <h2>Your download is starting</h2>
-            <p>{FIRST_OPEN[system]}</p>
-          </div>
-          <button onClick={() => setSystem(null)} aria-label="Close"><Icon name="close" /></button>
-        </div>
-      )}
-    </div>
-  );
+  const system = useSyncExternalStore(never, here, () => null), known = system && system !== "none";
+  return <a className="button" href={known ? `/get?file=${fileFor(navigator.userAgent)!.file}` : "/get"}>{known ? `Download for ${system}` : "Download FlowZip"}</a>;
 }

@@ -7,6 +7,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
   const { version, files } = await latestRelease();
   const asked = (await params).file?.join("/") ?? fileFor(request.headers.get("user-agent") ?? "")?.file;
   // A phone, or no such file: the page has all of them to choose from.
-  const to = !asked ? "/#download" : Object.hasOwn(files, asked) ? files[asked].url : version ? "/#download" : `${REPO}/releases/latest`;
+  const to = !asked ? "/get" : Object.hasOwn(files, asked) ? files[asked].url : version ? "/#download" : `${REPO}/releases/latest`;
   return new Response(null, { status: 307, headers: { Location: to, "Cache-Control": "no-store" } });
 }

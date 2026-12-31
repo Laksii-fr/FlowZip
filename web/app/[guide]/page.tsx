@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { DownloadButton, DownloadNote } from "../DownloadButton";
+import { DownloadButton } from "../DownloadButton";
 import { GUIDES } from "../guides";
 import { latestRelease } from "../release";
 import { Foot, Nav } from "../Shell";
@@ -59,7 +59,6 @@ export default async function Page(props: Props) {
         <section className="others"><h2>More guides</h2><ul>{GUIDES.filter((o) => o !== g).map((o) => <li key={o.slug}><Link href={`/${o.slug}`}>{o.name}</Link></li>)}</ul></section>
       </main>
       <Foot />
-      <DownloadNote />
     </>
   );
 }
