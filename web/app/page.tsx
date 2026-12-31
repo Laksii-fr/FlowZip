@@ -5,7 +5,7 @@ import { DownloadButton } from "./DownloadButton";
 import { Player, Showing } from "./Film";
 import { FileIcon, Icon, Mark } from "./icons";
 import { Picker } from "./Picker";
-import { latestRelease, REPO } from "./release";
+import { latestRelease, REPO, totalDownloads } from "./release";
 import { Said } from "./Said";
 import { EXTENSION, Foot, Nav } from "./Shell";
 import { Data, questions, SITE, software } from "./site";
@@ -54,8 +54,16 @@ const KNOW: [sign: React.ReactNode, what: string, text: React.ReactNode][] = [
   [<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></>, "Some things still wait", "RAR and 7z come out once they are fully downloaded. A few sites send videos in small pieces, and those can’t skip ahead."],
 ];
 
+/** A number whose digits roll to their place when the page opens. */
+const Rolling = ({ n }: { n: string }) => (
+  <strong>
+    <span className="unseen">{n}</span>
+    <span className="rolling" aria-hidden="true">{[...n].map((c, i) => /\d/.test(c) ? <span key={i}><i style={{ "--to": c, "--i": i } as React.CSSProperties}>{"0123456789".split("").map((d) => <b key={d}>{d}</b>)}</i></span> : c)}</span>
+  </strong>
+);
+
 export default async function Page() {
-  const [{ version, files }, said] = await Promise.all([latestRelease(), testimonials()]);
+  const [{ version, files }, said, downloads] = await Promise.all([latestRelease(), testimonials(), totalDownloads()]);
   const sizes = Object.fromEntries(Object.entries(files).map(([end, f]) => [end, f.size]));
   return (
     <div className="home">
@@ -69,6 +77,7 @@ export default async function Page() {
               <h1>One app for everything you download.</h1>
               <p className="lead">FlowZip is a free download manager for Windows, Mac and Linux. It downloads files, videos and torrents, opens ZIP and RAR files, and plays your films.</p>
               <div className="do"><DownloadButton /><a href="#download">All systems</a></div>
+              {downloads && <p className="count"><Rolling n={downloads.toLocaleString("en-US")} /> downloads and counting</p>}
               <p className="terms">No ads, no account, open source.</p>
             </div>
             <Shown />

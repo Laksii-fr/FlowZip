@@ -24,7 +24,15 @@
 .cover .do { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 28px; margin-top: 26px; }
 .cover .do a:not(.button) { line-height: 44px; text-decoration: none; }
 .cover .do a:not(.button):hover { text-decoration: underline; text-underline-offset: 4px; }
-.terms { margin-top: 10px; color: #b3b6c1; font-size: 15px; }
+/* How often it was downloaded: its digits roll in, cut above and below only, as they stand closer than their boxes. */
+.count { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 10px; margin-top: 22px; font-size: 19px; font-weight: 500; }
+.count strong { position: relative; color: var(--amber); font-size: clamp(38px, 3.4vw, 50px); font-weight: 600; line-height: 1.05; letter-spacing: -.04em; }
+.rolling { display: flex; font-variant-numeric: tabular-nums; }
+.rolling > span { height: 1.05em; overflow-x: visible; overflow-y: clip; }
+.rolling i { display: block; font-style: normal; transform: translateY(calc(var(--to) * -1.05em)); animation: roll 1.1s calc(var(--i) * 90ms) cubic-bezier(.2, .8, .2, 1) backwards; }
+.rolling b { display: block; height: 1.05em; font-weight: inherit; }
+@keyframes roll { from { transform: none; } }
+.terms { margin-top: 6px; color: #b3b6c1; font-size: 15px; }
 .shown { display: grid; grid-template-columns: minmax(0, 1010fr) minmax(0, 350fr); align-items: start; height: clamp(500px, 43vw, 620px); margin-top: 44px; }
 .shown > div { height: 100%; overflow: hidden; border-radius: 16px 16px 0 0; box-shadow: 0 0 0 1px #ffffff1f, 0 30px 90px #000; }
 .shown img { display: block; width: 100%; height: auto; }
