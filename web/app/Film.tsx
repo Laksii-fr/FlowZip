@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { Fireworks, LENGTH, LINES, reel } from "./Fireworks";
+import { Fireworks, LENGTH, LINES } from "./Fireworks";
 import "./film.css";
 
 type Range = [from: number, to: number];
@@ -14,7 +14,6 @@ const STILL: Film = { t: 8.5, there: [[0, 4.2], [7.4, 11]], waits: false, skippe
 const START: Film = { t: 0, there: [[0, 2.5]], waits: false, skipped: false }, RATE = 1.35, ENOUGH = 1.2;
 /** The first time it begins where the sky is full. */
 const FIRST: Film = { t: 8.2, there: [[0, 10.4]], waits: false, skipped: false };
-const FINALE = 7.6;
 
 const clock = (s: number) => `0:${String(Math.floor(s)).padStart(2, "0")}`;
 const share = (s: number) => `${((s / LENGTH) * 100).toFixed(2)}%`;
@@ -42,7 +41,7 @@ function later({ t, there, waits, skipped }: Film, by: number): Film {
 type Shared = { film: Film; playing: boolean; toggle: () => void; seek: (to: number, play?: boolean) => void; watch: (part: Element, on: boolean) => void };
 const Context = createContext<Shared>(null!);
 
-/** The film the player and the strip of pictures below share. It plays only while one of them is in view, and
+/** The film the player shows. It plays only while that is in view, and
  * stands still for those who asked for less motion, until they press play. */
 export function Showing({ children }: { children: ReactNode }) {
   const [film, setFilm] = useState(STILL);
@@ -108,7 +107,7 @@ export function Player() {
   return (
     <div className="stage" ref={stage} role="group" aria-label="FlowZip’s player, to try" onKeyDown={key}>
       <div className="sky" onClick={toggle}>
-        <img src="/pictures/film.webp" alt="Two people on a jetty watch fireworks over a bay." width={2400} height={1270} fetchPriority="high" />
+        <img src="/pictures/film.webp" alt="Two people on a jetty watch fireworks over a bay." width={2400} height={1270} loading="lazy" />
         <Fireworks t={seen ? t : shown.current} />
       </div>
       {waits && <p className="film-waits">Getting this part first</p>}
@@ -125,35 +124,5 @@ export function Player() {
         </div>
       </div>
     </div>
-  );
-}
-
-/** The film as a strip, one picture a second. Those that aren't there yet are empty, and each can be jumped to. */
-export function Strip() {
-  const { film: { t, there, waits, skipped }, seek } = useContext(Context);
-  const [strip, seen] = useSeen();
-  const pictures = useRef<(HTMLCanvasElement | null)[]>([]), painted = useRef(false);
-  useEffect(() => {
-    if (!seen || painted.current) return;
-    painted.current = true;
-    reel(pictures.current);
-  }, [seen]);
-  return (
-    <>
-      <div className="strip" ref={strip}>
-        {Array.from({ length: LENGTH }, (_, i) => {
-          const part = there.find(([a, b]) => b > i && a < i + 1), from = part ? Math.max(0, part[0] - i) : 0, to = part ? Math.min(1, part[1] - i) : 0;
-          return (
-            <button key={i} type="button" className={Math.floor(t) === i ? "now" : undefined} aria-label={`Jump to second ${i}`} onClick={() => seek(i + 0.02, true)}>
-              <canvas ref={(el) => { pictures.current[i] = el; }} width={180} height={420} aria-hidden="true" style={{ clipPath: `inset(0 ${((1 - to) * 100).toFixed(1)}% 0 ${(from * 100).toFixed(1)}%)` }} />
-            </button>
-          );
-        })}
-      </div>
-      <div className="strip-says">
-        <p role="status">{waits ? "Getting this part first." : skipped ? "You skipped ahead, and that part came first." : "It plays while it downloads. Skip ahead."}</p>
-        <button type="button" className="button" onClick={() => seek(FINALE, true)}>Skip to the finale</button>
-      </div>
-    </>
   );
 }

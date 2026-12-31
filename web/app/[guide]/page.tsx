@@ -38,7 +38,7 @@ export default async function Page(props: Props) {
         <p className="crumb"><Link href="/">FlowZip</Link> / {g.name}</p>
         <h1>{g.h1}</h1>
         <p className="lead">{g.lead}</p>
-        <div className="actions"><DownloadButton /><Link className="text-link" href="/#try">See how it works</Link></div>
+        <div className="actions"><DownloadButton /><Link className="text-link" href="/#how">See how it works</Link></div>
         {g.parts.map((part) => (
           <section key={part.h}>
             <h2>{part.h}</h2>

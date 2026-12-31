@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SmallWindow } from "./AppWindow";
 import { APPS } from "./apps";
 import { DownloadButton, DownloadNote } from "./DownloadButton";
-import { Player, Showing, Strip } from "./Film";
+import { Player, Showing } from "./Film";
 import { FileIcon, Icon, Mark } from "./icons";
 import { Picker } from "./Picker";
 import { latestRelease, REPO } from "./release";
@@ -11,6 +11,7 @@ import { EXTENSION, Foot, Nav } from "./Shell";
 import { Data, questions, SITE, software } from "./site";
 import { presenting, testimonials } from "./testimonials";
 import { Zipper } from "./Zipper";
+import { Compare, Faster, HowItWorks, Replaces, Shown } from "./Plain";
 import "./home.css";
 
 /** Those most people ask first, then the others. */
@@ -53,11 +54,6 @@ const KNOW: [sign: React.ReactNode, what: string, text: React.ReactNode][] = [
   [<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></>, "Some things still wait", "RAR and 7z come out once they are fully downloaded. A few sites send videos in small pieces, and those can’t skip ahead."],
 ];
 
-/** One way of doing it, as a line: what it takes, and what of. */
-const Lane = ({ name, sum, parts }: { name: string; sum: string; parts: [share: number, what: string, kind: string][] }) => (
-  <div className="lane"><p><span>{name}</span><span>{sum}</span></p><div>{parts.map(([share, what, kind]) => <i key={what} className={kind} style={{ width: `${share}%` }}>{what}</i>)}</div></div>
-);
-
 export default async function Page() {
   const [{ version, files }, said] = await Promise.all([latestRelease(), testimonials()]);
   const sizes = Object.fromEntries(Object.entries(files).map(([end, f]) => [end, f.size]));
@@ -68,46 +64,34 @@ export default async function Page() {
         <main>
           <Data of={{ "@graph": [software(version), { "@type": "WebSite", "@id": `${SITE}/#site`, url: SITE, name: "FlowZip", inLanguage: "en" }, questions([...QUESTIONS, ...MORE])] }} />
 
-          <section className="night cover" id="player">
+          <section className="night cover">
             <div className="wrap">
-              <h1>Press Play. <br />It’s still downloading.</h1>
-              <p className="lead">FlowZip plays your videos and opens your ZIPs while the rest is still on its way.</p>
+              <h1>One app for everything you download.</h1>
+              <p className="lead">FlowZip is a free download manager for Windows, Mac and Linux. It downloads files, videos and torrents, opens ZIP and RAR files, and plays your films.</p>
               <div className="do"><DownloadButton /><a href="#download">All systems</a></div>
+              <p className="terms">No ads, no account, open source.</p>
             </div>
+            <Shown />
+          </section>
+
+          <Replaces />
+          <Faster />
+          <Compare />
+          <HowItWorks />
+
+          <section className="night film" id="player">
+            <div className="wrap"><h2>And you don’t wait for it.</h2><p className="lead">Press Play while a film is still downloading. Skip ahead, and FlowZip gets that part first. This one isn’t finished yet: try it.</p></div>
             <Player />
           </section>
 
-          <section className="night skipping">
-            <div className="wrap"><h2>Skip to the finale. <br />It comes first.</h2><p className="lead">Jump anywhere in a film and FlowZip fetches that part before the rest. From a link, a torrent or a web page.</p></div>
-            <Strip />
-          </section>
-
           <section className="opening" id="try">
-            <div className="wrap"><h2>The ZIP is already open.</h2><p className="lead">Every file is unpacked the moment it lands. The ZIP itself is never saved, so you don’t need room for both.</p></div>
+            <div className="wrap"><h2>ZIPs don’t wait either.</h2><p className="lead">Every file is unpacked the moment it lands. The ZIP itself is never saved, so you don’t need room for both.</p></div>
             <Zipper />
-          </section>
-
-          <section className="wrap race-of" aria-label="Time and space saved">
-            <div className="race">
-              <div>
-                <h2>When it’s downloaded, it’s done.</h2>
-                <p>Others download the ZIP first and unpack it after, with both on your disk. FlowZip does the two at once.</p>
-                <p className="small">Measured on a Mac: a 5.4 GB ZIP at 100 MB/s, against curl and then unzip. Yours will differ with your computer and what is in the ZIP.</p>
-              </div>
-              <div>
-                <h3>25 seconds sooner</h3>
-                <Lane name="FlowZip" sum="54 s" parts={[[68.4, "Download and unpack", "ours"]]} />
-                <Lane name="The usual way" sum="79 s" parts={[[68.4, "Download", "same"], [31.6, "Unpack", "more"]]} />
-                <h3>5.4 GB less space</h3>
-                <Lane name="FlowZip" sum="7.2 GB" parts={[[57.1, "Your files", "ours"]]} />
-                <Lane name="The usual way" sum="12.6 GB" parts={[[57.1, "Your files", "same"], [42.9, "The ZIP", "more"]]} />
-              </div>
-            </div>
           </section>
 
           <section className="grey" id="what">
             <div className="wrap">
-              <h2>One app for the rest of it</h2>
+              <h2>Everything it does</h2>
               <div className="tiles">
                 <article className="list dark"><h3>Everything in one quiet list</h3><p>What is coming, how fast, and what is done. Paste a link and it joins the list.</p><img src="/pictures/app.webp" alt="FlowZip’s window: a list of downloads, each with how far it is, its speed and what can be done with it." width={2240} height={1480} loading="lazy" /><SmallWindow /></article>
                 <article className="subtitles dark"><h3>Subtitles, put right</h3><p>Add your own, move them by a tenth of a second, choose the size and font. It remembers where you stopped.</p><img src="/pictures/player.webp" alt="FlowZip’s player, with its panel for subtitles and sound." width={1840} height={1036} loading="lazy" /></article>
@@ -139,7 +123,8 @@ export default async function Page() {
           <section className="night get" id="download">
             <div className="wrap">
               <Mark />
-              <h2>Don’t wait for it.</h2>
+              <h2>One app instead of six.</h2>
+              <p className="lead">Free, for Windows, Mac and Linux.</p>
               <Picker sizes={sizes} />
               <p className="version">{version && <>This is version {version}: <Link href="/patch-notes">see what’s new</Link>. </>}Checksums and earlier versions are <a href={`${REPO}/releases`}>on GitHub</a>.</p>
             </div>

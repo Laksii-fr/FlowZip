@@ -195,17 +195,3 @@ export function Fireworks({ t }: { t: number }) {
   }, [t, size]);
   return <canvas className="film-picture" ref={film} aria-hidden="true" />;
 }
-
-/** One upright picture for each second of the film, painted into `into` one after the other so the page stays quick. */
-export function reel(into: (HTMLCanvasElement | null)[]) {
-  const big = Object.assign(document.createElement("canvas"), { width: 800, height: 450 }), all = canvases();
-  let i = 0, frame = requestAnimationFrame(function next() {
-    const canvas = into[i];
-    if (canvas) {
-      paint(big, all, Math.min(LENGTH - 0.1, i + 0.75));
-      canvas.getContext("2d")!.drawImage(big, 304 - (i % 3 - 1) * 60, 0, 193, 450, 0, 0, canvas.width, canvas.height);
-    }
-    if (++i < into.length) frame = requestAnimationFrame(next);
-  });
-  return () => cancelAnimationFrame(frame);
-}

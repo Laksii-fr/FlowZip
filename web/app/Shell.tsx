@@ -9,7 +9,7 @@ export const Nav = () => (
   <header className="nav">
     <div className="wrap">
       <Link className="brand" href="/"><Mark />FlowZip</Link>
-      <nav aria-label="Page"><Link href="/#player">Player</Link><Link href="/#try">ZIPs</Link><Link href="/#what">What it does</Link><Link href="/#questions">Questions</Link><a href={REPO}>GitHub</a></nav>
+      <nav aria-label="Page"><Link href="/#replaces">What it replaces</Link><Link href="/#faster">Speed</Link><Link href="/#compare">Compare</Link><Link href="/#what">What it does</Link><Link href="/#questions">Questions</Link><a href={REPO}>GitHub</a></nav>
       <Link className="button" href="/#download">Download</Link>
     </div>
   </header>
@@ -17,7 +17,7 @@ export const Nav = () => (
 
 const compare = GUIDES.filter((g) => g.name.startsWith("FlowZip or"));
 const LINKS: [string, [string, string][]][] = [
-  ["FlowZip", [["Player", "/#player"], ["ZIPs", "/#try"], ["What it does", "/#what"], ["Questions", "/#questions"], ["Download", "/#download"]]],
+  ["FlowZip", [["What it replaces", "/#replaces"], ["Speed", "/#faster"], ["Side by side", "/#compare"], ["How it works", "/#how"], ["What it does", "/#what"], ["Questions", "/#questions"], ["Download", "/#download"]]],
   ["Guides", GUIDES.filter((g) => !compare.includes(g)).map((g) => [g.name, `/${g.slug}`])],
   ["Compare", compare.map((g) => [g.name, `/${g.slug}`])],
   ["Project", [["Patch notes", "/patch-notes"], ["GitHub", REPO], ["Releases", `${REPO}/releases`], ["Browser extension", EXTENSION], ["Report a problem", `${REPO}/issues`], ["Code signing policy", `${REPO}#code-signing-policy`], ["Credits", `${REPO}/blob/master/ATTRIBUTION.md`], ["Privacy", "/privacy"]]],

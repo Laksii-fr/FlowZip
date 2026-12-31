@@ -18,17 +18,7 @@
 .film-bar input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; }
 .film-bar :focus-visible { outline: 3px solid #8fb4f5; }
 
-/* The same film, a picture a second */
-.strip { display: flex; gap: 6px; height: clamp(150px, 18vw, 300px); margin-top: clamp(40px, 4vw, 56px); padding: 6px clamp(8px, 1vw, 16px); }
-.strip button { position: relative; flex: 1; min-width: 0; padding: 0; border: 0; border-radius: 12px; background: #1d1d1f; overflow: hidden; cursor: pointer; transition: background .15s; }
-.strip button:hover { background: #2c2d33; }
-.strip .now { box-shadow: 0 0 0 3px var(--night), 0 0 0 6px var(--amber); z-index: 1; }
-.strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.strip-says { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px 28px; margin-top: 38px; padding-inline: 20px; }
-.strip-says p { font-size: 19px; font-weight: 500; }
-
 @media (max-width: 760px) {
   .stage { aspect-ratio: 4 / 5.2; margin-top: -30px; }
-  .strip button:nth-child(even) { display: none; }
 }
 @media (prefers-reduced-transparency: reduce) { .film-bar { background: #18191cf2; } }
