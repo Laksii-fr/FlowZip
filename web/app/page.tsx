@@ -77,7 +77,7 @@ export default async function Page() {
               <h1>One app for everything you download.</h1>
               <p className="lead">FlowZip is a free download manager for Windows, Mac and Linux. It downloads files, videos and torrents, opens ZIP and RAR files, and plays your films.</p>
               <div className="do"><DownloadButton /><a href="#download">All systems</a></div>
-              {downloads && <p className="count"><Rolling n={downloads.toLocaleString("en-US")} /> downloads and counting</p>}
+              {downloads && <p className="count"><Rolling n={downloads.toLocaleString("en-US")} /> downloads on GitHub</p>}
               <p className="terms">No ads, no account, open source.</p>
             </div>
             <Shown />

@@ -41,7 +41,7 @@ export async function latestRelease(): Promise<Release> {
   }
 }
 
-/** How often FlowZip's files were downloaded, over every release. Not counted are the checksums and
+/** GitHub's own number of downloads: every file of every release, as on the README's badge. That includes
  * latest.json, which the app itself reads to look for updates. Null when GitHub doesn't say. */
 export async function totalDownloads(): Promise<number | null> {
   try {
@@ -52,9 +52,8 @@ export async function totalDownloads(): Promise<number | null> {
         next: { revalidate: FRESH },
       });
       if (!answer.ok) throw new Error(`GitHub answered ${answer.status}`);
-      const releases = (await answer.json()) as { assets: { name: string; download_count: number }[] }[];
-      for (const a of releases.flatMap((r) => r.assets))
-        if (a.name !== "latest.json" && a.name !== "SHA256SUMS.txt") total += a.download_count;
+      const releases = (await answer.json()) as { assets: { download_count: number }[] }[];
+      for (const a of releases.flatMap((r) => r.assets)) total += a.download_count;
       if (releases.length < 100) return total;
     }
   } catch (e) {
