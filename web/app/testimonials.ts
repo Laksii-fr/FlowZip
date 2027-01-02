@@ -57,3 +57,31 @@ export async function keep({ name, about, message }: Omit<Testimonial, "id">): P
     return "failed";
   }
 }
+
+let goodbyes: Promise<unknown> | undefined;
+/** Why people uninstalled FlowZip. Read in the database: none of it is shown anywhere. */
+const goodbyesTable = (db: postgres.Sql) =>
+  (goodbyes ??= db.begin(async (db) => {
+    await db`create table if not exists goodbyes (
+      id integer generated always as identity primary key,
+      why text check (char_length(why) <= 20),
+      message text check (char_length(message) <= 1000),
+      version text check (char_length(version) <= 20),
+      created_at timestamptz not null default now()
+    )`;
+    await db`alter table goodbyes enable row level security`;
+  }).catch((e) => { goodbyes = undefined; throw e; }));
+
+/** Keep one. A flood ends here too. */
+export async function keepGoodbye({ why, message, version }: { why: string | null; message: string | null; version: string | null }): Promise<"kept" | "too many" | "failed"> {
+  if (!sql) return "failed";
+  try {
+    await goodbyesTable(sql);
+    const kept = await sql`insert into goodbyes (why, message, version) select ${why}, ${message}, ${version}
+      where (select count(*) from goodbyes where created_at > now() - interval '1 hour') < 100 returning id`;
+    return kept.length ? "kept" : "too many";
+  } catch (e) {
+    console.error("A goodbye wasn't kept:", e);
+    return "failed";
+  }
+}

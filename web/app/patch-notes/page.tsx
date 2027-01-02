@@ -50,12 +50,14 @@ const Next = () => (
       <div className="part"><h3>Done</h3><p>Finished, and in the next version.</p></div>
       <Areas areas={COMING.done} />
     </div>
-    <div className="building">
-      <div className="wrap">
-        <div className="part"><h3>Still being built</h3><p>This is the plan. Some of it may change or come later.</p></div>
-        <Areas areas={COMING.building} />
+    {COMING.building.length > 0 && (
+      <div className="building">
+        <div className="wrap">
+          <div className="part"><h3>Still being built</h3><p>This is the plan. Some of it may change or come later.</p></div>
+          <Areas areas={COMING.building} />
+        </div>
       </div>
-    </div>
+    )}
   </section>
 );
 

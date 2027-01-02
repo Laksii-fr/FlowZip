@@ -32,6 +32,8 @@ export default function Privacy() {
 
         <h2>The app</h2>
         <p>The app keeps your list of downloads and your settings on your computer. It connects to the servers of the files you download and, if you choose one, to your DNS service or proxy. It sends no statistics or crash reports.</p>
+        <p><b>Reporting a problem</b> opens GitHub in your browser with what you wrote, FlowZip’s version and your system’s. FlowZip shows you all of it first, and nothing is sent until you post it there, where everyone can read it.</p>
+        <p><b>When you uninstall it on Windows</b>, FlowZip asks why. If you choose <b>Tell us</b>, a page of this website opens with your answer and FlowZip’s version, and nothing is kept until you press <b>Send</b>.</p>
         <p><b>Torrents</b> work between the people who have the files. Everyone sharing the same torrent can see your IP address, and so can the trackers and the public network that help them find each other. A SOCKS5 proxy in the settings hides it from them. FlowZip connects to these only when you open or download a torrent.</p>
         <p><b>Links you copy</b> are looked at only if you turn that on. FlowZip then reads what you copy to see whether it is a link to a file, keeps none of it and sends it nowhere.</p>
         <p><b>Feeds</b> are asked for every half hour, from the sites whose feeds you added.</p>
@@ -44,9 +46,11 @@ export default function Privacy() {
         <p>The site sets no cookies and has no analytics. It is hosted by Vercel, and the downloads by GitHub, which see your IP address as any web server does.</p>
         <p>If you write a testimonial, your words, your name and what you do are kept in our database, at Supabase. They appear on the site at once. To have yours changed or removed, <a href={`${REPO}/issues`}>ask on GitHub</a>.</p>
 
+        <p>If you say why you uninstalled FlowZip, your answer, FlowZip’s version and the time are kept in the same database, without your name or address. They aren’t published.</p>
+
         <h2>Questions</h2>
         <p>All of FlowZip’s code is <a href={REPO}>public</a>. If something here is unclear, <a href={`${REPO}/issues`}>ask on GitHub</a>.</p>
-        <p className="small">Last changed on 30 December 2026.</p>
+        <p className="small">Last changed on 3 January 2027.</p>
       </main>
       <Foot />
     </>
