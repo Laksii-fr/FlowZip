@@ -725,6 +725,29 @@ Function un.FlowRemoving
   Call un.FlowProgress
 FunctionEnd
 
+; One of several answers, and its words, which choose it too. `first` is 0x20000 (WS_GROUP) for the
+; first of them: choosing one lets go of the others.
+!macro FlowChoice y first text out ontext
+  !define /redef /math FLOW_CY ${y} + 2
+  !insertmacro FlowRect 28 ${FLOW_CY} 16 16
+  !define /redef /math FLOW_STYLE 0x54010009 + ${first}
+  !insertmacro FlowMake BUTTON ${FLOW_STYLE} ""
+  StrCpy ${out} $FlowLast
+  SetCtlColors $FlowLast ${FLOW_TEXT} ${FLOW_GROUND}
+  System::Call 'uxtheme::SetWindowTheme(p $FlowLast, w "DarkMode_Explorer", p 0)'
+  !insertmacro FlowText 52 ${y} 456 20 `${text}` $FlowFontText ${FLOW_TEXT} ${FLOW_GROUND}
+  ${NSD_OnClick} $FlowLast ${ontext}
+!macroend
+
+; Why FlowZip goes, for whoever wants to say: the answer is only put into the address of a page on
+; the website, where more can be written and where it is sent, or not. Nothing leaves the computer
+; before that.
+Var FlowWhyBug
+Var FlowWhyMissing
+Var FlowWhyHard
+Var FlowWhyOther
+Var FlowWhyOnce
+
 Function un.FlowDone
   ${If} $PassiveMode = 1
   ${OrIf} $UpdateMode = 1
@@ -733,8 +756,53 @@ Function un.FlowDone
   Push "It is no longer on this computer."
   Push "FlowZip is uninstalled"
   Call un.FlowPage
-  !insertmacro FlowPrimary 420 ${FLOW_BUTTON_Y} 112 32 "Close" un.FlowNext
+  !insertmacro FlowText 28 122 504 20 "Why are you leaving us?" $FlowFontStrong ${FLOW_TEXT} ${FLOW_GROUND}
+  !insertmacro FlowChoice 150 0x20000 "Something didn't work" $FlowWhyBug un.FlowChoseBug
+  !insertmacro FlowChoice 176 0 "It lacks something I need" $FlowWhyMissing un.FlowChoseMissing
+  !insertmacro FlowChoice 202 0 "It was hard to use" $FlowWhyHard un.FlowChoseHard
+  !insertmacro FlowChoice 228 0 "I use another program" $FlowWhyOther un.FlowChoseOther
+  !insertmacro FlowChoice 254 0 "I only needed it once" $FlowWhyOnce un.FlowChoseOnce
+  !insertmacro FlowPrimary 420 ${FLOW_BUTTON_Y} 112 32 "Tell us" un.FlowTell
+  !insertmacro FlowSecondary 300 ${FLOW_BUTTON_Y} 108 32 "Close" un.FlowNext
+  !define /redef /math FLOW_CY ${FLOW_BUTTON_Y} + 8
+  !insertmacro FlowText 28 ${FLOW_CY} 260 16 "Opens a short form in your browser." $FlowFontSmall ${FLOW_TEXT3} ${FLOW_PANEL}
   Call un.FlowFoot
   nsDialogs::Show
   Call un.FlowFreeLogo
+FunctionEnd
+
+!macro FlowChose what hwnd
+  Function un.FlowChose${what}
+    ${NSD_Uncheck} $FlowWhyBug
+    ${NSD_Uncheck} $FlowWhyMissing
+    ${NSD_Uncheck} $FlowWhyHard
+    ${NSD_Uncheck} $FlowWhyOther
+    ${NSD_Uncheck} $FlowWhyOnce
+    ${NSD_Check} ${hwnd}
+  FunctionEnd
+!macroend
+!insertmacro FlowChose Bug $FlowWhyBug
+!insertmacro FlowChose Missing $FlowWhyMissing
+!insertmacro FlowChose Hard $FlowWhyHard
+!insertmacro FlowChose Other $FlowWhyOther
+!insertmacro FlowChose Once $FlowWhyOnce
+
+!macro FlowWhy hwnd word
+  ${NSD_GetState} ${hwnd} $0
+  ${IfThen} $0 == ${BST_CHECKED} ${|} StrCpy $1 "${word}" ${|}
+!macroend
+
+; What each word stands for is in web/app/goodbye/why.ts.
+Function un.FlowTell
+  Call un.FlowSettled
+  Pop $0
+  ${IfThen} $0 <> 1 ${|} Return ${|}
+  StrCpy $1 ""
+  !insertmacro FlowWhy $FlowWhyBug "bug"
+  !insertmacro FlowWhy $FlowWhyMissing "missing"
+  !insertmacro FlowWhy $FlowWhyHard "hard"
+  !insertmacro FlowWhy $FlowWhyOther "other"
+  !insertmacro FlowWhy $FlowWhyOnce "once"
+  ExecShell "open" "https://flowzip.site/goodbye?version=${VERSION}&why=$1"
+  Call un.FlowNext
 FunctionEnd

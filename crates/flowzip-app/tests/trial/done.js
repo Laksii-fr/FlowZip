@@ -1,0 +1,22 @@
+// A finished download has a window in the corner, one for all of them, unless it isn't wanted.
+const label = "download-done", add = (name, more = {}) => invoke("add", { order: { url: `${SITE}/${name}`, name, category: "other", kind: "file", folder: null, size: null, offer: null, torrent: null, quality: null, picked: null, queue: null, start: true, then: "nothing", ...more } });
+const windows = () => invoke("plugin:window|get_all_windows").then((all) => all.map((w) => w.label ?? w));
+const ended = async (id) => until(`download ${id}`, async () => (await invoke("view")).items.find((i) => i.id === id)?.status === "done");
+const choose = async (more) => { const { settings } = await invoke("view"); await invoke("set", { settings: { ...settings, ...more } }); };
+await ended(await add("one.bin"));
+await until("its window", async () => (await windows()).includes(label));
+await wait(1500);
+await within(label, `tell(document.hasFocus() ? "FAILED: it takes what is typed" : "ok  it takes nobody's place");`);
+await within(label, `const $ = (id) => document.getElementById(id); tell($("its-name").textContent === "Download finished" && $("drag").textContent.includes("one.bin") && $("done-too").hidden ? "ok  says what is finished" : "FAILED: " + document.body.innerText);`);
+await ended(await add("two.bin"));
+await wait(1000);
+is("one window for both", (await windows()).filter((w) => w.startsWith("download-")).length === 1, await windows());
+await within(label, `const $ = (id) => document.getElementById(id); tell($("drag").textContent.includes("two.bin") && $("done-too").textContent.startsWith("1 other download finished too") ? "ok  and the one before" : "FAILED: " + document.body.innerText);`);
+await wait(300);
+if (typeof LOOK !== "undefined") await wait(4000);
+await within(label, `invoke("close_small")`);
+await until("it to go", async () => !(await windows()).includes(label));
+await choose({ show_done: false });
+await ended(await add("three.bin"));
+await wait(1200);
+is("none when it isn't wanted", !(await windows()).includes(label), await windows());

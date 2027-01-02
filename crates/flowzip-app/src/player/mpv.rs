@@ -5,7 +5,7 @@
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::Path;
 use std::ptr::{null, null_mut};
-use std::sync::atomic::{AtomicPtr, AtomicU64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering::SeqCst};
 use std::sync::{Mutex, OnceLock};
 
 use libloading::Library;
@@ -13,11 +13,12 @@ use serde_json::{Map, Value};
 
 const UNPLAYABLE: &str =
     "This file can't be played. It may be damaged, or not be a video or a song.";
-const NUMBERS: [&str; 10] = [
+const NUMBERS: [&str; 11] = [
     "time-pos",
     "duration",
     "volume",
     "speed",
+    "video-rotate",
     "sub-delay",
     "sub-scale",
     "audio-delay",
@@ -59,6 +60,8 @@ struct Ended {
 const NOTHING: c_int = 0;
 const FILE_ENDED: c_int = 7;
 const FILE_LOADED: c_int = 8;
+/// The first picture, or the first after a jump, is there.
+const BEGINS: c_int = 21;
 const BY_ERROR: c_int = 4;
 const FORMAT_FLAG: c_int = 3;
 const FORMAT_DOUBLE: c_int = 5;
@@ -83,6 +86,9 @@ static ENGINE: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
 static TROUBLE: Mutex<Option<String>> = Mutex::new(None);
 /// How many files were opened.
 static OPENED: AtomicU64 = AtomicU64::new(0);
+/// Whether there is a picture of what was opened last: the page covers the window until then, as
+/// whatever is behind it would be seen through it.
+static SHOWN: AtomicBool = AtomicBool::new(false);
 
 /// The library, which the system knows where to find.
 fn library() -> Option<&'static Library> {
@@ -206,7 +212,9 @@ fn hear() {
             FILE_LOADED => {
                 *trouble = None;
                 OPENED.fetch_add(1, SeqCst);
+                SHOWN.store(false, SeqCst);
             }
+            BEGINS => SHOWN.store(true, SeqCst),
             // SAFETY: the data of this kind of event.
             FILE_ENDED if unsafe { (*event.data.cast::<Ended>()).reason } == BY_ERROR => {
                 *trouble = Some(UNPLAYABLE.to_owned());
@@ -236,6 +244,9 @@ pub fn has_mpv() -> bool {
 
 pub fn run(what: &str, value: &str) {
     hear();
+    if matches!(what, "open" | "stream" | "stop") {
+        SHOWN.store(false, SeqCst);
+    }
     match what {
         "open" => {
             let wrong = wrong_with(value);
@@ -271,6 +282,7 @@ pub fn state() -> Value {
     hear();
     let mut now = Map::new();
     now.insert("opened".into(), OPENED.load(SeqCst).into());
+    now.insert("shown".into(), SHOWN.load(SeqCst).into());
     now.insert("engine".into(), "mpv".into());
     if let Some((mpv, engine)) = engine() {
         for name in NUMBERS {

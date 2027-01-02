@@ -24,6 +24,8 @@ const PATIENCE: Duration = Duration::from_secs(120);
 const DOWNLOAD: &str = "download-";
 const ARCHIVE: &str = "archive-";
 const POWER: &str = "power";
+/// There is one for all finished downloads.
+const DONE: &str = "download-done";
 const WIDTH: f64 = 460.0;
 
 /// What a small window is for.
@@ -38,13 +40,19 @@ pub enum Given {
     Archive { path: PathBuf, here: bool },
     /// Archives that are being extracted, by their numbers in the list.
     Watch(Vec<u64>),
+    /// Downloads that are finished, the last one last.
+    Done(Vec<u64>),
     /// Whether the computer may be turned off.
     Power,
 }
 
-/// What each of them is for, by its label, and how many there were.
+/// What each of them is for, by its label, how many there were, and the download each one watches.
 #[derive(Default)]
-pub struct Small(Mutex<HashMap<String, Given>>, AtomicUsize);
+pub struct Small(
+    Mutex<HashMap<String, Given>>,
+    AtomicUsize,
+    Mutex<HashMap<String, u64>>,
+);
 
 impl Small {
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Given>> {
@@ -124,6 +132,7 @@ pub fn open(app: &AppHandle, given: Given) -> tauri::Result<()> {
     let small = app.state::<Small>();
     let (label, title) = match given {
         Given::Power => (POWER.to_owned(), "FlowZip"),
+        Given::Done(_) => (DONE.to_owned(), "Download finished - FlowZip"),
         Given::Archive { .. } | Given::Watch(_) => {
             let n = small.1.fetch_add(1, Relaxed);
             (format!("{ARCHIVE}{n}"), "Extract - FlowZip")
@@ -146,11 +155,11 @@ pub fn open(app: &AppHandle, given: Given) -> tauri::Result<()> {
             .resizable(false)
             .maximizable(false)
             .decorations(crate::framed())
-            .theme(crate::theme(&app.state::<Arc<Manager>>().settings()))
             .center()
             // Else it would come up behind the browser.
             .always_on_top(true)
-            .focused(true);
+            // Nobody asked for this one: what is typed meanwhile goes where it went.
+            .focused(label != DONE);
     // All of FlowZip's windows have to start WebView2 alike.
     let main = app.config().app.windows.first();
     if let Some(args) = main.and_then(|w| w.additional_browser_args.as_deref()) {
@@ -165,14 +174,18 @@ pub fn open(app: &AppHandle, given: Given) -> tauri::Result<()> {
     };
     crate::ground(&window);
     // Not one right over the other.
-    if others > 0
+    if label == DONE {
+        corner(&window, 380.0);
+    } else if others > 0
         && let Ok(mut at) = window.outer_position()
     {
         let step = 28 * (others % 8) as i32;
         (at.x, at.y) = (at.x + step, at.y + step);
         let _ = window.set_position(at);
     }
-    let _ = window.set_focus();
+    if label != DONE {
+        let _ = window.set_focus();
+    }
     if label != POWER {
         // It is in front now; the user may put another there.
         let _ = window.set_always_on_top(false);
@@ -180,9 +193,70 @@ pub fn open(app: &AppHandle, given: Given) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Put `window`, `height` high, where the system's own messages are: in the corner, out of the way.
+fn corner(window: &WebviewWindow, height: f64) {
+    let Ok(Some(screen)) = window.primary_monitor() else {
+        return;
+    };
+    let (scale, area) = (screen.scale_factor(), screen.work_area());
+    let far = |px: f64| (px * scale) as i32;
+    let x = area.position.x + area.size.width as i32 - far(WIDTH + 24.0);
+    let y = match cfg!(windows) {
+        true => area.position.y + area.size.height as i32 - far(height + 24.0),
+        false => area.position.y + far(24.0),
+    };
+    let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+}
+
+/// The small window `window`, if it is one, shows how the download `id` is getting on.
+pub fn watches(window: &WebviewWindow, id: u64) {
+    if window.label().starts_with(DOWNLOAD) {
+        let small = window.state::<Small>();
+        let mut all = small.2.lock().unwrap_or_else(|e| e.into_inner());
+        all.insert(window.label().to_owned(), id);
+    }
+}
+
+/// Say that the downloads `ids` are finished, in a window that is there for all of them. Whether that
+/// is said: not over a film, and not of those whose own window says so.
+pub fn done(app: &AppHandle, ids: &[u64]) -> bool {
+    let small = app.state::<Small>();
+    let watched: Vec<u64> = {
+        let all = small.2.lock().unwrap_or_else(|e| e.into_inner());
+        all.values().copied().collect()
+    };
+    let ids: Vec<u64> = ids
+        .iter()
+        .copied()
+        .filter(|id| !watched.contains(id))
+        .collect();
+    if ids.is_empty() {
+        return true;
+    }
+    if crate::player::is_open(app) {
+        return false;
+    }
+    if app.get_webview_window(DONE).is_some() {
+        if let Some(Given::Done(all)) = small.lock().get_mut(DONE) {
+            all.extend(&ids);
+        }
+        return app.emit_to(DONE, "done", &ids).is_ok();
+    }
+    match open(app, Given::Done(ids)) {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("What is finished can't be shown: {e}");
+            false
+        }
+    }
+}
+
 /// The small window `label` is gone.
 pub fn closed(app: &AppHandle, label: &str) {
-    app.state::<Small>().lock().remove(label);
+    let small = app.state::<Small>();
+    small.lock().remove(label);
+    let mut watched = small.2.lock().unwrap_or_else(|e| e.into_inner());
+    watched.remove(label);
 }
 
 /// What the window that asks is for.
@@ -194,8 +268,13 @@ pub fn given(window: WebviewWindow, small: State<Small>) -> Option<Given> {
 /// Make the window that asks as high as what is in it.
 #[tauri::command]
 pub async fn fit(window: WebviewWindow, height: f64) -> Result<(), String> {
-    let size = LogicalSize::new(WIDTH, height.clamp(120.0, 720.0));
-    window.set_size(size).map_err(|e| e.to_string())
+    let height = height.clamp(120.0, 720.0);
+    let size = LogicalSize::new(WIDTH, height);
+    window.set_size(size).map_err(|e| e.to_string())?;
+    if window.label() == DONE {
+        corner(&window, height);
+    }
+    Ok(())
 }
 
 #[tauri::command]

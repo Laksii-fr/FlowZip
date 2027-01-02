@@ -100,6 +100,8 @@ mod window {
 
     /// Whether the screen is to stay on, and what keeps it.
     static PLAYS: AtomicBool = AtomicBool::new(false);
+    /// The window's page is there: until then the window could be seen through.
+    static READY: AtomicBool = AtomicBool::new(false);
     /// The download that is played while it is on its way.
     static WATCHED: Mutex<Option<u64>> = Mutex::new(None);
     /// What is played, by the path it has or will have; and when how far it is was last kept.
@@ -210,6 +212,17 @@ mod window {
         }
     }
 
+    /// The player is dark whatever the rest is. Its page is by itself, but on a Mac what is frosted
+    /// goes by the window. Not so elsewhere: there the window would take all the others with it.
+    pub fn stay_dark(app: &AppHandle) {
+        #[cfg(target_os = "macos")]
+        if let Some(w) = app.get_webview_window(LABEL) {
+            let _ = w.set_theme(Some(tauri::Theme::Dark));
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = app;
+    }
+
     /// Whether its window is there to be seen.
     pub fn is_open(app: &AppHandle) -> bool {
         app.get_webview_window(LABEL)
@@ -254,7 +267,6 @@ mod window {
             .title("FlowZip player")
             .inner_size(1120.0, 630.0)
             .min_inner_size(720.0, 405.0)
-            .theme(Some(tauri::Theme::Dark))
             .decorations(crate::framed())
             .transparent(true)
             .visible(false)
@@ -270,7 +282,9 @@ mod window {
         if let Some(args) = main.and_then(|w| w.additional_browser_args.as_deref()) {
             window = window.additional_browser_args(args);
         }
+        READY.store(false, SeqCst);
         let window = window.build()?;
+        stay_dark(app);
         let below = window.clone();
         let attached = on_main(app, move || system::attach(&below).map_err(said));
         if let Err(e) = attached.and_then(|e| e) {
@@ -354,6 +368,11 @@ mod window {
                 return Ok(false);
             }
         };
+        // Should its page never come, the window does all the same.
+        let since = Instant::now();
+        while !READY.load(SeqCst) && since.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
@@ -388,7 +407,13 @@ mod window {
 
     /// How it is.
     #[tauri::command]
-    pub async fn player_state(app: AppHandle) -> Result<serde_json::Value, String> {
+    pub async fn player_state(
+        app: AppHandle,
+        window: WebviewWindow,
+    ) -> Result<serde_json::Value, String> {
+        if window.label() == LABEL {
+            READY.store(true, SeqCst);
+        }
         let mut state = asked(&app, system::state)?;
         if let Some(played) = &mut *PLAYED.lock().unwrap_or_else(|e| e.into_inner()) {
             let far = state["time-pos"].as_f64().zip(state["duration"].as_f64());

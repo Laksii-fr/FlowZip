@@ -1,0 +1,20 @@
+// A film is turned with a key, and is so again the next time; another one isn't.
+const state = () => invoke("player_state"), turned = () => invoke("player_state").then((s) => s["video-rotate"]);
+const plays = (name) => until(name, async () => { const s = await state(); return s["media-title"]?.startsWith(name) && s.shown !== false && s["time-pos"] > 0.2; });
+const press = (key) => within("player", `document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true }))`);
+await invoke("play", { id: 1 });
+await plays("Show 1");
+await invoke("player_do", { what: "volume", value: "0" });
+const [files, at] = await invoke("player_list");
+await wait(300);
+await press("r");
+await until("to the right", async () => (await turned()) === 90);
+if (typeof LOOK !== "undefined") await wait(3000);
+await invoke("player_open", { path: files[(at + 1) % files.length] });
+await until("the other one as it is", async () => (await turned()) === 0 && (await state()).shown !== false);
+await invoke("player_open", { path: files[at] });
+await plays("Show 1");
+is("turned as it was", (await turned()) === 90, await turned());
+await press("R");
+await until("and back", async () => (await turned()) === 0);
+tell("ok  turned back");

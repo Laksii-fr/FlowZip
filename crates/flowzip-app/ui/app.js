@@ -9,6 +9,7 @@ import { watched } from "./watched.js";
 import { details } from "./details.js";
 import { feedsList } from "./feeds.js";
 import { extras, phone } from "./extras.js";
+import { reports } from "./report.js";
 import { openDialog, windowButtons } from "./window.js";
 import { bytes, count, fileSign, from, left, plays, short, speedIn, watchable } from "./words.js";
 
@@ -167,6 +168,7 @@ function offers_of({ q, item }) {
     finished(item) && { text: "Open", icon: "external", run: () => call("open", { id, reveal: false }) },
     (finished(item) || (item.kind === "extract" && item.files > 0)) && { text: "Show in folder", icon: "folder-open", run: press(".reveal") },
     { text: "Details", icon: "search", run: () => showDetails(id) },
+    item.status === "failed" && { text: "Report this problem", icon: "chat", run: () => report(item) },
     finished(item) && plays(item) && { text: "Convert", icon: "video", run: () => more.convert(item, categoryOf(item).id === "music") },
     finished(item) && item.kind !== "torrent" && { text: "Make a torrent of it", icon: "magnet", run: () => makeTorrent(item.path) },
     waits && "line",
@@ -935,9 +937,10 @@ async function extend(browser, then) {
 watched({ $, call });
 const news = updates({ $, call, event, items: () => view.items, settings: () => view.settings });
 const showDetails = details({ $, call, bytes, count, get: () => view });
+const report = reports({ $, call, toast });
 const more = extras({ $, call, bytes, count, toast, home: () => showSettings(false) });
 $("open-tidy").onclick = more.tidy;
-const page = settingsPage({ phone: () => phone({ call }), tidy: more.tidy, feeds: () => feedsList({ call, get: () => view }), makeTorrent, root: $("settings-page"), nav: $("sections"), title: $("settings-title"), search: $("settings-search"), get: () => view.settings, call, short, extend, news });
+const page = settingsPage({ phone: () => phone({ call }), tidy: more.tidy, report, feeds: () => feedsList({ call, get: () => view }), makeTorrent, root: $("settings-page"), nav: $("sections"), title: $("settings-title"), search: $("settings-search"), get: () => view.settings, call, short, extend, news });
 const drawQueues = queuesPage({ $, call, get: () => view, shown: () => (place === "home" ? shown.queue : null), choose: (queue) => { change({ queue, status: "all", category: "all" }); show("home"); } });
 const hub = appsPage({ $, call, bytes, count });
 function show(which) {

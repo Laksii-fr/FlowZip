@@ -95,6 +95,7 @@ const SECTIONS = [
     "Your phone",
     { is: "phone", name: "Control it from your phone", hint: "A page in your own network that shows your downloads, takes links, and pauses and resumes them.", also: "remote web mobile" },
     "While it works",
+    { key: "show_done", name: "Show a window when a download finishes", hint: "In the corner, with what you can do with it: open it, play it or drag it out. Not while you watch a film.", also: "completion popup complete done" },
     { key: "notify", name: "Notify me when a download ends" },
     { key: "keep_awake", name: "Keep the computer awake while downloading" },
     { key: "keep_running", name: "Keep running when I close the window", hint: "Downloads go on. Open FlowZip again from its icon in the menu bar or the notification area." },
@@ -103,6 +104,7 @@ const SECTIONS = [
     "About",
     { is: "updates", name: "Updates" },
     { key: "updates", name: "Look for updates by itself", hint: "Every 10 minutes. FlowZip tells you when there is one, and installs nothing until you say so." },
+    { is: "report", name: "Report a problem", hint: "Something broken or missing? You see all that is sent before it goes.", also: "bug feedback issue help" },
     { is: "reset", name: "Restore the default settings", hint: "Your downloads and the main folder stay. Your own categories are removed." },
   ]],
 ];
@@ -140,7 +142,7 @@ export function folderOf(settings, id) {
 }
 
 /** The page in `root`, its sections listed in `nav`, searched with `search`. `get` gives the settings as they are. */
-export function settingsPage({ root, nav, title, search, get, call, short, extend, news, feeds, makeTorrent, phone, tidy }) {
+export function settingsPage({ root, nav, title, search, get, call, short, extend, news, feeds, makeTorrent, phone, tidy, report }) {
   // `proxy_wanted`: a proxy of one's own is chosen, its address still to be typed.
   let section = 0, editing = null, asking = false, proxy_wanted = false;
 
@@ -223,6 +225,7 @@ export function settingsPage({ root, nav, title, search, get, call, short, exten
     tidy: () => make("button", { className: "button", type: "button", textContent: "Have a look", onclick: tidy }),
     watch: (r, s) => make("span", { className: "pair" }, s.watch ? make("button", { className: "button", type: "button", textContent: "Turn off", onclick: async () => { await save((s) => (s.watch = null)); draw(); } }) : null,
       s.watch ? folderButton(s.watch, r.name, async (to) => (await save((s) => (s.watch = to))) && draw()) : make("button", { className: "button", type: "button", textContent: "Choose a folder", onclick: async () => { const to = await call("choose_folder"); if (to && (await save((s) => (s.watch = to)))) draw(); } })),
+    report: () => make("button", { className: "button", type: "button", textContent: "Write a report", onclick: () => report() }),
     default_apps: () => make("button", { className: "button", textContent: "Choose in Windows", onclick: () => call("default_apps") }),
     reset: () => asking
       ? make("span", { className: "pair" },

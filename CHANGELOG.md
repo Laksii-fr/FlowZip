@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.15.0
+
+- A small window in the corner says when a download is finished, with buttons to open it, play it or show
+  its folder, and the file to drag out. One window does for all of them, and it takes nothing away from what
+  you are typing. Turn it off in Settings, under App.
+- Turn a video with **R**, or **Shift+R** to the left. FlowZip remembers how you turned each one.
+- **Report a problem** is in Settings, under App, and in the menu of a failed download. You see all that is
+  sent before it goes, and you send it yourself, on GitHub.
+- Windows: the uninstaller asks why you are leaving, if you want to say.
+- Light and dark apply at once. Before, a window kept the look FlowZip had started with, and on Windows,
+  opening the player turned the other windows dark.
+- Windows: **Convert**, **A smaller video** works. It failed with the ffmpeg that FlowZip fetches there.
+  On every system, 720p of an upright video from a phone is now 720 wide, not 405.
+- Videos begin on black. For a moment before the first picture, the player's window could be seen through,
+  and flashed in the colours of what was behind it.
+
 ## 0.14.0
 
 - A new look for all of FlowZip: calmer, larger and easier to read, in light and in dark. The list has three

@@ -14,6 +14,8 @@ let view = { items: [], queues: [], settings: {}, free: null, power: null };
 let look = null, folder = null, id = null, busy = false;
 // Archives extracted from the right-click menu, all watched here: `id` is the one that is shown.
 let batch = null, leaves = null;
+// Downloads that are finished, which this window is there to say: the last of them is shown.
+let done = null;
 
 const PAGES = ["ask", "extract", "watch", "power"];
 /** Exactly as high as what is in it. The system may count its title bar as a part of the window:
@@ -205,6 +207,7 @@ let finished = false;
 let sure = 0;
 function render() {
   if (view.power) renderPower();
+  if (done) id = done.findLast((id) => view.items.some((i) => i.id === id));
   const its = (batch ?? [id]).map((id) => view.items.find((i) => i.id === id)).filter(Boolean);
   const bad = its.filter((i) => i.error);
   const item = its.find((i) => !["done", "failed"].includes(i.status)) ?? bad[0] ?? its.at(-1);
@@ -254,6 +257,8 @@ function render() {
   $("drag").querySelector(".what-kind").replaceWith(what);
   $("ready-line").hidden = finished || !extract || !item.files || item.local;
   set($("ready-files"), `${count(item.files, "file")} ready to use`);
+  $("done-too").hidden = !(done?.length > 1);
+  if (done) set($("done-too").firstChild, `${count(done.length - 1, "other download")} finished too`);
   $("watch-line").hidden = finished || many || !watchable(item);
   $("more-facts").hidden = finished;
   $("details").hidden = finished || $("more-facts").getAttribute("aria-expanded") !== "true";
@@ -322,7 +327,7 @@ addEventListener("pointermove", (e) => {
 event.listen("dragged", () => $("drag").classList.remove("out"));
 // By the keyboard, or with a click, it is shown where it is.
 $("drag").onclick = () => call("open", { id, reveal: true }).catch(said);
-$("show-main").onclick = () => call("to_main", { ask: false });
+$("done-all").onclick = $("show-main").onclick = () => call("to_main", { ask: false });
 $("its-then").onchange = () => call("set_then", { id, then: $("its-then").value });
 
 // ---- Before the computer is turned off
@@ -359,6 +364,7 @@ event.listen("view", (e) => {
   else if (!$("watch").hidden) render();
   else if (!$("ask").hidden) fill();
 });
+event.listen("done", (e) => { if (done) { done = [...done, ...e.payload]; render(); } });
 view = await call("view");
 wear(view.settings);
 if (given === "power") {
@@ -370,6 +376,10 @@ if (given === "power") {
   await extract(given.archive);
 } else if (given?.watch) {
   batch = given.watch;
+  render();
+  show("watch");
+} else if (given?.done) {
+  done = given.done;
   render();
   show("watch");
 } else {

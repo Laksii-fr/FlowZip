@@ -18,6 +18,7 @@ mod pictures;
 mod player;
 mod queues;
 mod remote;
+mod report;
 mod settings;
 mod small;
 mod stream;
@@ -82,8 +83,10 @@ async fn look(manager: Shared<'_>, url: String, password: Option<String>) -> Sai
 }
 
 #[tauri::command]
-fn add(manager: Shared, order: Order) -> Said<u64> {
-    manager.add(order).map_err(said)
+fn add(window: tauri::WebviewWindow, manager: Shared, order: Order) -> Said<u64> {
+    let id = manager.add(order).map_err(said)?;
+    small::watches(&window, id);
+    Ok(id)
 }
 
 /// What files and folders come to, before they are made into a ZIP.
@@ -313,7 +316,7 @@ fn set(app: AppHandle, manager: Shared, data: State<Data>, settings: Settings) -
         });
     }
     if now.theme != before.theme {
-        app.set_theme(theme(&now));
+        dress(&app, &now);
     }
     show_tray(&app, small::stays(&app) || app.state::<Quiet>().is_on());
     Ok(())
@@ -326,6 +329,13 @@ pub fn theme(settings: &Settings) -> Option<tauri::Theme> {
         "dark" => Some(tauri::Theme::Dark),
         _ => None,
     }
+}
+
+/// Have all windows look as `settings` say. They follow the app: a window with a look of its own
+/// keeps that whatever the app's is, and on Windows all pages share the last one that was given.
+fn dress(app: &AppHandle, settings: &Settings) {
+    app.set_theme(theme(settings));
+    player::stay_dark(app);
 }
 
 /// What a window shows before its page is there: the page's own ground (`--ground` in
@@ -367,8 +377,16 @@ fn show_window(app: &AppHandle) {
 
 /// Say what ended, as the settings have it.
 fn tell(app: &AppHandle, tick: &Tick, settings: &Settings) {
+    let well = tick.ended.iter().chain(&tick.extracted).all(|e| e.1);
+    let quits = settings.quit_when_done && tick.all_done && well && !small::any_archive(app);
+    let shown = settings.show_done
+        && !quits
+        && tick.then == Then::Nothing
+        && !tick.finished.is_empty()
+        && small::done(app, &tick.finished);
     if settings.notify {
-        for (name, well) in &tick.ended {
+        // Those that went well are in a window of their own, if there is one.
+        for (name, well) in tick.ended.iter().filter(|e| !(shown && e.1)) {
             let title = match well {
                 true => "Download finished",
                 false => "Download failed",
@@ -386,8 +404,7 @@ fn tell(app: &AppHandle, tick: &Tick, settings: &Settings) {
             let _ = note.show();
         }
     }
-    let well = tick.ended.iter().chain(&tick.extracted).all(|e| e.1);
-    if settings.quit_when_done && tick.all_done && well && !small::any_archive(app) {
+    if quits {
         app.exit(0);
     }
 }
@@ -1130,11 +1147,9 @@ fn main() {
             show_tray(app.handle(), quiet || small::stays(app.handle()));
             // Not made by Tauri itself ("create": false), which can't know whether it is to be seen.
             let main = app.config().app.windows[0].clone();
-            let looks = theme(&manager.settings());
-            app.handle().set_theme(looks);
+            dress(app.handle(), &manager.settings());
             let main = tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
                 .visible(!quiet)
-                .theme(looks)
                 .decorations(framed())
                 .build()?;
             ground(&main);
@@ -1250,6 +1265,8 @@ fn main() {
             set,
             defaults,
             extension_page,
+            report::report_facts,
+            report::report,
             browsers,
             place_extension,
             open_browser,
@@ -1344,6 +1361,16 @@ fn main() {
             event: WindowEvent::Focused(true),
             ..
         } if label == "main" => app.state::<Arc<Updates>>().is_back(),
+        // Else what shows while it is made larger, and before a page is there, is as it was.
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::ThemeChanged(_),
+            ..
+        } if label != player::LABEL => {
+            if let Some(w) = app.get_webview_window(&label) {
+                ground(&w);
+            }
+        }
         RunEvent::WindowEvent {
             label,
             event: WindowEvent::Resized(_),

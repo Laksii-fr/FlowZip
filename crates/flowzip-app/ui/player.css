@@ -1,7 +1,11 @@
 @font-face { font-family: Inter; src: url(fonts/inter-latin-wght-normal.woff2); font-weight: 100 900; }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
+/* Always dark, whatever the other windows are */
+:root { color-scheme: dark; }
 html, body { height: 100%; background: transparent; overflow: hidden; }
+/* Without a picture the window can be seen through: this is there until the first one is. */
+#cover { position: fixed; inset: 0; z-index: -2; background: #000; pointer-events: none; }
 body { color: #fff; font: 500 13.5px/1.4 -apple-system, Inter, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; cursor: default; }
 body.idle { cursor: none; }
 header { position: fixed; inset: 0 0 auto; height: 52px; display: grid; place-items: center; transition: opacity .3s; }

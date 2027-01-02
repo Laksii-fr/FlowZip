@@ -314,7 +314,10 @@ pub struct Tick {
     pub running: bool,
     /// The downloads that ended for good: their names, and whether they went well.
     pub ended: Vec<(String, bool)>,
-    /// The same of the user's own archives, which were only extracted.
+    /// Those of them that went well and were downloaded, by their numbers, unless they are opened or
+    /// shown in their folder by themselves.
+    pub finished: Vec<u64>,
+    /// As `ended`, of the user's own archives, which were only extracted.
     pub extracted: Vec<(String, bool)>,
     /// The last one that was running or waiting did.
     pub all_done: bool,
@@ -677,6 +680,11 @@ impl Manager {
             self.start(&mut inner, *id);
         }
         let ended_ids: Vec<_> = ended.iter().flatten().map(|e| (e.0, e.2)).collect();
+        let finished = ended_ids.iter().filter(|(id, well)| {
+            let is = |i: &Item| i.id == *id && !i.local && !i.then.is_for_the_file();
+            *well && inner.items.iter().any(is)
+        });
+        let finished = finished.map(|e| e.0).collect();
         let open = inner.settle(&ended_ids);
         let structural =
             std::mem::take(&mut inner.changed) || !ended.is_empty() || !next.is_empty();
@@ -706,6 +714,7 @@ impl Manager {
             running: running > 0,
             all_done: !(theirs.is_empty() && extracted.is_empty()) && !left,
             ended: theirs,
+            finished,
             extracted,
         }
     }

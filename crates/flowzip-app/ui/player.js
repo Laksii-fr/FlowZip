@@ -71,6 +71,13 @@ function song(tracks) {
 }
 
 let now = {}, holding = false, idle;
+/** Until there is a picture, and where there won't be one, nothing behind the window is to be seen. */
+function cover() {
+  const on = now.shown === false || turning || (now.engine === "mpv" && !now.duration && now["time-pos"] == null);
+  $("cover").hidden = !on;
+  // It comes soon: don't keep it waiting for the next look.
+  if (on && !now.error && !cover.soon) cover.soon = setTimeout(() => { cover.soon = 0; look(); }, 40);
+}
 const fill = (el) => el.style.setProperty("--at", `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
 async function look() {
   now = await core.invoke("player_state");
@@ -82,7 +89,8 @@ async function look() {
   const empty = !now.error && !now["media-title"] && !now.duration;
   $("wrong").hidden = !now.error && !empty; $("wrong").textContent = now.error ?? "Drop a video or a song here";
   // The next film's subtitles are on time until somebody says otherwise.
-  if (look.opened !== now.opened) { look.opened = now.opened; delay = now["sub-delay"] ?? 0; timing(); awake(); fresh(); }
+  if (look.opened !== now.opened) { look.opened = now.opened; delay = now["sub-delay"] ?? 0; timing(); awake(); upright(); fresh(); }
+  cover();
   $("add-subs").hidden = $("timing").hidden = now.engine !== "mpv";
   const tracks = JSON.parse(now["track-list"] ?? "[]"), key = JSON.stringify(tracks.map((t) => [t.id, t.type, t.selected]));
   if (key !== look.key) { look.key = key; choices(tracks); }
@@ -92,7 +100,7 @@ async function look() {
 }
 
 // ---- What else is in the folder, and going on where a film was left
-let list = { files: [], at: 0 }, ended = false;
+let list = { files: [], at: 0 }, ended = false, turned = 0, turning = false;
 const nameOf = (path) => path.split(/[\\/]/).pop().replace(/\.\w{2,4}$/, "");
 /** Another one was opened. */
 async function fresh() {
@@ -182,8 +190,25 @@ function sound() {
 }
 function tune(name, gains) { $("preset").value = name; bands.forEach((b, i) => { b.value = gains[i]; fill(b); }); sound(); }
 $("preset").onchange = () => { const name = $("preset").value; if (PRESETS[name]) tune(name, PRESETS[name]); };
-let turned = 0, shape = 0, filled = false;
-$("turn").onclick = () => { call("video-rotate", (turned = (turned + 90) % 360)); };
+let shape = 0, filled = false;
+// How each film is turned is remembered: one from a phone lies on its side every time.
+const turns = () => { try { return JSON.parse(kept("turns") || "{}"); } catch { return {}; } };
+const turnTo = (to) => call("video-rotate", (turned = to));
+function turn(by) {
+  if (now.engine !== "mpv" || song.is) return;
+  turnTo((turned + by + 360) % 360);
+  say(turned ? `Turned ${{ 90: "right", 180: "upside down", 270: "left" }[turned]}` : "Not turned");
+  const path = list.files[list.at], { [path]: _, ...others } = turns();
+  if (path) kept("turns", JSON.stringify(Object.fromEntries([...Object.entries(others).slice(-199), ...(turned ? [[path, turned]] : [])])));
+}
+/** What was opened is turned as it was the last time, before it is seen. */
+async function upright() {
+  turning = true;
+  try { const [files, n] = await core.invoke("player_list"); await turnTo(turns()[files[n]] ?? 0); }
+  finally { turning = false; cover(); }
+}
+$("turn").onclick = () => turn(90);
+$("turn-left").onclick = () => turn(-90);
 $("shape").onclick = () => { shape = (shape + 1) % SHAPES.length; call("video-aspect-override", SHAPES[shape][0]); $("shape").textContent = `Shape: ${SHAPES[shape][1]}`; };
 $("fill").onclick = () => { filled = !filled; call("panscan", filled ? 1 : 0); $("fill").textContent = filled ? "Show all of it" : "Fill the window"; };
 const shot = () => core.invoke("player_shot").then((path) => say(`Saved in Pictures, FlowZip: ${path.split(/[\\/]/).pop()}`, true), (e) => say(String(e), true));
@@ -191,7 +216,7 @@ $("shot").onclick = shot;
 $("as-it-was").onclick = () => {
   for (const el of looks) { el.value = 0; el.oninput(); }
   tune("Flat", PRESETS.Flat);
-  turned = 270; $("turn").click(); shape = SHAPES.length - 1; $("shape").click(); filled = true; $("fill").click();
+  turned = 270; turn(90); shape = SHAPES.length - 1; $("shape").click(); filled = true; $("fill").click();
 };
 let small = false;
 const onTop = async () => { small = !small; if (small) await full(false); pop(null); await core.invoke("player_on_top", { on: small }); };
@@ -292,6 +317,8 @@ const MORE = () => { const mpv = now.engine === "mpv", many = list.files.length 
   mpv && ["Picture and equalizer…", "V", () => pop("adjust")],
   mpv && [!part ? "Repeat from here" : part[1] == null ? "Repeat until here" : "Stop repeating", "L", loop],
   "line",
+  mpv && !song.is && ["Turn right", "R", () => turn(90)],
+  mpv && !song.is && ["Turn left", "Shift+R", () => turn(-90)],
   mpv && ["Save this picture", "S", shot],
   ["Small window over the others", "T", onTop, small],
   ["Full screen", "F", () => full()],
@@ -328,7 +355,7 @@ document.body.onclick = (e) => { if (shut.now) return void (shut.now = false); i
 document.body.ondblclick = (e) => { if (e.target === document.body) $("full").click(); };
 addEventListener("keydown", (e) => {
   if (e.target.tagName === "SELECT") return;
-  const run = { " ": toggle, ArrowLeft: () => call("skip", -10), ArrowRight: () => call("skip", 10), f: () => $("full").click(), m: () => $("mute").click(), ".": () => call("frame"), g: () => shift(-0.1), h: () => shift(0.1), n: () => play(list.at + 1), p: () => play(list.at - 1), e: showList, 0: () => call("seek", 0), o: () => $("add-subs").click(), c: () => pop("tracks"), v: () => pop("adjust"), "[": () => faster(-1), "]": () => faster(1), ArrowUp: () => louder(5), ArrowDown: () => louder(-5), l: loop, s: shot, t: onTop, Escape: () => (shut() ? null : quiet() ? full(false) : pop(null)) }[e.key];
+  const run = { " ": toggle, ArrowLeft: () => call("skip", -10), ArrowRight: () => call("skip", 10), f: () => $("full").click(), m: () => $("mute").click(), ".": () => call("frame"), g: () => shift(-0.1), h: () => shift(0.1), n: () => play(list.at + 1), p: () => play(list.at - 1), e: showList, 0: () => call("seek", 0), o: () => $("add-subs").click(), c: () => pop("tracks"), v: () => pop("adjust"), "[": () => faster(-1), "]": () => faster(1), ArrowUp: () => louder(5), ArrowDown: () => louder(-5), l: loop, r: () => turn(90), R: () => turn(-90), s: shot, t: onTop, Escape: () => (shut() ? null : quiet() ? full(false) : pop(null)) }[e.key];
   if (run && !(e.target.type === "range" && e.key.startsWith("Arrow"))) { e.preventDefault(); run(); }
 });
 event.listen("tauri://drag-drop", (e) => {

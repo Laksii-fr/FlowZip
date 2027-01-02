@@ -153,6 +153,8 @@ pub struct Settings {
     /// The page for a phone is there, under this name ([`crate::remote`]).
     pub remote: Option<String>,
     pub notify: bool,
+    /// A small window says that a download is finished.
+    pub show_done: bool,
     pub keep_awake: bool,
     /// Closing the window leaves FlowZip running.
     pub keep_running: bool,
@@ -276,6 +278,7 @@ impl Default for Settings {
             proxy: "none".into(),
             proxy_url: String::new(),
             notify: true,
+            show_done: true,
             keep_awake: true,
             keep_running: false,
             open_at_login: true,

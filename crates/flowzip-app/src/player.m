@@ -374,7 +374,7 @@ char *fz_state(void) {
         double d;
         int flag;
         now[@"engine"] = @"mpv";
-        for (NSString *name in @[@"time-pos", @"duration", @"volume", @"speed", @"sub-delay", @"sub-scale", @"audio-delay", @"container-fps", @"estimated-vf-fps", @"frame-drop-count"])
+        for (NSString *name in @[@"time-pos", @"duration", @"volume", @"speed", @"video-rotate", @"sub-delay", @"sub-scale", @"audio-delay", @"container-fps", @"estimated-vf-fps", @"frame-drop-count"])
             if (mpv.get_property(engine, name.UTF8String, FORMAT_DOUBLE, &d) >= 0 && isfinite(d)) now[name] = @(d);
         for (NSString *name in @[@"pause", @"eof-reached", @"seeking"])
             if (mpv.get_property(engine, name.UTF8String, FORMAT_FLAG, &flag) >= 0) now[name] = flag == 1 ? @YES : @NO;

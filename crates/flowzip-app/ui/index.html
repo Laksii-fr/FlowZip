@@ -334,6 +334,26 @@
   </form>
 </dialog>
 
+<dialog id="report" class="sheet" aria-labelledby="report-title">
+  <form id="report-form">
+    <header><h2 id="report-title">Report a problem</h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
+    <div class="scroll">
+      <label class="field">What went wrong?
+        <textarea id="report-what" rows="4" maxlength="2000" required placeholder="What you saw, and what you expected instead"></textarea>
+      </label>
+      <label class="field">What were you doing just before? <small>If you remember. It helps to see it happen here too.</small>
+        <textarea id="report-before" rows="3" maxlength="2000"></textarea>
+      </label>
+      <div class="field">Sent along
+        <p class="note" id="report-facts"></p>
+      </div>
+      <p class="note">Reports are public, so leave out passwords, private links and your name.</p>
+      <p class="error" id="report-error" role="alert" hidden></p>
+    </div>
+    <footer><p>GitHub opens in your browser, where you send it.</p><button type="button" class="button" id="report-copy">Copy</button><button class="button blue">Go to GitHub</button></footer>
+  </form>
+</dialog>
+
 <dialog id="update" class="sheet" aria-labelledby="update-title">
   <form method="dialog">
     <header><h2 id="update-title"></h2><button type="button" class="square" data-close aria-label="Close" title="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>

@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>FlowZip player</title><link rel="stylesheet" href="player.css"><script type="module" src="player.js"></script></head>
 <body>
+<div id="cover" aria-hidden="true"></div>
 <header data-tauri-drag-region><h1 id="title" data-tauri-drag-region></h1></header>
 <div id="song" hidden>
   <div id="art"><svg id="note" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
@@ -29,7 +30,7 @@
 <div id="adjust" class="pop" data-glass="24" hidden>
   <section id="picture"><h2>Picture</h2></section>
   <section><h2>Sound</h2><div id="bands"></div><div class="row"><span class="grow"><select id="preset" aria-label="Equalizer"></select></span></div></section>
-  <div id="adjust-end"><button id="turn">Turn</button><button id="shape">Shape: as it is</button><button id="fill">Fill the window</button><button id="shot">Save picture</button><button id="as-it-was">Reset</button></div>
+  <div id="adjust-end"><button id="turn-left" title="Turn left (Shift+R)">Turn left</button><button id="turn" title="Turn right (R)">Turn right</button><button id="shape">Shape: as it is</button><button id="fill">Fill the window</button><button id="shot">Save picture</button><button id="as-it-was">Reset</button></div>
 </div>
 <p id="say" role="status" hidden></p>
 <p id="again" hidden><span></span><button id="from-start">Start over</button></p>
