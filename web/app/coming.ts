@@ -2,10 +2,10 @@
 export type Feature = [name: string, text: string];
 export type Area = { name: string; features: Feature[] };
 
-/** The next version, as the patch notes page shows it above the released ones. It goes away by itself
- * once this version or a later one is released. When something is finished, move it from `building`
- * to `done`, and leave that empty once nothing is left; for the version after, write this anew. */
-export const COMING: { version: string; headline: string; summary: string; done: Area[]; building: Area[] } = {
+/** The next version, as the patch notes page shows it above the released ones, and what is planned for
+ * those after it. It goes away by itself once this version or a later one is released: then write it
+ * anew, and move what is finished from `planned` to `done`. */
+export const COMING: { version: string; headline: string; summary: string; done: Area[]; planned: Area[] } = {
   version: "0.15.0",
   headline: "Smoother from start to finish",
   summary: "Videos start cleanly, light and dark apply at once, and FlowZip tells you when a download is ready to use. It also gets easier to tell us when something is wrong.",
@@ -45,5 +45,41 @@ export const COMING: { version: string; headline: string; summary: string; done:
       ],
     },
   ],
-  building: [],
+  planned: [
+    {
+      name: "Smaller files",
+      features: [
+        ["Photos, videos and music", "Make them smaller and keep them looking and sounding good."],
+        ["You choose how much", "Pick a level, from best quality to smallest file."],
+      ],
+    },
+    {
+      name: "Converter",
+      features: [
+        ["From one format to another", "Turn images, sound and videos into the format you need, right in FlowZip."],
+      ],
+    },
+    {
+      name: "PDF tools",
+      features: [
+        ["Merge and split", "Make one PDF of several, or several of one."],
+        ["Pages", "Turn them, put them in another order, or take some out."],
+        ["Smaller, and locked", "Make a PDF smaller, or protect it with a password."],
+      ],
+    },
+    {
+      name: "Screen recorder",
+      features: [
+        ["What you want to show", "Record the whole screen, one window, or a part of it."],
+        ["With sound", "Your microphone, the computer’s own sound, or both."],
+        ["As you need it", "Choose the size, the frame rate and the quality, then watch it in FlowZip’s player."],
+      ],
+    },
+    {
+      name: "Android",
+      features: [
+        ["FlowZip on your phone", "Download files and open archives on Android too."],
+      ],
+    },
+  ],
 };
